@@ -125,8 +125,12 @@
 
 `frontend.path` 是两条前端命令共用的工作目录；省略时使用配置文件目录。
 `package.prepare` 始终在配置文件目录执行。未发布的 CLI 直接启动 `frontend.before_dev.program`。可以使用 PATH 中的程序名或相对于前端工作目录的路径。
-每个参数在 `args` 数组中占一项，无参数时使用空数组。参数中的空格和 shell 特殊字符会原样传入。
-使用管道或重定向时，可显式指定 shell 及其参数。前端程序负责管理自己启动的子进程。
+每个参数在 `args` 数组中占一项，无参数时使用空数组。写入 `"&&"` 时，程序收到的参数就是 `&&`。
+在 macOS/Linux 上需要串联命令时，直接指定 shell，例如
+`{ "program": "sh", "args": ["-c", "npm run prepare && npm run dev"] }`。
+在 Windows 上，如果 npm 的入口是 `npm.cmd`，可以写
+`{ "program": "cmd.exe", "args": ["/d", "/c", "npm.cmd", "run", "dev"] }`。
+前端程序负责管理自己启动的子进程。
 
 `before_build` 和 `package.prepare` 在 macOS/Linux 使用 `sh -c`，在 Windows 使用 `cmd /d /c`。
 子进程继承 CLI 环境。`--frontend-path` 选择工作目录，`--command` 与可重复的 `--command-arg` 替换开发命令。改变前端目录也会改变 `frontend.dist`

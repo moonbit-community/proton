@@ -134,8 +134,11 @@ they run from the configuration directory. `package.prepare` always runs from
 the configuration directory. The unreleased CLI launches `frontend.before_dev.program` directly.
 Use a name on PATH or a path relative to the frontend working directory. Supply each
 argument as a separate string in `args` and use an empty array for a program with no arguments.
-Arguments may contain spaces or shell metacharacters without extra quoting.
-For pipelines or redirection, select a shell explicitly and supply its arguments.
+An `"&&"` entry in `args` passes the literal argument `&&` to the program.
+To chain commands on macOS/Linux, specify the shell directly, for example
+`{ "program": "sh", "args": ["-c", "npm run prepare && npm run dev"] }`.
+On Windows, if npm is installed as `npm.cmd`, use
+`{ "program": "cmd.exe", "args": ["/d", "/c", "npm.cmd", "run", "dev"] }`.
 The frontend program manages its own child processes.
 
 `before_build` and `package.prepare` use `sh -c` on macOS/Linux and `cmd /d /c` on Windows.
