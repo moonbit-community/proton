@@ -77,6 +77,17 @@ pub fn BackendConfig::to_json(Self) -> @json.Json
 pub fn BackendConfig::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct DevCommand {
+  program : String
+  args : Array[String]
+}
+pub fn DevCommand::equal(Self, Self) -> Bool
+pub fn DevCommand::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn DevCommand::not_equal(Self, Self) -> Bool
+pub fn DevCommand::to_json(Self) -> @json.Json
+pub fn DevCommand::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct DocumentType {
   name : String
   extensions : Array[String]
@@ -93,11 +104,11 @@ pub fn DocumentType::to_repr(Self) -> @debug.Repr
 pub(all) struct FrontendConfig {
   dev_url : String?
   dist : String?
-  before_dev : String?
+  before_dev : DevCommand?
   before_build : String?
   path : String?
 }
-pub fn FrontendConfig::FrontendConfig(dev_url? : String?, dist? : String?, before_dev? : String?, before_build? : String?, path? : String?) -> Self
+pub fn FrontendConfig::FrontendConfig(dev_url? : String?, dist? : String?, before_dev? : DevCommand?, before_build? : String?, path? : String?) -> Self
 pub fn FrontendConfig::equal(Self, Self) -> Bool
 pub fn FrontendConfig::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn FrontendConfig::not_equal(Self, Self) -> Bool

@@ -1077,6 +1077,8 @@ pub using @core {type CommandWindow}
 
 pub using @types {type CookieSameSite}
 
+pub using @proton_config {type DevCommand}
+
 pub using @proton_config {type DocumentType}
 
 pub using @types {type FindInPageResult}

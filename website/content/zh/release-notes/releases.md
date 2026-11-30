@@ -1,5 +1,12 @@
 # Release Notes
 
+## 未发布
+
+`frontend.before_dev` 现在使用可执行程序和参数数组。请同时升级 CLI 和应用的 Proton 依赖，
+将 `"warren dev"` 迁移为 `{ "program": "warren", "args": ["dev"] }`。
+命令行覆盖写作 `--command warren --command-arg dev`。开发会话结束时，CLI 停止直接启动的程序，
+由该程序负责关闭自己的后代进程。
+
 ## 0.10.1
 
 后端的 `@net.download` 现可流式解压 gzip 响应并写入文件。下载进度按实际写入的字节计数，

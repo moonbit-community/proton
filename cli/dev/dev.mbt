@@ -20,7 +20,7 @@ struct RawDevOptions {
   config_path : String?
   moon_target_dir : String?
   url : String?
-  command : String?
+  command : @proton_config.DevCommand?
   frontend_path : String?
   timeout_ms : Int32
   ready_path : String?
@@ -82,7 +82,17 @@ pub fn command() -> @argparse.Command {
         about="Target directory for the app's internal Moon invocation",
       ),
       OptionArg("url", about="Override frontend.dev_url"),
-      OptionArg("command", about="Override frontend.before_dev"),
+      OptionArg(
+        "command",
+        about="Override the frontend executable and its arguments",
+      ),
+      OptionArg(
+        "command-arg",
+        action=Append,
+        allow_hyphen_values=true,
+        requires=["command"],
+        about="Pass one argument to the frontend executable (repeatable)",
+      ),
       OptionArg("frontend-path", about="Override frontend.path"),
       OptionArg(
         "timeout-ms",
@@ -208,6 +218,8 @@ fn dev_options_from_matches(
       | (None with url = []),
       "command"? : Some(command)
       | (None with command = []),
+      "command-arg"? : Some(command_args)
+      | (None with command_args = []),
       "frontend-path"? : Some(frontend_path)
       | (None with frontend_path = []),
       "ready-path"? : Some(ready_path)
@@ -227,7 +239,9 @@ fn dev_options_from_matches(
     config_path: config_path.get(0),
     moon_target_dir: moon_target_dir.get(0),
     url: url.get(0),
-    command: command.get(0),
+    command: command
+    .get(0)
+    .map(program => @proton_config.DevCommand::{ program, args: command_args, }),
     frontend_path: frontend_path.get(0),
     timeout_ms: parse_non_negative_int(timeout, "--timeout-ms"),
     ready_path: ready_path.get(0),
@@ -495,41 +509,35 @@ fn path_list_separator() -> String {
 async fn start_frontend(
   group : @async.TaskGroup,
   frontend_path : String,
-  command : String,
+  command : @proton_config.DevCommand,
   env : Map[String, String],
-) -> @async.Task[Int32] raise DevProcessError {
-  @output.info("Starting frontend: " + command)
+) -> @process.Process raise DevProcessError {
+  @output.info("Starting frontend: " + command.to_json().stringify())
   @output.info("Frontend path: " + frontend_path)
-  let (program, args) = @project.shell_command(command)
-  // CancellationHandler is opaque. Own the process explicitly so shutdown
-  // can terminate descendants before closing and reaping their parent.
-  let process = @process.spawn_orphan(
+  let program = if command.program.contains("/") ||
+    (@path.sep == '\\' && command.program.contains("\\")) {
+    @fsutil.resolve_path(frontend_path, command.program)
+  } else {
+    command.program
+  }
+  @process.spawn(
+    group,
     program,
-    args,
+    command.args,
     cwd=frontend_path,
     extra_env=env,
+    no_wait=true,
   ) catch {
     err => raise Start(role="frontend command", detail=@debug.render(Repr(err)))
   }
-  group.spawn(no_wait=true, () => {
-    defer process.close()
-    match @async.handle_cancellation(() => process.wait()) {
-      Some(code) => code
-      None =>
-        @async.protect_from_cancel(() => {
-          terminate_frontend_tree(process.pid)
-          process.wait()
-        })
-    }
-  })
 }
 
 ///|
 fn managed_frontend_command(
   frontend_url : String?,
-  frontend_command : String?,
+  frontend_command : @proton_config.DevCommand?,
   start_frontend : Bool,
-) -> String? raise DevConfigError {
+) -> @proton_config.DevCommand? raise DevConfigError {
   if !start_frontend {
     return None
   }
@@ -537,60 +545,6 @@ fn managed_frontend_command(
     (Some(_), None) => raise FrontendCommandMissing
     (_, command) => command
   }
-}
-
-///|
-async fn terminate_frontend_tree(pid : Int32) -> Unit {
-  if @path.sep == '\\' {
-    ignore(
-      @process.run(
-        "taskkill",
-        ["/pid", pid.to_string(), "/t", "/f"],
-        no_console_window=true,
-        stdout=Discard,
-        stderr=Discard,
-        cancel_handler=@process.hard_cancel(),
-      ).exit_code,
-    )
-  } else {
-    terminate_unix_frontend_tree(pid, "TERM")
-    @async.sleep(1000)
-    terminate_unix_frontend_tree(pid, "KILL")
-  }
-}
-
-///|
-async fn terminate_unix_frontend_tree(pid : Int32, signal : String) -> Unit {
-  ignore(
-    @process.run(
-      "sh",
-      [
-        "-c",
-        unix_frontend_tree_kill_script(),
-        "proton-frontend-cancel",
-        pid.to_string(),
-        signal,
-      ],
-      no_console_window=true,
-    ).exit_code,
-  )
-}
-
-///|
-fn unix_frontend_tree_kill_script() -> String {
-  (
-    #|kill_tree() {
-    #|  parent="$1"
-    #|  signal="$2"
-    #|  if command -v pgrep >/dev/null 2>&1; then
-    #|    for child in $(pgrep -P "$parent" 2>/dev/null); do
-    #|      kill_tree "$child" "$signal"
-    #|    done
-    #|  fi
-    #|  kill "-$signal" "$parent" 2>/dev/null || true
-    #|}
-    #|kill_tree "$1" "$2"
-  )
 }
 
 ///|
@@ -615,7 +569,7 @@ async fn wait_for_frontend(
   frontend_url : String?,
   ready_path : String?,
   timeout_ms : Int32,
-  frontend_process : @async.Task[Int32]?,
+  frontend_process : @process.Process?,
 ) -> Unit {
   match frontend_url {
     None => ()
@@ -686,7 +640,7 @@ fn shell_quote(value : String) -> String {
 }
 
 ///|
-fn frontend_exit_code(process : @async.Task[Int32]?) -> Int32? {
+fn frontend_exit_code(process : @process.Process?) -> Int32? {
   match process {
     None => None
     Some(process) => process.try_wait() catch { _ => Some(-1) }
@@ -801,7 +755,7 @@ async fn run_app(
 }
 
 ///|
-fn cancel_frontend(process : @async.Task[Int32]?) -> Unit {
+fn cancel_frontend(process : @process.Process?) -> Unit {
   match process {
     Some(process) => process.cancel()
     None => ()

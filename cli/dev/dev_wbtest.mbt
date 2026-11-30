@@ -27,13 +27,19 @@ test "dev app options require the separator" {
 test "parse dev args package and frontend overrides" {
   let raw = parse_dev_args([
     "--package", "desktop", "--config", "config/proton.dev", "--url", "http://localhost:3000",
-    "--command", "npm run dev", "--frontend-path", "frontend", "--timeout-ms", "1200",
-    "--ready-path", "/ready", "--no-frontend",
+    "--command", "warren", "--command-arg", "dev", "--command-arg", "--direct", "--frontend-path",
+    "frontend", "--timeout-ms", "1200", "--ready-path", "/ready", "--no-frontend",
   ])
   @debug.assert_eq(raw.app_package, Some("desktop"))
   @debug.assert_eq(raw.config_path, Some("config/proton.dev"))
   @debug.assert_eq(raw.url, Some("http://localhost:3000"))
-  @debug.assert_eq(raw.command, Some("npm run dev"))
+  @debug.assert_eq(
+    raw.command,
+    Some(@proton_config.DevCommand::{
+      program: "warren",
+      args: ["dev", "--direct"],
+    }),
+  )
   @debug.assert_eq(raw.frontend_path, Some("frontend"))
   @debug.assert_eq(raw.timeout_ms, 1200)
   @debug.assert_eq(raw.ready_path, Some("/ready"))
@@ -235,10 +241,16 @@ test "managed frontend URL requires a command" {
   @debug.assert_eq(
     managed_frontend_command(
       Some("http://localhost:4300"),
-      Some("npm run dev"),
+      Some(@proton_config.DevCommand::{
+        program: "warren",
+        args: ["dev", "--direct"],
+      }),
       true,
     ),
-    Some("npm run dev"),
+    Some(@proton_config.DevCommand::{
+      program: "warren",
+      args: ["dev", "--direct"],
+    }),
   )
   @debug.assert_eq(
     managed_frontend_command(Some("http://localhost:4300"), None, false),
@@ -264,20 +276,23 @@ test "occupied frontend URL reports managed frontend guidance" {
 test "dev passes the effective typed configuration without mutating the source" {
   let source = @proton_config.AppConfig::parse(
     (
-      #|{"identifier":"com.example.dev","frontend":{"path":"ui","dev_url":"http://localhost:3000","dist":"dist"},"package":{"product_name":"Dev","version":"1.0.0"},"platforms":{"windows":{"frontend":{"path":"win-ui","before_dev":"win-dev"}},"macos":{"frontend":{"path":"mac-ui"}},"linux":{"frontend":{"path":"linux-ui"}}}}
+      #|{"identifier":"com.example.dev","frontend":{"path":"ui","dev_url":"http://localhost:3000","dist":"dist"},"package":{"product_name":"Dev","version":"1.0.0"},"platforms":{"windows":{"frontend":{"path":"win-ui","before_dev":{"program":"win-dev","args":[]}}},"macos":{"frontend":{"path":"mac-ui"}},"linux":{"frontend":{"path":"linux-ui"}}}}
     ),
   )
   let config = effective_dev_config(
     source,
     parse_dev_args([
-      "--url", "http://localhost:4300", "--command", "warren dev", "--frontend-path",
-      "frontend", "--package", "desktop",
+      "--url", "http://localhost:4300", "--command", "warren", "--command-arg", "dev",
+      "--frontend-path", "frontend", "--package", "desktop",
     ]),
   )
   let delivered = @proton_config.AppConfig::decode(config.to_json())
   assert_eq(delivered, config)
   assert_eq(delivered.frontend.unwrap().dev_url, Some("http://localhost:4300"))
-  assert_eq(delivered.frontend.unwrap().before_dev, Some("warren dev"))
+  assert_eq(
+    delivered.frontend.unwrap().before_dev,
+    Some(@proton_config.DevCommand::{ program: "warren", args: ["dev"], }),
+  )
   assert_eq(delivered.frontend.unwrap().path, Some("frontend"))
   assert_eq(delivered.frontend.unwrap().dist, Some("dist"))
   assert_eq(delivered.backend.unwrap().app_package, "desktop")
@@ -302,13 +317,26 @@ async test "dev starts the selected script from the CLI-overridden frontend dire
   defer @async_fs.remove(root, recursive=true)
   let frontend = @fsutil.path_join(root, "cli frontend")
   @async_fs.mkdir(frontend)
+  @async_fs.write_text(
+    @fsutil.path_join(frontend, "write argv.cjs"),
+    (
+      #|require("node:fs").writeFileSync("ready.txt", JSON.stringify(process.argv.slice(2)));
+    ),
+    create_mode=CreateOrTruncate,
+  )
   let source = @proton_config.AppConfig::decode({
     "identifier": "com.example.dev",
-    "frontend": { "path": "missing", "before_dev": "exit 91" },
+    "frontend": {
+      "path": "missing",
+      "before_dev": {
+        "program": "wrong",
+        "args": ["write argv.cjs", "a b", "&&", "$HOME", "", "a\"b"],
+      },
+    },
     "platforms": {
-      "macos": { "frontend": { "before_dev": "echo dev-ready > ready.txt" } },
-      "windows": { "frontend": { "before_dev": "echo dev-ready > ready.txt" } },
-      "linux": { "frontend": { "before_dev": "echo dev-ready > ready.txt" } },
+      "macos": { "frontend": { "before_dev": { "program": "node" } } },
+      "windows": { "frontend": { "before_dev": { "program": "node" } } },
+      "linux": { "frontend": { "before_dev": { "program": "node" } } },
     },
   })
   let config = effective_dev_config(
@@ -330,37 +358,43 @@ async test "dev starts the selected script from the CLI-overridden frontend dire
     @async_fs.read_text(@fsutil.path_join(frontend, "ready.txt"))
     .trim()
     .to_owned(),
-    "dev-ready",
+    (
+      #|["a b","&&","$HOME","","a\"b"]
+    ),
   )
 }
 
 ///|
-async test "dev shutdown terminates and reaps the frontend process tree" {
+async test "dev cancellation releases the directly launched server's listening port" {
   for cancel_group in [false, true] {
-    let root = @async_fs.tmpdir(prefix="proton-frontend-tree-")
+    let root = @async_fs.tmpdir(prefix="proton-frontend-server-")
     defer @async_fs.remove(root, recursive=true)
     @async_fs.write_text(
-      @fsutil.path_join(root, "frontend.cjs"),
+      @fsutil.path_join(root, "server.cjs"),
       (
-        #|const { spawn } = require('node:child_process');
-        #|const child = spawn(process.execPath, ['-e', `
-        #|  require('node:fs').writeFileSync('child.pid', String(process.pid));
-        #|  setInterval(() => {}, 1000);
-        #|`], { stdio: 'inherit' });
-        #|process.on('SIGTERM', () => {});
-        #|child.on('exit', () => process.exit(0));
+        #|const fs = require("node:fs");
+        #|const server = require("node:net").createServer();
+        #|server.listen(0, "127.0.0.1", () => {
+        #|  fs.writeFileSync("port.tmp", String(server.address().port));
+        #|  fs.renameSync("port.tmp", "port");
+        #|});
       ),
       create_mode=CreateOrTruncate,
     )
-    let mut child_pid = ""
+    let mut addr = ""
     @async.with_task_group(group => {
-      let frontend = start_frontend(group, root, "node frontend.cjs", Map([]))
+      let frontend = start_frontend(
+        group,
+        root,
+        { program: "node", args: ["server.cjs"], },
+        {},
+      )
       @async.with_timeout(10000, () => {
-        let ready = @fsutil.path_join(root, "child.pid")
+        let ready = @fsutil.path_join(root, "port")
         while !@async_fs.exists(ready) {
           @async.sleep(10)
         }
-        child_pid = @async_fs.read_text(ready)
+        addr = "127.0.0.1:" + @async_fs.read_text(ready)
       })
       assert_true(frontend_exit_code(Some(frontend)) is None)
       if cancel_group {
@@ -369,13 +403,8 @@ async test "dev shutdown terminates and reaps the frontend process tree" {
         cancel_frontend(Some(frontend))
       }
     })
-    let probe = @process.run("node", [
-      "-e",
-      "try { process.kill(Number(process.argv[1]), 0); process.exit(1); } " +
-      "catch (e) { process.exit(e.code === 'ESRCH' ? 0 : 2); }",
-      child_pid,
-    ])
-    assert_eq(probe.exit_code, 0)
+    let listener = @socket.TcpServer(@socket.Addr::parse(addr))
+    listener.close()
   }
 }
 

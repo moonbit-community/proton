@@ -44,7 +44,7 @@
 | --- | --- | --- |
 | `path` | string | 省略时为配置文件目录；前端命令的工作目录 |
 | `dev_url` | string | 无默认值；开发页面 URL |
-| `before_dev` | string | 无默认值；前端服务器命令 |
+| `before_dev` | object | `program` 指定前端可执行程序，`args` 是字符串参数数组（未发布） |
 | `before_build` | string | 无默认值；前端构建命令 |
 | `dist` | string | 无默认值；指定 `frontend.path` 时，相对于该目录解析的输出目录 |
 
@@ -124,15 +124,16 @@
 ## 命令工作目录
 
 `frontend.path` 是两条前端命令共用的工作目录；省略时使用配置文件目录。
-`package.prepare` 始终在配置文件目录执行。命令保持为 shell 字符串：Windows 使用
-`cmd /d /c`，macOS/Linux 使用 `sh -c`。子进程继承 CLI 环境；Proton 不会自动将
-项目的工具目录加入 `PATH`。
+`package.prepare` 始终在配置文件目录执行。未发布的 CLI 直接启动 `frontend.before_dev.program`。可以使用 PATH 中的程序名或相对于前端工作目录的路径。
+每个参数在 `args` 数组中占一项，无参数时使用空数组。写入 `"&&"` 时，程序收到的参数就是 `&&`。
+在 macOS/Linux 上需要串联命令时，直接指定 shell，例如
+`{ "program": "sh", "args": ["-c", "npm run prepare && npm run dev"] }`。
+在 Windows 上，如果 npm 的入口是 `npm.cmd`，可以写
+`{ "program": "cmd.exe", "args": ["/d", "/c", "npm.cmd", "run", "dev"] }`。
+前端程序负责管理自己启动的子进程。
 
-命令内部的路径由 shell 相对于工作目录解释。如果项目根目录中的 `tools/warren`
-与 `frontend/` 并列，且 `frontend.path` 为 `frontend`，命令应写为
-`../tools/warren build`；Windows 的 JSON 覆盖写为 `..\\tools\\warren.exe build`。
-程序路径和参数必须遵循宿主 shell 的语法。`--frontend-path` 覆盖前端工作目录；
-`--command` 只替换开发命令，保留工作目录。改变前端目录也会改变 `frontend.dist`
+`before_build` 和 `package.prepare` 在 macOS/Linux 使用 `sh -c`，在 Windows 使用 `cmd /d /c`。
+子进程继承 CLI 环境。`--frontend-path` 选择工作目录，`--command` 与可重复的 `--command-arg` 替换开发命令。改变前端目录也会改变 `frontend.dist`
 的解析基准，不影响打包资源和输出目录的基准。
 
 ## 从 0.6.0 迁移
@@ -175,7 +176,7 @@ Moon 默认将构建产物写入 _build/。前端输出位置取决于前端构�
   "frontend": {
     "path": "frontend",
     "dev_url": "http://127.0.0.1:4300",
-    "before_dev": "../tools/warren dev --browser-entry main --direct --port 4300",
+    "before_dev": { "program": "../tools/warren", "args": ["dev", "--browser-entry", "main", "--direct", "--port", "4300"] },
     "before_build": "../tools/warren build --browser-entry main",
     "dist": "dist"
   },
@@ -211,7 +212,7 @@ Moon 默认将构建产物写入 _build/。前端输出位置取决于前端构�
         "nsis_install_mode": "currentUser"
       },
       "frontend": {
-        "before_dev": "..\\tools\\warren.exe dev --browser-entry main --direct --port 4300",
+        "before_dev": { "program": "..\\tools\\warren.exe", "args": ["dev", "--browser-entry", "main", "--direct", "--port", "4300"] },
         "before_build": "..\\tools\\warren.exe build --browser-entry main"
       }
     },

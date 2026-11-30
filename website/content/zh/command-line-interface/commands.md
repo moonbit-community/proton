@@ -112,7 +112,8 @@ proton_cli dev [options] [-- <application-arguments>...]
 | `--package <selector>` | 覆盖配置中的后端包；回退值为 `app` |
 | `--moon-target-dir <path>` | 覆盖内部 Moon 调用的输出目录 |
 | `--url <url>` | 覆盖 `frontend.dev_url` |
-| `--command <command>` | 覆盖 `frontend.before_dev` |
+| `--command <program>` | 覆盖前端可执行程序并清空配置中的参数（未发布） |
+| `--command-arg <arg>` | 搭配 `--command` 使用，按顺序重复传入前端程序的参数 |
 | `--frontend-path <path>` | 覆盖前端命令的工作目录 |
 | `--timeout-ms <milliseconds>` | `30000`；等待前端就绪的超时时间 |
 | `--ready-path <path>` | 在此路径使用 HTTP 就绪探测；未指定时检查 TCP 连接 |

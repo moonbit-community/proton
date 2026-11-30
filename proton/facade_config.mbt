@@ -4,6 +4,7 @@ pub using @proton_config {
   type AppConfig,
   type BackendConfig,
   type FrontendConfig,
+  type DevCommand,
   type PackageConfig,
   type Platform,
   type SignConfig,

@@ -21,12 +21,32 @@ pub fn BackendConfig::BackendConfig(
 }
 
 ///|
+/// Executable launched by dev and the arguments passed to it verbatim.
+#derive(Eq, Debug, ToJson, FromJson)
+pub(all) struct DevCommand {
+  program : String
+  args : Array[String]
+}
+
+///|
+pub extend DevCommand with Eq::{not_equal, equal}
+
+///|
+pub extend DevCommand with Debug::{to_repr}
+
+///|
+pub extend DevCommand with ToJson::{to_json}
+
+///|
+pub extend DevCommand with @json.FromJson::{from_json}
+
+///|
 /// Frontend commands and paths needed before the application can run.
 #derive(Eq, Debug, ToJson, FromJson)
 pub(all) struct FrontendConfig {
   dev_url : String?
   dist : String?
-  before_dev : String?
+  before_dev : DevCommand?
   before_build : String?
   path : String?
 }
@@ -41,7 +61,7 @@ pub extend FrontendConfig with Debug::{to_repr}
 pub fn FrontendConfig::FrontendConfig(
   dev_url~ : String? = None,
   dist~ : String? = None,
-  before_dev~ : String? = None,
+  before_dev~ : DevCommand? = None,
   before_build~ : String? = None,
   path~ : String? = None,
 ) -> FrontendConfig {

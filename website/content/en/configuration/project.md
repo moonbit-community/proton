@@ -45,7 +45,7 @@ All frontend fields are optional at decoding. Individual CLI commands impose add
 | --- | --- | --- |
 | `path` | string | Configuration directory if omitted; command working directory |
 | `dev_url` | string | No default; development page URL |
-| `before_dev` | string | No default; frontend server command |
+| `before_dev` | object | Frontend executable in `program` and literal string arguments in `args` (unreleased) |
 | `before_build` | string | No default; frontend build command |
 | `dist` | string | No default; output directory, relative to `frontend.path` when specified |
 
@@ -131,17 +131,19 @@ See [packaging behavior](../command-line-interface/packaging.md).
 
 `frontend.path` is the working directory of both frontend commands. If omitted,
 they run from the configuration directory. `package.prepare` always runs from
-the configuration directory. Commands remain shell strings: Windows uses
-`cmd /d /c`, macOS/Linux use `sh -c`. They inherit the CLI process environment;
-Proton does not add project tool directories to `PATH`.
+the configuration directory. The unreleased CLI launches `frontend.before_dev.program` directly.
+Use a name on PATH or a path relative to the frontend working directory. Supply each
+argument as a separate string in `args` and use an empty array for a program with no arguments.
+An `"&&"` entry in `args` passes the literal argument `&&` to the program.
+To chain commands on macOS/Linux, specify the shell directly, for example
+`{ "program": "sh", "args": ["-c", "npm run prepare && npm run dev"] }`.
+On Windows, if npm is installed as `npm.cmd`, use
+`{ "program": "cmd.exe", "args": ["/d", "/c", "npm.cmd", "run", "dev"] }`.
+The frontend program manages its own child processes.
 
-Paths inside a command are interpreted by that shell from its working directory.
-For a project-level `tools/warren` next to `frontend/`, use `../tools/warren build`
-with `frontend.path: "frontend"`; on Windows override it with
-`..\\tools\\warren.exe build` in JSON. The executable and its arguments must
-follow the host shell's syntax. `--frontend-path` overrides the frontend working
-directory; `--command` replaces only the development command, keeping that
-working directory. Changing the working directory also changes the base for
+`before_build` and `package.prepare` use `sh -c` on macOS/Linux and `cmd /d /c` on Windows.
+All commands inherit the CLI environment. `--frontend-path` selects the working directory.
+`--command` and repeated `--command-arg` replace the development invocation. Changing the working directory also changes the base for
 `frontend.dist`; it does not change package resource or output path bases.
 
 ## Migration from 0.6.0
@@ -185,7 +187,7 @@ The paths below are illustrative: referenced icons, resources and commands must 
   "frontend": {
     "path": "frontend",
     "dev_url": "http://127.0.0.1:4300",
-    "before_dev": "../tools/warren dev --browser-entry main --direct --port 4300",
+    "before_dev": { "program": "../tools/warren", "args": ["dev", "--browser-entry", "main", "--direct", "--port", "4300"] },
     "before_build": "../tools/warren build --browser-entry main",
     "dist": "dist"
   },
@@ -221,7 +223,7 @@ The paths below are illustrative: referenced icons, resources and commands must 
         "nsis_install_mode": "currentUser"
       },
       "frontend": {
-        "before_dev": "..\\tools\\warren.exe dev --browser-entry main --direct --port 4300",
+        "before_dev": { "program": "..\\tools\\warren.exe", "args": ["dev", "--browser-entry", "main", "--direct", "--port", "4300"] },
         "before_build": "..\\tools\\warren.exe build --browser-entry main"
       }
     },

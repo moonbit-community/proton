@@ -142,6 +142,7 @@ fn check_config_fields(
     "override" => ["backend", "frontend", "package"]
     "backend" => ["path", "package"]
     "frontend" => ["path", "dev_url", "dist", "before_dev", "before_build"]
+    "frontend.before_dev" => ["program", "args"]
     "package" => {
       let keys = [
         "product_name", "formats", "icons", "prepare", "resources", "sign", "url_schemes",
@@ -213,6 +214,12 @@ fn decode_effective(value : Json) -> AppConfig raise AppConfigError {
       if frontend.get(key) is Some(Null) {
         frontend.remove(key)
       }
+    }
+    if frontend.get("before_dev") is Some(String(_)) {
+      raise InvalidField(
+        path="frontend.before_dev",
+        expectation="must be an object with program and args; migrate the shell command to an executable and an argument array",
+      )
     }
     fields["frontend"] = Json(frontend)
   }
@@ -350,12 +357,26 @@ pub fn AppConfig::validate(self : AppConfig) -> Unit raise AppConfigError {
     nonempty(backend.app_package, "backend.package")
   }
   if self.frontend is Some(frontend) {
+    if frontend.before_dev is Some(command) {
+      nonempty(command.program, "frontend.before_dev.program")
+      if command.program.contains("\u0000") {
+        raise InvalidField(
+          path="frontend.before_dev.program",
+          expectation="must not contain NUL",
+        )
+      }
+      if command.args.any(arg => arg.contains("\u0000")) {
+        raise InvalidField(
+          path="frontend.before_dev.args",
+          expectation="arguments must not contain NUL",
+        )
+      }
+    }
     for
       (value, field) in [
         (frontend.path, "path"),
         (frontend.dist, "dist"),
         (frontend.dev_url, "dev_url"),
-        (frontend.before_dev, "before_dev"),
         (frontend.before_build, "before_build"),
       ] {
       if value is Some(value) {
