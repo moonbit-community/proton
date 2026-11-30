@@ -13,14 +13,11 @@ async test "standalone NSIS configuration and command-line modes are accepted" {
     "--version", "1.0.0",
   ]
   let default_spec = package_spec(command().parse(argv=required_args, env={}))
-  assert_eq(
-    default_spec.nsis_install_mode,
-    @package.NsisInstallMode::CurrentUser,
-  )
+  assert_eq(default_spec.nsis_install_mode, CurrentUser)
   let args = required_args.copy()
   args.append(["--nsis-install-mode", "perMachine"])
   let spec = package_spec(command().parse(argv=args, env={}))
-  assert_eq(spec.nsis_install_mode, @package.NsisInstallMode::PerMachine)
+  assert_eq(spec.nsis_install_mode, PerMachine)
   let config = decode_package_config(
     "{\"schema_version\":1,\"nsis_install_mode\":\"both\"}", "test.json",
   )
@@ -36,8 +33,7 @@ test "invalid configuration is a regular error" {
       ),
     )
   catch {
-    PackageCommandError::InvalidConfig(path~, ..) =>
-      inspect(path, content="test.json")
+    InvalidConfig(path~, ..) => inspect(path, content="test.json")
     _ => fail("expected an invalid configuration error")
   } noraise {
     _ => fail("expected configuration decoding to fail")
@@ -47,8 +43,7 @@ test "invalid configuration is a regular error" {
 ///|
 test "missing merged options are regular errors" {
   try ignore(required(None, "executable")) catch {
-    PackageCommandError::MissingOption(name~) =>
-      inspect(name, content="executable")
+    MissingOption(name~) => inspect(name, content="executable")
     _ => fail("expected a missing option error")
   } noraise {
     _ => fail("expected required option validation to fail")

@@ -17,10 +17,5 @@ pub fn AppManifest::AppManifest(
   debug~ : Int32 = 0,
   windows~ : Array[AppWindowManifest] = [],
 ) -> AppManifest {
-  AppManifest::{
-    window,
-    entry,
-    windows: windows.map(fn(window) { window }),
-    debug,
-  }
+  { window, entry, windows: windows.map(fn(window) { window }), debug, }
 }

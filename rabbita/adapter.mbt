@@ -62,8 +62,7 @@ pub fn[Payload : @json.FromJson] subscribe(
   let callbacks : EventCallbacks = {
     received: raw => {
       let value : Payload = @json.from_json(@json.parse(raw)) catch {
-        error =>
-          return failure(@proton_client.EventDecode(message=error.to_string()))
+        error => return failure(EventDecode(message=error.to_string()))
       }
       received(value)
     },
@@ -72,9 +71,9 @@ pub fn[Payload : @json.FromJson] subscribe(
   let payload = EventSubscription(route~, client~, callbacks~, ready~, invalid~)
   @sub.custom_sub(
     Json(["proton:event", route, key, retry.to_string()]).stringify(),
-    @sub.Local,
+    Local,
     payload,
-    @sub.SubLoader(load_event_subscription),
+    SubLoader(load_event_subscription),
   )
 }
 

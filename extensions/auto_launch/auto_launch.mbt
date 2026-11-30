@@ -71,7 +71,7 @@ fn build_launcher(
 fn launcher_reply(
   launcher : @sys_auto_launch.AutoLaunch,
 ) -> @auto_launch_contract.AutoLaunchReply {
-  @auto_launch_contract.AutoLaunchReply::{
+  {
     name: launcher.name(),
     path: launcher.path(),
     identifier: launcher.identifier(),
@@ -80,7 +80,7 @@ fn launcher_reply(
 
 ///|
 fn auto_launch_support() -> @proton_contract.SupportReply {
-  @proton_contract.SupportReply::{
+  {
     supported: @sys_auto_launch.is_supported(),
     platform: platform_label(@sys_auto_launch.current_platform()),
     reason: None,
@@ -100,7 +100,7 @@ fn is_auto_launch_enabled(
 ) -> @auto_launch_contract.EnabledReply raise AutoLaunchError {
   let launcher = build_launcher(payload)
   match launcher.is_enabled() {
-    Ok(enabled) => @auto_launch_contract.EnabledReply::{ enabled, }
+    Ok(enabled) => { enabled, }
     Err(error) =>
       raise QueryFailed(
         identifier=launcher.identifier(),

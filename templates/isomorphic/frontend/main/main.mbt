@@ -30,7 +30,7 @@ fn initial_model() -> Model {
 ///|
 fn failure_message(error : @proton_client.ClientFailure) -> String {
   match error {
-    @proton_client.BridgeUnavailable =>
+    BridgeUnavailable =>
       "The Proton bridge is unavailable. Start this page with proton_cli dev."
     _ => error.message()
   }
@@ -76,19 +76,18 @@ fn update(
         ),
       )
     Created(title, reply) => {
-      let model = if reply is @shared.Changed(..) && model.draft == title {
+      let model = if reply is Changed(..) && model.draft == title {
         { ..model, draft: "", }
       } else {
         model
       }
       update(model, MutationReceived(reply), emit, refresh)
     }
-    MutationReceived(@shared.InvalidTitle) =>
+    MutationReceived(InvalidTitle) =>
       ({ ..model, error: Some("Enter a non-empty title."), }, @rabbita.none)
-    MutationReceived(@shared.MissingTodo) =>
+    MutationReceived(MissingTodo) =>
       ({ ..model, error: Some("This todo no longer exists."), }, refresh)
-    MutationReceived(@shared.Changed(..)) =>
-      ({ ..model, error: None, }, refresh)
+    MutationReceived(Changed(..)) => ({ ..model, error: None, }, refresh)
     CommandFailed(error) =>
       ({ ..model, error: Some(failure_message(error)), }, @rabbita.none)
   }
@@ -127,9 +126,9 @@ fn view(
 ) -> Html {
   let snapshot = match state.data() {
     Some((_, snapshot)) => snapshot
-    None => @shared.TodoSnapshot::{ version: 0, todos: [], }
+    None => { version: 0, todos: [], }
   }
-  let loading = state is @query.Loading(..)
+  let loading = state is Loading(..)
   let rows : Array[Html] = []
   for todo in snapshot.todos {
     rows.push(todo_row(emit, todo))
@@ -138,9 +137,9 @@ fn view(
     ul(class="todo-list", rows)
   } else {
     match state {
-      @query.Loading(..) => p(class="status", "Loading todos...")
-      @query.Failed(..) => @html.nothing
-      @query.Ready(input~, ..) =>
+      Loading(..) => p(class="status", "Loading todos...")
+      Failed(..) => @html.nothing
+      Ready(input~, ..) =>
         p(
           class="status",
           if input.query.trim().is_empty() {
@@ -152,7 +151,7 @@ fn view(
     }
   }
   let query_error = match state {
-    @query.Failed(error~, ..) => p(class="error", failure_message(error))
+    Failed(error~, ..) => p(class="error", failure_message(error))
     _ => @html.nothing
   }
   let error = match model.error {

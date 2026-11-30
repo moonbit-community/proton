@@ -29,7 +29,7 @@ priv struct RuntimeRequirementInfo {
 
 ///|
 fn runtime_requirement(platform : ProtonPlatform) -> RuntimeRequirement {
-  RuntimeRequirement::{
+  {
     base_url: default_cef_base_url,
     platform: platform.id,
     cef_archive: platform.default_cef_name,

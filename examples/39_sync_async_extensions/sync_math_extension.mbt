@@ -37,7 +37,7 @@ let double_command : @proton_contract.Command[DoublePayload, DoubleReply] = sync
 
 ///|
 fn double(payload : DoublePayload) -> DoubleReply {
-  DoubleReply::{
+  {
     value: payload.value,
     doubled: payload.value * 2,
     source: "sync command extension",

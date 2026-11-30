@@ -198,7 +198,7 @@ async fn main {
   ..single_instance()
   ..session_partition(partition)
   ..on_launch_input(fn(context, input) noraise {
-    if input is @proton.RuntimeLaunchInput::Reopen {
+    if input is Reopen {
       activations.val = activations.val + 1
       log_lock_step(
         "activation forwarded to this instance (" +

@@ -47,7 +47,7 @@ pub fn watch_status() -> WatchStatus {
 ///|
 fn ensure_monitor(
   create~ : () -> @sys_screen_monitor.ScreenMonitor raise @sys_screen_monitor.ScreenMonitorError = () => {
-    @sys_screen_monitor.ScreenMonitor()
+    ScreenMonitor()
   },
   watch~ : (@sys_screen_monitor.ScreenMonitor) -> Unit raise @sys_screen_monitor.ScreenMonitorError = monitor => {
     monitor.start_watching()
@@ -83,15 +83,15 @@ fn ensure_monitor(
 fn display_to_contract(
   d : @sys_screen_monitor.DisplayInfo,
 ) -> @screen_monitor_contract.DisplayJSON {
-  @screen_monitor_contract.DisplayJSON::{
+  {
     id: d.id,
-    bounds: @screen_monitor_contract.DisplayBounds::{
+    bounds: {
       x: d.bounds.x,
       y: d.bounds.y,
       width: d.bounds.width,
       height: d.bounds.height,
     },
-    work_area: @screen_monitor_contract.DisplayBounds::{
+    work_area: {
       x: d.work_area.x,
       y: d.work_area.y,
       width: d.work_area.width,
@@ -110,9 +110,7 @@ async fn emit_activity(
   context : @proton.CommandContext,
   operation : String,
 ) -> Unit {
-  context.emit(@screen_monitor_contract.activity, @screen_monitor_contract.ScreenMonitorActivity::{
-    operation,
-  })
+  context.emit(@screen_monitor_contract.activity, { operation, })
 }
 
 ///|
@@ -128,9 +126,7 @@ async fn get_all_displays(
     error => raise QueryFailed(operation="displays", detail=error.to_string())
   }
   emit_activity(context, "getAllDisplays")
-  @screen_monitor_contract.DisplaysReply::{
-    displays: displays.map(fn(d) { display_to_contract(d) }),
-  }
+  { displays: displays.map(fn(d) { display_to_contract(d) }), }
 }
 
 ///|
@@ -146,9 +142,7 @@ async fn get_primary_display(
       raise QueryFailed(operation="primary_display", detail=error.to_string())
   }
   emit_activity(context, "getPrimaryDisplay")
-  @screen_monitor_contract.DisplayReply::{
-    display: display_to_contract(display),
-  }
+  { display: display_to_contract(display), }
 }
 
 ///|
@@ -168,9 +162,7 @@ async fn get_display_nearest_point(
       )
   }
   emit_activity(context, "getDisplayNearestPoint")
-  @screen_monitor_contract.DisplayReply::{
-    display: display_to_contract(display),
-  }
+  { display: display_to_contract(display), }
 }
 
 ///|
@@ -248,9 +240,7 @@ async fn get_display_matching(
     },
   )
   emit_activity(context, "getDisplayMatching")
-  @screen_monitor_contract.DisplayReply::{
-    display: display_to_contract(display),
-  }
+  { display: display_to_contract(display), }
 }
 
 ///|
@@ -267,9 +257,7 @@ async fn get_cursor_point(
       raise QueryFailed(operation="cursor_point", detail=error.to_string())
   }
   emit_activity(context, "getCursorScreenPoint")
-  @screen_monitor_contract.CursorPointReply::{
-    point: @screen_monitor_contract.PointJSON::{ x: point.x, y: point.y, },
-  }
+  { point: { x: point.x, y: point.y, }, }
 }
 
 ///|

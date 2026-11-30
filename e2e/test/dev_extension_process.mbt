@@ -9,7 +9,7 @@ fn dev_extension_frontend_state(root : String) -> DevExtensionFrontendState {
   let frontend_dir = join_path(root, "examples/47_dev_extension_js/frontend")
   let dist_dir = join_path(frontend_dir, "dist")
   let had_dist = @mbfs.path_exists(dist_dir)
-  DevExtensionFrontendState::{ dist_dir, had_dist, }
+  { dist_dir, had_dist, }
 }
 
 ///|
@@ -232,7 +232,7 @@ async fn spawn_dev_extension_cli_app(
     stdout=ToFile(output_path),
     stderr=DuplicateStdout,
   )
-  SpawnedScenarioApp::{ process, output_path, }
+  { process, output_path, }
 }
 
 ///|
@@ -267,7 +267,7 @@ async fn spawn_dev_extension_production_app(
     stdout=ToFile(output_path),
     stderr=DuplicateStdout,
   )
-  SpawnedScenarioApp::{ process, output_path, }
+  { process, output_path, }
 }
 
 ///|

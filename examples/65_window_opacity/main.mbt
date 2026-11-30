@@ -55,21 +55,21 @@ fn set_opacity(request : OpacityRequest) -> OpacityReply {
           request.opacity
         }
         opacity_state.val = bounded
-        OpacityReply::{
+        {
           applied: true,
           opacity: bounded,
           message: "Native window opacity updated",
         }
       } catch {
         error =>
-          OpacityReply::{
+          {
             applied: false,
             opacity: opacity_state.val,
             message: "native call failed: " + error.to_string(),
           }
       }
     None =>
-      OpacityReply::{
+      {
         applied: false,
         opacity: opacity_state.val,
         message: "window is not ready",

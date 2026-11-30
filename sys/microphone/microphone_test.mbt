@@ -20,7 +20,7 @@ test "voice processing and liveness stay explicit" {
     id: "mic-1",
     name: "Studio Mic",
     state: Recording,
-    default_config: @proton_microphone.CaptureConfig(
+    default_config: CaptureConfig(
       channels=2,
       sample_format=F32,
       echo_cancellation=true,
@@ -49,7 +49,7 @@ test "labels and sample sizes are stable" {
     id: "mic-1",
     name: "Studio Mic",
     state: Armed,
-    default_config: @proton_microphone.CaptureConfig(
+    default_config: CaptureConfig(
       sample_rate_hz=16_000,
       sample_format=I16,
       noise_suppression=true,

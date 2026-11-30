@@ -113,7 +113,7 @@ async fn run_ticker(
   }
   let done = DoneEvent::{ run_id: payload.run_id, total: count, }
   context.emit(done_event, done)
-  TickerResult::{ ticks, done, }
+  { ticks, done, }
 }
 
 ///|

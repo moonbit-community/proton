@@ -25,7 +25,7 @@ fn windows_signing_config() -> WindowsSigningConfig raise WindowsPackagingError 
   let certificate = match @env.get_env_var("PROTON_WINDOWS_CERTIFICATE") {
     Some(path) if path.trim().to_owned() != "" => path.trim().to_owned()
     _ =>
-      raise WindowsPackagingError::InvalidConfiguration(
+      raise InvalidConfiguration(
         detail="signing requires PROTON_WINDOWS_CERTIFICATE",
       )
   }
@@ -35,7 +35,7 @@ fn windows_signing_config() -> WindowsSigningConfig raise WindowsPackagingError 
       Some(value.trim().to_owned())
     _ => Some("http://timestamp.digicert.com")
   }
-  WindowsSigningConfig::{
+  {
     certificate,
     password: @env.get_env_var("PROTON_WINDOWS_CERTIFICATE_PASSWORD").unwrap_or(
       "",

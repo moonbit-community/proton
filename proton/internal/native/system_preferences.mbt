@@ -46,7 +46,7 @@ pub fn system_animation_settings() -> AnimationSettings raise NativeError {
       rich_animation, scroll_animations, reduced_motion,
     ),
   )
-  AnimationSettings::{
+  {
     should_render_rich_animation: rich_animation.val != 0,
     scroll_animations_enabled_by_system: scroll_animations.val != 0,
     prefers_reduced_motion: reduced_motion.val != 0,

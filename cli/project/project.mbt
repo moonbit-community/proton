@@ -9,8 +9,7 @@ pub(all) struct Project {
 /// Loads project configuration using the same decoder as the application.
 pub async fn load(path : String) -> Project raise @proton_config.AppConfigError {
   let source = @fs.read_text(path) catch {
-    error =>
-      raise @proton_config.FileRead(path~, detail=@debug.render(Repr(error)))
+    error => raise FileRead(path~, detail=@debug.render(Repr(error)))
   }
   let config = @proton_config.AppConfig::parse(source, name=path)
   { base_dir: @fsutil.path_parent(path), config, }

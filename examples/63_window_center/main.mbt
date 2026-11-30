@@ -56,7 +56,7 @@ fn snapshot(
 ) -> CenterReply raise {
   let state = window.state()
   let monitor = state.monitor
-  CenterReply::{
+  {
     applied: true,
     x: state.x,
     y: state.y,
@@ -76,7 +76,7 @@ fn snapshot(
 
 ///|
 fn failed_reply(message : String) -> CenterReply {
-  CenterReply::{
+  {
     applied: false,
     x: 0,
     y: 0,

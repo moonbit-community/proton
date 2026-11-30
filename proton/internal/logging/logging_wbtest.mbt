@@ -15,7 +15,7 @@ suberror LoggingProbeError {
 
 ///|
 fn run_logging_probe(path : String, fail~ : Bool) -> Unit raise {
-  configure(Output::File(path))
+  configure(File(path))
   if @xlog.warn(category="proton.test") is Some(w) {
     w
     ..write_object_begin()
@@ -32,9 +32,9 @@ test "file logging remains active after runtime return and error propagation" {
   let logger = @xlog.global()
   defer {
     logger.set_handler(@xlog.Stdout())
-    logger.set_config(@xlog.Config())
+    logger.set_config(Config())
   }
-  logger.set_config(@xlog.Config(level=@xlog.Warn))
+  logger.set_config(Config(level=Warn))
   for fail in [false, true] {
     let path = ".proton-logging-test-" +
       current_process_id().to_string() +
@@ -80,13 +80,13 @@ test "failed logging initialization preserves the current handler and filtering"
   let logger = @xlog.global()
   defer {
     logger.set_handler(@xlog.Stdout())
-    logger.set_config(@xlog.Config())
+    logger.set_config(Config())
   }
   let capture = CaptureHandler::{ messages: [], }
   logger.set_handler(capture)
-  logger.set_config(@xlog.Config(level=@xlog.Error))
+  logger.set_config(Config(level=Error))
   let failed = try {
-    configure(Output::File(""))
+    configure(File(""))
     false
   } catch {
     OpenFile(..) => true

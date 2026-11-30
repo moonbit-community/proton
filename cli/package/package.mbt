@@ -65,35 +65,26 @@ pub extend PackagePlan with Debug::{to_repr}
 /// Returns the declarative `proton_cli package` command specification.
 pub fn command() -> @argparse.Command {
   let flags = @package_args.flags()
-  flags.push(
-    @argparse.FlagArg("release", about="Build and package the release output"),
-  )
-  flags.push(
-    @argparse.FlagArg("dry-run", about="Print the resolved package plan"),
-  )
+  flags.push(FlagArg("release", about="Build and package the release output"))
+  flags.push(FlagArg("dry-run", about="Print the resolved package plan"))
   let options = [
     @argparse.OptionArg("package", about="MoonBit application package"),
-    @argparse.OptionArg("config", about="Proton project config"),
+    OptionArg("config", about="Proton project config"),
   ]
   options.append(@package_args.options(include_identifier=false))
   options.append([
-    @argparse.OptionArg(
+    OptionArg(
       "updater-base-url",
       about="Emit update metadata using the application version and this https artifact base URL",
       requires=["updater-published-at"],
     ),
-    @argparse.OptionArg(
+    OptionArg(
       "updater-published-at",
       about="Publication instant for the manifest fragment (YYYY-MM-DDTHH:MM:SSZ)",
       requires=["updater-base-url"],
     ),
   ])
-  @argparse.Command(
-    "package",
-    about="Package a Proton application",
-    flags~,
-    options~,
-  )
+  Command("package", about="Package a Proton application", flags~, options~)
 }
 
 ///|
@@ -152,14 +143,13 @@ fn package_options_from_matches(
       | (None with dry_run = false),
       ..
     }
-  RawPackageOptions::{
+  {
     app_package: app_package.get(0),
     config_path: config_path.get(0),
     package_args: @package_args.from_matches(matches),
     updater_metadata: match
       (updater_base_url.get(0), updater_published_at.get(0)) {
-      (Some(base_url), Some(published_at)) =>
-        Some(UpdaterMetadataOptions::{ base_url, published_at, })
+      (Some(base_url), Some(published_at)) => Some({ base_url, published_at, })
       _ => None
     },
     release,
@@ -241,16 +231,14 @@ async fn build_package_plan(
     value => Some(value),
   )
   let format_names = formats.map(format => format.to_string())
-  PackagePlan::{
+  {
     root: backend_root,
     app_package,
     config_path,
     config: {
       ..project,
       backend: Some({
-        ..project.backend.unwrap_or(
-          @proton_config.BackendConfig(".", app_package),
-        ),
+        ..project.backend.unwrap_or(BackendConfig(".", app_package)),
         app_package,
       }),
       package_config: Some({
@@ -329,7 +317,7 @@ fn print_package_plan(plan : PackagePlan, dry_run : Bool) -> Unit {
     "  formats: " + plan.formats.map(format => format.to_string()).join(", "),
   )
   println("  output: " + plan.output)
-  if plan.formats.contains(@packager.PackageFormat::Nsis) {
+  if plan.formats.contains(Nsis) {
     println("  NSIS install mode: " + plan.nsis_install_mode.to_string())
   }
   if plan.macos_minimum_system_version is Some(value) {

@@ -11,7 +11,7 @@ let status_command = @keepawake_contract.status
 let owner_tasks : Ref[@async.TaskGroup?] = Ref(None)
 
 ///|
-let guard_lock : @async.Mutex = @async.Mutex()
+let guard_lock : @async.Mutex = Mutex()
 
 ///|
 let active_guard_ref : Ref[@sys_keepawake.Guard?] = Ref(None)
@@ -46,10 +46,7 @@ async fn release_guard(
   let scope_name = scope_label(keep_guard.scope())
   try {
     keep_guard.release()
-    @keepawake_contract.KeepAwakeReply::{
-      active: false,
-      scope: Some(scope_name),
-    }
+    { active: false, scope: Some(scope_name), }
   } catch {
     error => raise ReleaseFailed(detail=error.to_string())
   }
@@ -120,12 +117,12 @@ async fn acquire_next_guard(
     active_guard_ref.val = None
   })
   active_guard_ref.val = Some(next_guard)
-  context.emit(@keepawake_contract.activity, @keepawake_contract.KeepAwakeActivity::{
+  context.emit(@keepawake_contract.activity, {
     operation: "acquire",
     scope: Some(scope_name),
   })
   acquired = true
-  @keepawake_contract.KeepAwakeReply::{ active: true, scope: Some(scope_name), }
+  { active: true, scope: Some(scope_name), }
 }
 
 ///|
@@ -141,13 +138,13 @@ async fn release(
     Some(active_guard) => {
       let reply = release_guard(active_guard)
       active_guard_ref.val = None
-      context.emit(@keepawake_contract.activity, @keepawake_contract.KeepAwakeActivity::{
+      context.emit(@keepawake_contract.activity, {
         operation: "release",
         scope: reply.scope,
       })
       reply
     }
-    None => @keepawake_contract.KeepAwakeReply::{ active: false, scope: None, }
+    None => { active: false, scope: None, }
   }
 }
 
@@ -160,14 +157,11 @@ fn status(
   match active_guard_ref.val {
     Some(active_guard) =>
       if active_guard.active() {
-        @keepawake_contract.KeepAwakeReply::{
-          active: true,
-          scope: Some(scope_label(active_guard.scope())),
-        }
+        { active: true, scope: Some(scope_label(active_guard.scope())), }
       } else {
-        @keepawake_contract.KeepAwakeReply::{ active: false, scope: None, }
+        { active: false, scope: None, }
       }
-    _ => @keepawake_contract.KeepAwakeReply::{ active: false, scope: None, }
+    _ => { active: false, scope: None, }
   }
 }
 

@@ -28,7 +28,7 @@ fn sample_launcher(
   background_arg~ : String = "--hidden",
   extra_arguments~ : Array[String] = [],
 ) -> AutoLaunch {
-  AutoLaunch::{
+  {
     config: sample_config(
       name~,
       app_path~,
@@ -48,8 +48,8 @@ fn expected_entry_path(
   identifier : String,
 ) -> String {
   match platform {
-    Platform::Macos => launch_agent_path(home_directory, identifier)
-    Platform::Linux => linux_desktop_path(home_directory, identifier)
+    Macos => launch_agent_path(home_directory, identifier)
+    Linux => linux_desktop_path(home_directory, identifier)
     _ => ""
   }
 }
@@ -57,23 +57,14 @@ fn expected_entry_path(
 ///|
 /// Verifies platform codes map to the expected runtime backends.
 test "platform mapping and backend selection" {
-  assert_eq(platform_from_code(0), Platform::Unsupported)
-  assert_eq(platform_from_code(1), Platform::Windows)
-  assert_eq(platform_from_code(2), Platform::Macos)
-  assert_eq(platform_from_code(3), Platform::Linux)
-  assert_eq(
-    backend_for_platform(Platform::Windows),
-    BackendKind::WindowsRegistry,
-  )
-  assert_eq(backend_for_platform(Platform::Macos), BackendKind::MacLaunchAgent)
-  assert_eq(
-    backend_for_platform(Platform::Linux),
-    BackendKind::LinuxDesktopEntry,
-  )
-  assert_eq(
-    backend_for_platform(Platform::Unsupported),
-    BackendKind::UnsupportedBackend,
-  )
+  assert_eq(platform_from_code(0), Unsupported)
+  assert_eq(platform_from_code(1), Windows)
+  assert_eq(platform_from_code(2), Macos)
+  assert_eq(platform_from_code(3), Linux)
+  assert_eq(backend_for_platform(Windows), WindowsRegistry)
+  assert_eq(backend_for_platform(Macos), MacLaunchAgent)
+  assert_eq(backend_for_platform(Linux), LinuxDesktopEntry)
+  assert_eq(backend_for_platform(Unsupported), UnsupportedBackend)
 }
 
 ///|
@@ -90,14 +81,14 @@ test "identifier sanitization is stable" {
 ///|
 /// Verifies absolute-path detection covers the supported Windows and Unix forms.
 test "absolute path detection covers windows and unix styles" {
-  assert_true(is_absolute_path(Platform::Windows, "C:\\Windows\\notepad.exe"))
-  assert_true(is_absolute_path(Platform::Windows, "C:/Windows/notepad.exe"))
-  assert_true(is_absolute_path(Platform::Windows, "\\\\server\\share\\app.exe"))
-  assert_false(is_absolute_path(Platform::Windows, "app.exe"))
-  assert_true(is_absolute_path(Platform::Linux, "/usr/bin/app"))
-  assert_true(is_absolute_path(Platform::Macos, "/Applications/App"))
-  assert_false(is_absolute_path(Platform::Unsupported, "/unsupported"))
-  assert_false(is_absolute_path(Platform::Linux, "./app"))
+  assert_true(is_absolute_path(Windows, "C:\\Windows\\notepad.exe"))
+  assert_true(is_absolute_path(Windows, "C:/Windows/notepad.exe"))
+  assert_true(is_absolute_path(Windows, "\\\\server\\share\\app.exe"))
+  assert_false(is_absolute_path(Windows, "app.exe"))
+  assert_true(is_absolute_path(Linux, "/usr/bin/app"))
+  assert_true(is_absolute_path(Macos, "/Applications/App"))
+  assert_false(is_absolute_path(Unsupported, "/unsupported"))
+  assert_false(is_absolute_path(Linux, "./app"))
 }
 
 ///|
@@ -229,7 +220,7 @@ test "render mac launch agents" {
   )
   assert_true(contents.contains("<string>--agent</string>"))
 
-  match file_entry_result(config, Platform::Macos, "/Users/moonbit") {
+  match file_entry_result(config, Macos, "/Users/moonbit") {
     Ok(entry) => {
       assert_eq(
         entry.file_path,
@@ -255,7 +246,7 @@ test "entry specs cover supported and unsupported branches" {
   assert_true(command.contains("\"--hidden\""))
   assert_true(command.contains("\"--trace\""))
 
-  match file_entry_result(windows_config, Platform::Unsupported, "/tmp") {
+  match file_entry_result(windows_config, Unsupported, "/tmp") {
     Err(UnsupportedPlatform(Unsupported)) => ()
     _ => fail("expected UnsupportedPlatform")
   }
@@ -272,7 +263,7 @@ test "enable disable and is_enabled cover platform dispatch" {
 
   let enable_linux = enable_with(
     launcher,
-    Platform::Linux,
+    Linux,
     fn() { Ok("/home/moonbit") },
     fn(name, _command) {
       observed_windows_name = name
@@ -286,13 +277,13 @@ test "enable disable and is_enabled cover platform dispatch" {
   assert_eq(enable_linux, Ok(()))
   assert_eq(
     observed_path,
-    expected_entry_path(Platform::Linux, "/home/moonbit", "moonbit-app"),
+    expected_entry_path(Linux, "/home/moonbit", "moonbit-app"),
   )
   assert_eq(observed_windows_name, "")
 
   let disable_linux = disable_with(
     launcher,
-    Platform::Linux,
+    Linux,
     fn() { Ok("/home/moonbit") },
     fn(name) {
       observed_windows_name = name
@@ -306,12 +297,12 @@ test "enable disable and is_enabled cover platform dispatch" {
   assert_eq(disable_linux, Ok(()))
   assert_eq(
     observed_path,
-    expected_entry_path(Platform::Linux, "/home/moonbit", "moonbit-app"),
+    expected_entry_path(Linux, "/home/moonbit", "moonbit-app"),
   )
 
   let enabled_windows = is_enabled_with(
     launcher,
-    Platform::Windows,
+    Windows,
     fn() { Ok("/ignored") },
     fn(name) {
       observed_windows_name = name
@@ -324,7 +315,7 @@ test "enable disable and is_enabled cover platform dispatch" {
 
   let enable_windows = enable_with(
     launcher,
-    Platform::Windows,
+    Windows,
     fn() { Ok("/ignored") },
     fn(name, command) {
       observed_windows_name = name
@@ -339,7 +330,7 @@ test "enable disable and is_enabled cover platform dispatch" {
 
   let disable_windows = disable_with(
     launcher,
-    Platform::Windows,
+    Windows,
     fn() { Ok("/ignored") },
     fn(name) {
       observed_windows_name = name
@@ -352,7 +343,7 @@ test "enable disable and is_enabled cover platform dispatch" {
 
   let disable_macos = disable_with(
     launcher,
-    Platform::Macos,
+    Macos,
     fn() { Ok("/Users/moonbit") },
     fn(_name) { Ok(()) },
     fn(path) {
@@ -363,12 +354,12 @@ test "enable disable and is_enabled cover platform dispatch" {
   assert_eq(disable_macos, Ok(()))
   assert_eq(
     observed_path,
-    expected_entry_path(Platform::Macos, "/Users/moonbit", "moonbit-app"),
+    expected_entry_path(Macos, "/Users/moonbit", "moonbit-app"),
   )
 
   let enable_macos = enable_with(
     launcher,
-    Platform::Macos,
+    Macos,
     fn() { Ok("/Users/moonbit") },
     fn(_name, _command) { Ok(()) },
     fn(path, _contents) {
@@ -379,13 +370,13 @@ test "enable disable and is_enabled cover platform dispatch" {
   assert_eq(enable_macos, Ok(()))
   assert_eq(
     observed_path,
-    expected_entry_path(Platform::Macos, "/Users/moonbit", "moonbit-app"),
+    expected_entry_path(Macos, "/Users/moonbit", "moonbit-app"),
   )
 
   match
     enable_with(
       launcher,
-      Platform::Linux,
+      Linux,
       fn() { Err(HomeDirectoryUnavailable) },
       fn(_name, _command) { Ok(()) },
       fn(_path, _contents) { Ok(()) },
@@ -397,7 +388,7 @@ test "enable disable and is_enabled cover platform dispatch" {
   match
     enable_with(
       launcher,
-      Platform::Unsupported,
+      Unsupported,
       fn() { Ok("/ignored") },
       fn(_name, _command) { Ok(()) },
       fn(_path, _contents) { Ok(()) },
@@ -409,7 +400,7 @@ test "enable disable and is_enabled cover platform dispatch" {
   match
     disable_with(
       launcher,
-      Platform::Macos,
+      Macos,
       fn() { Err(HomeDirectoryUnavailable) },
       fn(_name) { Ok(()) },
       fn(_path) { Ok(()) },
@@ -421,7 +412,7 @@ test "enable disable and is_enabled cover platform dispatch" {
   match
     is_enabled_with(
       launcher,
-      Platform::Linux,
+      Linux,
       fn() { Err(HomeDirectoryUnavailable) },
       fn(_name) { Ok(false) },
       fn(_path) { Ok(false) },
@@ -432,7 +423,7 @@ test "enable disable and is_enabled cover platform dispatch" {
 
   let enabled_linux = is_enabled_with(
     launcher,
-    Platform::Linux,
+    Linux,
     fn() { Ok("/home/moonbit") },
     fn(_name) { Ok(false) },
     fn(path) {
@@ -443,12 +434,12 @@ test "enable disable and is_enabled cover platform dispatch" {
   assert_eq(enabled_linux, Ok(true))
   assert_eq(
     observed_path,
-    expected_entry_path(Platform::Linux, "/home/moonbit", "moonbit-app"),
+    expected_entry_path(Linux, "/home/moonbit", "moonbit-app"),
   )
 
   let enabled_macos = is_enabled_with(
     launcher,
-    Platform::Macos,
+    Macos,
     fn() { Ok("/Users/moonbit") },
     fn(_name) { Ok(false) },
     fn(path) {
@@ -459,13 +450,13 @@ test "enable disable and is_enabled cover platform dispatch" {
   assert_eq(enabled_macos, Ok(true))
   assert_eq(
     observed_path,
-    expected_entry_path(Platform::Macos, "/Users/moonbit", "moonbit-app"),
+    expected_entry_path(Macos, "/Users/moonbit", "moonbit-app"),
   )
 
   match
     disable_with(
       launcher,
-      Platform::Unsupported,
+      Unsupported,
       fn() { Ok("/ignored") },
       fn(_name) { Ok(()) },
       fn(_path) { Ok(()) },
@@ -477,7 +468,7 @@ test "enable disable and is_enabled cover platform dispatch" {
   match
     is_enabled_with(
       launcher,
-      Platform::Unsupported,
+      Unsupported,
       fn() { Ok("/ignored") },
       fn(_name) { Ok(false) },
       fn(_path) { Ok(false) },
@@ -491,22 +482,15 @@ test "enable disable and is_enabled cover platform dispatch" {
 /// Verifies injected constructor dependencies surface unsupported and probe failures.
 test "new_with covers unsupported and executable path failures" {
   match
-    new_with(
-      Platform::Unsupported,
-      "MoonBit",
-      None,
-      false,
-      "--hidden",
-      [],
-      None,
-      get_current_executable_path=fn() { Ok("/bin/true") },
-    ) {
+    new_with(Unsupported, "MoonBit", None, false, "--hidden", [], None, get_current_executable_path=fn() {
+      Ok("/bin/true")
+    }) {
     Err(UnsupportedPlatform(Unsupported)) => ()
     _ => fail("expected UnsupportedPlatform")
   }
 
   match
-    new_with(Platform::Linux, "MoonBit", None, false, "--hidden", [], None, get_current_executable_path=fn() {
+    new_with(Linux, "MoonBit", None, false, "--hidden", [], None, get_current_executable_path=fn() {
       Err(ExecutablePathUnavailable)
     }) {
     Err(ExecutablePathUnavailable) => ()
@@ -516,7 +500,7 @@ test "new_with covers unsupported and executable path failures" {
 
 ///|
 test "Linux rejects equals in executable paths but permits it in arguments" {
-  for platform in [Platform::Linux, Platform::Macos] {
+  for platform in [Platform::Linux, Macos] {
     let result = new_with(
       platform,
       "App",
@@ -534,7 +518,7 @@ test "Linux rejects equals in executable paths but permits it in arguments" {
     }
   }
   let result = new_with(
-    Platform::Linux,
+    Linux,
     "App",
     Some("/opt/100% App"),
     false,
@@ -578,35 +562,30 @@ test "resolve_file_entry forwards home lookup failures" {
   let launcher = sample_launcher()
 
   match
-    resolve_file_entry(launcher, Platform::Linux, fn() {
-      Err(HomeDirectoryUnavailable)
-    }) {
+    resolve_file_entry(launcher, Linux, fn() { Err(HomeDirectoryUnavailable) }) {
     Err(HomeDirectoryUnavailable) => ()
     _ => fail("expected HomeDirectoryUnavailable")
   }
 
-  match
-    resolve_file_entry(launcher, Platform::Macos, fn() { Ok("/Users/moonbit") }) {
+  match resolve_file_entry(launcher, Macos, fn() { Ok("/Users/moonbit") }) {
     Ok(entry) =>
       assert_eq(
         entry.file_path,
-        expected_entry_path(Platform::Macos, "/Users/moonbit", "moonbit-app"),
+        expected_entry_path(Macos, "/Users/moonbit", "moonbit-app"),
       )
     _ => fail("expected macOS file entry")
   }
 
-  match
-    resolve_file_entry(launcher, Platform::Unsupported, fn() { Ok("/tmp") }) {
+  match resolve_file_entry(launcher, Unsupported, fn() { Ok("/tmp") }) {
     Err(UnsupportedPlatform(Unsupported)) => ()
     _ => fail("expected UnsupportedPlatform")
   }
 
-  match
-    resolve_file_entry(launcher, Platform::Linux, fn() { Ok("/home/moonbit") }) {
+  match resolve_file_entry(launcher, Linux, fn() { Ok("/home/moonbit") }) {
     Ok(entry) =>
       assert_eq(
         entry.file_path,
-        expected_entry_path(Platform::Linux, "/home/moonbit", "moonbit-app"),
+        expected_entry_path(Linux, "/home/moonbit", "moonbit-app"),
       )
     _ => fail("expected Linux file entry")
   }

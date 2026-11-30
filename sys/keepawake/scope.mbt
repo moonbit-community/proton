@@ -73,8 +73,8 @@ fn Scope::native_code(self : Scope) -> Int32 {
 /// Converts a native scope code back into the public enum.
 fn scope_from_native_code(code : Int32) -> Scope {
   match code {
-    2 => Scope::PreventDisplaySleep
-    3 => Scope::PreventSystemAndDisplaySleep
-    _ => Scope::PreventSystemSleep
+    2 => PreventDisplaySleep
+    3 => PreventSystemAndDisplaySleep
+    _ => PreventSystemSleep
   }
 }

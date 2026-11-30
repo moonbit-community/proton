@@ -62,7 +62,7 @@ fn task_metric_at(index : Int32) -> AppTaskMetric raise NativeError {
   } else {
     ""
   }
-  AppTaskMetric::{
+  {
     task_id: task_id.val,
     task_type: app_task_type_from_code(task_type.val),
     process_cpu_percent: process_cpu_percent.val,

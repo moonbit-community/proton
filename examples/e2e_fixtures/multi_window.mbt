@@ -67,7 +67,7 @@ fn multi_window_extension() -> @proton_extension.Extension {
     })
     registrar.bind(multi_window_identify, async fn(context, payload) {
       @async.sleep(payload.delay_ms.unwrap_or(0))
-      MultiWindowIdentifyReply::{
+      {
         label: payload.label,
         window: context.window_id(),
         page_instance: context.page_instance().unwrap_or(context.window_id()),
@@ -101,9 +101,9 @@ async fn run_multi_window_bridge() -> Result[Unit, String] {
     )
     ..add_window(
       "secondary",
-      @proton.WindowConfig(
+      WindowConfig(
         "Bridge Multi B",
-        @proton.AppEntry::Html(multi_window_page_html("B")),
+        Html(multi_window_page_html("B")),
         width=520,
         height=420,
       ),

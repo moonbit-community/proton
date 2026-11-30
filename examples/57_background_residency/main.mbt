@@ -38,14 +38,14 @@ let page =
 async fn main {
   let main_config = @proton.WindowConfig(
     "Background Residency",
-    @proton.AppEntry::Html(page),
+    Html(page),
     width=760,
     height=480,
   )
   @proton.App(main_config)
   ..identifier("com.example.proton.background-residency")
   ..single_instance()
-  ..last_window_closed_policy(@proton.LastWindowClosedPolicy::KeepRunning)
+  ..last_window_closed_policy(KeepRunning)
   ..on_launch_input(async fn(context, input) noraise {
     if input is Reopen && context.windows().find("main") is None {
       ignore(context.windows().create("main", main_config)) catch {

@@ -83,22 +83,17 @@ fn resolve_package_formats_for_host(
     formats.copy()
   } else {
     match host {
-      Macos | Windows => [PackageFormat::App, PackageFormat::Zip]
-      Linux => [PackageFormat::AppImage]
+      Macos | Windows => [App, Zip]
+      Linux => [AppImage]
     }
   }
   let seen : Map[String, Unit] = Map([])
   for format in formats {
     let name = format.to_string()
-    guard !seen.contains(name) else {
-      raise PackagePlanError::DuplicateFormat(format=name)
-    }
+    guard !seen.contains(name) else { raise DuplicateFormat(format=name) }
     seen[name] = ()
     guard format_supported(host, format) else {
-      raise PackagePlanError::UnsupportedFormatForPlatform(
-        format=name,
-        platform=host_name(host),
-      )
+      raise UnsupportedFormatForPlatform(format=name, platform=host_name(host))
     }
   }
   formats
@@ -183,7 +178,7 @@ fn validate_spec(spec : PackageSpec) -> PackageSpec raise PackagePlanError {
   for payload in spec.payloads {
     validate_relative_destination(payload.destination)
   }
-  PackageSpec::{
+  {
     ..spec,
     product_name,
     identifier,

@@ -20,7 +20,7 @@ async fn show_message_dialog(
   ) catch {
     error => raise OperationFailed(kind="message", detail=error.to_string())
   }
-  @dialog_contract.MessageReply::{ acknowledged: true, }
+  { acknowledged: true, }
 }
 
 ///|
@@ -35,7 +35,7 @@ async fn confirm_message_dialog(
   ) catch {
     error => raise OperationFailed(kind="confirm", detail=error.to_string())
   }
-  @dialog_contract.ConfirmReply::{ confirmed, }
+  { confirmed, }
 }
 
 ///|
@@ -46,7 +46,7 @@ async fn open_file_dialog(
   let path = command_window(context).open_file(payload.title, payload.path) catch {
     error => raise OperationFailed(kind="open file", detail=error.to_string())
   }
-  @dialog_contract.FileDialogReply::{ path, }
+  { path, }
 }
 
 ///|
@@ -57,5 +57,5 @@ async fn save_file_dialog(
   let path = command_window(context).save_file(payload.title, payload.path) catch {
     error => raise OperationFailed(kind="save file", detail=error.to_string())
   }
-  @dialog_contract.FileDialogReply::{ path, }
+  { path, }
 }

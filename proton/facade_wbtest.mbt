@@ -50,15 +50,12 @@ async fn test_create_window(
 
 ///|
 fn test_window_manager() -> WindowManager {
-  WindowManager::{
-    create_window: test_create_window,
-    find_window: fn(_id) { None },
-  }
+  { create_window: test_create_window, find_window: fn(_id) { None }, }
 }
 
 ///|
 fn test_session_handle() -> SessionHandle {
-  SessionHandle::{
+  {
     read_cookies: (_url, _include_http_only) => [],
     write_cookie: fn(
       _url,
@@ -84,57 +81,31 @@ fn test_session_handle() -> SessionHandle {
 
 ///|
 fn test_manifest() -> @manifest.AppManifest {
-  @manifest.AppManifest(
-    @manifest.WindowManifest("Test", 320, 240),
-    @manifest.AppEntry::Html("<html></html>"),
-  )
+  AppManifest(WindowManifest("Test", 320, 240), Html("<html></html>"))
 }
 
 ///|
 test "last-window policy defaults to quit and can keep the app running" {
   let app = html("Lifecycle", "<html></html>")
-  assert_eq(app.last_window_closed_policy_value, LastWindowClosedPolicy::Quit)
-  app.last_window_closed_policy(LastWindowClosedPolicy::KeepRunning)
-  assert_eq(
-    app.last_window_closed_policy_value,
-    LastWindowClosedPolicy::KeepRunning,
-  )
-  assert_true(
-    should_quit_after_last_window(LastWindowClosedPolicy::Quit, true, true),
-  )
-  assert_false(
-    should_quit_after_last_window(
-      LastWindowClosedPolicy::KeepRunning,
-      true,
-      true,
-    ),
-  )
-  assert_false(
-    should_quit_after_last_window(LastWindowClosedPolicy::Quit, false, true),
-  )
+  assert_eq(app.last_window_closed_policy_value, Quit)
+  app.last_window_closed_policy(KeepRunning)
+  assert_eq(app.last_window_closed_policy_value, KeepRunning)
+  assert_true(should_quit_after_last_window(Quit, true, true))
+  assert_false(should_quit_after_last_window(KeepRunning, true, true))
+  assert_false(should_quit_after_last_window(Quit, false, true))
 }
 
 ///|
 test "application close commits only after every window allows it" {
   assert_true(should_commit_application_close([]))
-  assert_true(
-    should_commit_application_close([
-      WindowCloseDecision::Allow,
-      WindowCloseDecision::Allow,
-    ]),
-  )
-  assert_false(
-    should_commit_application_close([
-      WindowCloseDecision::Allow,
-      WindowCloseDecision::Deny,
-    ]),
-  )
+  assert_true(should_commit_application_close([Allow, Allow]))
+  assert_false(should_commit_application_close([Allow, Deny]))
 }
 
 ///|
 test "application quit decisions keep the chain running only when allowed" {
-  assert_true(should_continue_quit(ApplicationQuitDecision::Allow))
-  assert_false(should_continue_quit(ApplicationQuitDecision::Prevent))
+  assert_true(should_continue_quit(Allow))
+  assert_false(should_continue_quit(Prevent))
 }
 
 ///|
@@ -254,13 +225,7 @@ fn test_extension_capability(
   definition_id~ : UInt64 = 1UL,
   event_source? : @proton_extension.EventSource,
 ) -> ExtensionCapabilityBinding {
-  ExtensionCapabilityBinding::{
-    definition_id,
-    spec,
-    event_source,
-    scope,
-    targets,
-  }
+  { definition_id, spec, event_source, scope, targets, }
 }
 
 ///|
@@ -346,7 +311,7 @@ test "titlebar query reserves only the bridge root property" {
     )
   })
   assert_eq(config.extensions, [
-    @native.BridgeExtensionConfig("files", apis=["getTitlebarArea"]),
+    BridgeExtensionConfig("files", apis=["getTitlebarArea"]),
   ])
   let root = test_command_spec(
     "examples/titlebar-conflict",
@@ -463,9 +428,9 @@ test "session partitions validate and resolve beneath session data" {
 
 ///|
 test "storage data kinds are stable and explicit" {
-  assert_eq(StorageDataKind::Cookies, StorageDataKind::Cookies)
-  assert_eq(StorageDataKind::HttpCache, StorageDataKind::HttpCache)
-  assert_eq(StorageDataKind::AllSupported, StorageDataKind::AllSupported)
+  assert_eq(StorageDataKind::Cookies, Cookies)
+  assert_eq(StorageDataKind::HttpCache, HttpCache)
+  assert_eq(StorageDataKind::AllSupported, AllSupported)
 }
 
 ///|
@@ -543,7 +508,7 @@ test "browser resource observation events carry response metadata" {
       request_method="POST",
       will_cancel=false,
     ),
-    WebContentsEvent::ResourceRequested(
+    ResourceRequested(
       url="https://example.test/data",
       request_method="POST",
       will_cancel=false,
@@ -554,10 +519,7 @@ test "browser resource observation events carry response metadata" {
       url="https://example.test/",
       status_code=204,
     ),
-    WebContentsEvent::ResourceResponse(
-      url="https://example.test/",
-      status_code=204,
-    ),
+    ResourceResponse(url="https://example.test/", status_code=204),
   )
   assert_eq(
     WebContentsEvent::ResourceCompleted(
@@ -565,32 +527,16 @@ test "browser resource observation events carry response metadata" {
       status=0,
       received_bytes=42L,
     ),
-    WebContentsEvent::ResourceCompleted(
-      url="https://example.test/",
-      status=0,
-      received_bytes=42L,
-    ),
+    ResourceCompleted(url="https://example.test/", status=0, received_bytes=42L),
   )
 }
 
 ///|
 test "debug mode uses an ephemeral endpoint unless a fixed port is explicit" {
-  assert_eq(
-    resolve_remote_debugging(0, None),
-    @native.RemoteDebugging::Disabled,
-  )
-  assert_eq(
-    resolve_remote_debugging(1, None),
-    @native.RemoteDebugging::Ephemeral,
-  )
-  assert_eq(
-    resolve_remote_debugging(1, Some("0")),
-    @native.RemoteDebugging::Ephemeral,
-  )
-  assert_eq(
-    resolve_remote_debugging(1, Some(" 9333 ")),
-    @native.RemoteDebugging::Fixed(9333),
-  )
+  assert_eq(resolve_remote_debugging(0, None), Disabled)
+  assert_eq(resolve_remote_debugging(1, None), Ephemeral)
+  assert_eq(resolve_remote_debugging(1, Some("0")), Ephemeral)
+  assert_eq(resolve_remote_debugging(1, Some(" 9333 ")), Fixed(9333))
 }
 
 ///|
@@ -616,9 +562,9 @@ test "headless mode defaults off and is configurable" {
 ///|
 test "accessibility mode defaults to automatic and is configurable" {
   let default_app = html("Accessibility", "<main>content</main>")
-  assert_eq(default_app.accessibility_mode_value, AccessibilityMode::Automatic)
-  let enabled = default_app..accessibility(AccessibilityMode::AlwaysEnabled)
-  assert_eq(enabled.accessibility_mode_value, AccessibilityMode::AlwaysEnabled)
+  assert_eq(default_app.accessibility_mode_value, Automatic)
+  let enabled = default_app..accessibility(AlwaysEnabled)
+  assert_eq(enabled.accessibility_mode_value, AlwaysEnabled)
 }
 
 ///|
@@ -636,27 +582,18 @@ test "occluded rendering is opt-in and survives app configuration resolution" {
 ///|
 async test "headless mode rejects titlebar overlay before runtime startup" {
   let manifest = @manifest.AppManifest(
-    @manifest.WindowManifest(
-      "Test",
-      320,
-      240,
-      titlebar_style=@manifest.TitlebarStyle::Overlay,
-    ),
-    @manifest.AppEntry::Html("<html></html>"),
+    WindowManifest("Test", 320, 240, titlebar_style=Overlay),
+    Html("<html></html>"),
   )
   let mut rejected = false
   let defaults = App(
-      WindowConfig(
-        "Test",
-        AppEntry::Html("<html></html>"),
-        titlebar_style=Overlay,
-      ),
+      WindowConfig("Test", Html("<html></html>"), titlebar_style=Overlay),
     )
     ..identifier("dev.proton.test")
     .resolved_app_config()
   let outcome = run_manifest(
     { ..defaults, manifest, headless: true, menu: None, },
-    RuntimeEnvironment::{
+    {
       locale_preferences: @locale.LocalePreferences::resolve(None, []),
       application_session: { partition: None, data_path: None, },
       application_executable: "",
@@ -666,11 +603,11 @@ async test "headless mode rejects titlebar overlay before runtime startup" {
     ConfigurationError(InvalidSetting(name="headless", message~)) => {
       rejected = true
       assert_eq(message, "titlebar overlay is not supported in headless mode")
-      ApplicationExit::{ exit_code: 0, forced: false, update: None, }
+      { exit_code: 0, forced: false, update: None, }
     }
     error => {
       fail("expected configuration error, got " + @debug.render(Repr(error)))
-      ApplicationExit::{ exit_code: 0, forced: false, update: None, }
+      { exit_code: 0, forced: false, update: None, }
     }
   }
   ignore(outcome)
@@ -681,7 +618,7 @@ async test "headless mode rejects titlebar overlay before runtime startup" {
 async test "headless mode rejects native menus before runtime startup" {
   let manifest = test_manifest()
   let menu = MenuBar(menus=[
-    Menu("App", items=[MenuItem::role(MenuItemRole::Close, label="Close")]),
+    Menu("App", items=[MenuItem::role(Close, label="Close")]),
   ])
   let mut rejected = false
   let defaults = html("Test", "<html></html>")
@@ -689,7 +626,7 @@ async test "headless mode rejects native menus before runtime startup" {
     .resolved_app_config()
   let outcome = run_manifest(
     { ..defaults, manifest, headless: true, menu: Some(menu.to_native()), },
-    RuntimeEnvironment::{
+    {
       locale_preferences: @locale.LocalePreferences::resolve(None, []),
       application_session: { partition: None, data_path: None, },
       application_executable: "",
@@ -699,11 +636,11 @@ async test "headless mode rejects native menus before runtime startup" {
     ConfigurationError(InvalidSetting(name="headless", message~)) => {
       rejected = true
       assert_eq(message, "native menus are not supported in headless mode")
-      ApplicationExit::{ exit_code: 0, forced: false, update: None, }
+      { exit_code: 0, forced: false, update: None, }
     }
     error => {
       fail("expected configuration error, got " + @debug.render(Repr(error)))
-      ApplicationExit::{ exit_code: 0, forced: false, update: None, }
+      { exit_code: 0, forced: false, update: None, }
     }
   }
   ignore(outcome)
@@ -753,12 +690,7 @@ async test "bridge cancellation targets only the matching handler task" {
         task: first_task,
         state: Running,
       },
-      BridgeDispatchTask::{
-        request_id: 42L,
-        window: 1L,
-        task: second_task,
-        state: Running,
-      },
+      { request_id: 42L, window: 1L, task: second_task, state: Running, },
     ]
     runtime_session_cancel_bridge_request(pending, Some(42L))
     assert_true(pending[0].state is Running)
@@ -906,31 +838,22 @@ test "frontend menu event transport preserves focused window" {
 test "frontend event forwarding ignores only closing window errors" {
   assert_true(
     is_ignorable_frontend_event_forward_error(
-      @native.NativeError::Status(
-        status=-3,
-        message="window is closing or destroyed",
-      ),
+      Status(status=-3, message="window is closing or destroyed"),
     ),
   )
   assert_true(
     is_ignorable_frontend_event_forward_error(
-      @native.NativeError::Status(
-        status=-13,
-        message="window close request is no longer pending",
-      ),
+      Status(status=-13, message="window close request is no longer pending"),
     ),
   )
   assert_false(
     is_ignorable_frontend_event_forward_error(
-      @native.NativeError::Status(
-        status=-7,
-        message="failed to send bridge event to renderer",
-      ),
+      Status(status=-7, message="failed to send bridge event to renderer"),
     ),
   )
   assert_false(
     is_ignorable_frontend_event_forward_error(
-      @native.NativeError::InvalidArgument(message="invalid event"),
+      InvalidArgument(message="invalid event"),
     ),
   )
 }
@@ -940,12 +863,12 @@ fn test_activation_window_state(
   visible~ : Bool = true,
   minimized~ : Bool = false,
 ) -> @native.WindowState {
-  @native.WindowState::{
+  {
     x: 0,
     y: 0,
     width: 800,
     height: 600,
-    monitor: @native.WindowMonitor::{
+    monitor: {
       x: 0,
       y: 0,
       width: 1920,
@@ -963,7 +886,7 @@ fn test_activation_window_state(
     maximized: false,
     fullscreen: false,
     always_on_top: false,
-    theme: @native.WindowTheme::Light,
+    theme: Light,
   }
 }
 
@@ -978,10 +901,7 @@ fn test_launch_activation_ignores_status(
       try_activate_for_launch_input(
         () => {
           if stage == "state" {
-            raise @native.NativeError::Status(
-              status~,
-              message="window is no longer usable",
-            )
+            raise Status(status~, message="window is no longer usable")
           }
           test_activation_window_state(
             visible=stage != "show",
@@ -991,28 +911,19 @@ fn test_launch_activation_ignores_status(
         () => {
           calls.push("restore")
           if stage == "restore" {
-            raise @native.NativeError::Status(
-              status~,
-              message="window is no longer usable",
-            )
+            raise Status(status~, message="window is no longer usable")
           }
         },
         () => {
           calls.push("show")
           if stage == "show" {
-            raise @native.NativeError::Status(
-              status~,
-              message="window is no longer usable",
-            )
+            raise Status(status~, message="window is no longer usable")
           }
         },
         () => {
           calls.push("focus")
           if stage == "focus" {
-            raise @native.NativeError::Status(
-              status~,
-              message="window is no longer usable",
-            )
+            raise Status(status~, message="window is no longer usable")
           }
         },
       )
@@ -1052,10 +963,7 @@ test "launch activation preserves unexpected native errors" {
         () => (),
         () => {
           calls.push("focus")
-          raise @native.NativeError::Status(
-            status=-7,
-            message="failed to focus window",
-          )
+          raise Status(status=-7, message="failed to focus window")
         },
       ),
     )
@@ -1139,10 +1047,10 @@ test "dev bridge page policy parses exact http origins" {
 ///|
 test "native bridge config isolates each window entry origin" {
   let first = native_bridge_config([
-    @native.BridgeGrantConfig("http://localhost:3000", ops=["app:ping"]),
+    BridgeGrantConfig("http://localhost:3000", ops=["app:ping"]),
   ])
   let second = native_bridge_config([
-    @native.BridgeGrantConfig("http://localhost:4000", ops=["app:ping"]),
+    BridgeGrantConfig("http://localhost:4000", ops=["app:ping"]),
   ])
   inspect(first.grants[0].source_origin, content="http://localhost:3000")
   inspect(second.grants[0].source_origin, content="http://localhost:4000")
@@ -1151,9 +1059,7 @@ test "native bridge config isolates each window entry origin" {
 ///|
 test "HTTP entry capabilities use the exact canonical origin" {
   let policy = unwrap_configuration(() => {
-    bridge_page_policy_for_entry(
-      @manifest.AppEntry::Url("HTTPS://Example.COM:443/app"),
-    )
+    bridge_page_policy_for_entry(Url("HTTPS://Example.COM:443/app"))
   })
   assert_eq(policy.entry_origin, Some("https://example.com"))
 }
@@ -1162,9 +1068,7 @@ test "HTTP entry capabilities use the exact canonical origin" {
 test "replacing an entry preserves renderer capabilities" {
   let replaced = asset("Development", "app.html")
     ..commands(fn(_registrar) {  })
-    ..main_window(
-      WindowConfig("Development", AppEntry::Url("http://localhost:5173")),
-    )
+    ..main_window(WindowConfig("Development", Url("http://localhost:5173")))
   assert_eq(replaced.command_capabilities.length(), 1)
   assert_eq(replaced.command_capabilities[0].targets.length(), 1)
   assert_eq(replaced.command_capabilities[0].targets[0].window, "main")
@@ -1193,7 +1097,7 @@ test "renderer policy binds extension ops and scope to one trusted source" {
   let policy = unwrap_configuration(() => {
     resolve_window_permission_policy(
       "main",
-      BridgePagePolicy::{ entry_origin: None, },
+      { entry_origin: None, },
       [],
       resolved,
     )
@@ -1249,7 +1153,7 @@ test "one extension supports distinct scopes in different windows" {
   let main_policy = unwrap_configuration(() => {
     resolve_window_permission_policy(
       "main",
-      BridgePagePolicy::{ entry_origin: None, },
+      { entry_origin: None, },
       [],
       resolved,
     )
@@ -1257,7 +1161,7 @@ test "one extension supports distinct scopes in different windows" {
   let secondary_policy = unwrap_configuration(() => {
     resolve_window_permission_policy(
       "secondary",
-      BridgePagePolicy::{ entry_origin: None, },
+      { entry_origin: None, },
       [],
       resolved,
     )
@@ -1289,7 +1193,7 @@ test "application commands grant the primary entry by default" {
   })
   let policy = resolve_window_permission_policy(
     "main",
-    BridgePagePolicy::{ entry_origin: None, },
+    { entry_origin: None, },
     build.app_capabilities,
     [],
   )
@@ -1304,7 +1208,7 @@ test "omitted renderer capabilities are a valid empty policy" {
   assert_true(build.runtime is None)
   let policy = resolve_window_permission_policy(
     "main",
-    BridgePagePolicy::{ entry_origin: None, },
+    { entry_origin: None, },
     build.app_capabilities,
     [],
   )
@@ -1323,7 +1227,7 @@ test "titlebar area is registered once and granted only to overlay windows" {
   assert_eq(registered_ops, ["proton:window/get-titlebar-area"])
   let policy = resolve_window_permission_policy(
     "main",
-    BridgePagePolicy::{ entry_origin: None, },
+    { entry_origin: None, },
     build.app_capabilities,
     [],
     titlebar_overlay=true,
@@ -1333,8 +1237,8 @@ test "titlebar area is registered once and granted only to overlay windows" {
   assert_eq(policy.grants[0].ops, ["proton:window/get-titlebar-area"])
   let native_grants = unwrap_configuration(() => policy.native_grants(Map([])))
   assert_eq(native_grants, [
-    @native.BridgeGrantConfig("app", ops=["proton:window/get-titlebar-area"], initialization_units=[
-      @native.BridgeInitializationUnit(
+    BridgeGrantConfig("app", ops=["proton:window/get-titlebar-area"], initialization_units=[
+      BridgeInitializationUnit(
         "proton", "titlebar-area", titlebar_area_bridge_source,
       ),
     ]),
@@ -1351,10 +1255,7 @@ test "application command registrars retain separate renderer targets" {
     "secondary",
   )
   let configured = html("Commands", "<html></html>")
-    ..add_window(
-      "secondary",
-      WindowConfig("Secondary", AppEntry::Html("<html></html>")),
-    )
+    ..add_window("secondary", WindowConfig("Secondary", Html("<html></html>")))
     ..commands(registrar => {
       registrar.bind(primary, (_context, _request) => "primary")
     })
@@ -1369,13 +1270,13 @@ test "application command registrars retain separate renderer targets" {
   })
   let primary_policy = resolve_window_permission_policy(
     "main",
-    BridgePagePolicy::{ entry_origin: None, },
+    { entry_origin: None, },
     build.app_capabilities,
     [],
   )
   let secondary_policy = resolve_window_permission_policy(
     "secondary",
-    BridgePagePolicy::{ entry_origin: None, },
+    { entry_origin: None, },
     build.app_capabilities,
     [],
   )
@@ -1414,7 +1315,7 @@ test "renderer capabilities reject targets that resolve to the same origin" {
     expect_configuration_error(() => {
       resolve_window_permission_policy(
         "main",
-        BridgePagePolicy::{ entry_origin: None, },
+        { entry_origin: None, },
         [],
         resolved,
       )
@@ -1817,23 +1718,14 @@ test "empty navigation history reports no active entry" {
 
 ///|
 test "renderer termination statuses map to Electron reasons" {
-  assert_eq(
-    render_process_gone_reason(0),
-    RenderProcessGoneReason::AbnormalExit,
-  )
-  assert_eq(render_process_gone_reason(1), RenderProcessGoneReason::Killed)
-  assert_eq(render_process_gone_reason(2), RenderProcessGoneReason::Crashed)
-  assert_eq(render_process_gone_reason(3), RenderProcessGoneReason::OutOfMemory)
-  assert_eq(
-    render_process_gone_reason(4),
-    RenderProcessGoneReason::LaunchFailed,
-  )
-  assert_eq(
-    render_process_gone_reason(5),
-    RenderProcessGoneReason::IntegrityFailure,
-  )
-  assert_eq(render_process_gone_reason(6), RenderProcessGoneReason::Unknown)
-  assert_eq(render_process_gone_reason(-1), RenderProcessGoneReason::Unknown)
+  assert_eq(render_process_gone_reason(0), AbnormalExit)
+  assert_eq(render_process_gone_reason(1), Killed)
+  assert_eq(render_process_gone_reason(2), Crashed)
+  assert_eq(render_process_gone_reason(3), OutOfMemory)
+  assert_eq(render_process_gone_reason(4), LaunchFailed)
+  assert_eq(render_process_gone_reason(5), IntegrityFailure)
+  assert_eq(render_process_gone_reason(6), Unknown)
+  assert_eq(render_process_gone_reason(-1), Unknown)
 }
 
 ///|
@@ -1908,7 +1800,7 @@ async test "setup runs in order and registered cleanup runs in reverse order" {
 
 ///|
 async test "runtime wakeup preserves notification before suspension" {
-  let wakeup = RuntimeWakeup::{ signal: @core.RuntimeWakeSignal(), }
+  let wakeup = RuntimeWakeup::{ signal: RuntimeWakeSignal(), }
   let revision = wakeup.revision()
   wakeup.signal.notify()
   let completed = @async.with_timeout_opt(100, () => wakeup.wait_after(revision))
@@ -1917,7 +1809,7 @@ async test "runtime wakeup preserves notification before suspension" {
 
 ///|
 async test "wake driver preserves notification during state advancement" {
-  let wakeup = RuntimeWakeup::{ signal: @core.RuntimeWakeSignal(), }
+  let wakeup = RuntimeWakeup::{ signal: RuntimeWakeSignal(), }
   let advances = Ref(0)
   let completed = @async.with_timeout_opt(100, () => {
     drive_wakeup_until(wakeup, () => advances.val == 2, () => {
@@ -1943,21 +1835,13 @@ async test "dialog completion wakes only its registered waiter" {
     }
     assert_true(
       completions.route_completion(
-        Some(@native.NativeDialogCompletion::{
-          dialog: 42L,
-          window: Some(7L),
-          result: Ok("unrelated"),
-        }),
+        Some({ dialog: 42L, window: Some(7L), result: Ok("unrelated"), }),
       ),
     )
     assert_true(waiting.try_wait() is None)
     assert_true(
       completions.route_completion(
-        Some(@native.NativeDialogCompletion::{
-          dialog: 41L,
-          window: Some(7L),
-          result: Ok("selected"),
-        }),
+        Some({ dialog: 41L, window: Some(7L), result: Ok("selected"), }),
       ),
     )
     assert_eq(waiting.wait(), "selected")
@@ -1974,7 +1858,7 @@ async test "dialog completion propagates native failure" {
     let waiting = group.spawn(no_wait=true, () => {
       ignore(completions.wait(51L)) catch {
         @native.Status(status~, message~) =>
-          observed.val = Some(@native.Status(status~, message~))
+          observed.val = Some(Status(status~, message~))
         error =>
           abort("unexpected dialog completion error: " + error.to_string())
       }
@@ -1984,10 +1868,10 @@ async test "dialog completion propagates native failure" {
     }
     assert_true(
       completions.route_completion(
-        Some(@native.NativeDialogCompletion::{
+        Some({
           dialog: 51L,
           window: None,
-          result: Err(@native.Status(status=-7, message="dialog owner closed")),
+          result: Err(Status(status=-7, message="dialog owner closed")),
         }),
       ),
     )
@@ -1996,7 +1880,7 @@ async test "dialog completion propagates native failure" {
   })
   assert_eq(
     observed.val,
-    Some(@native.Status(status=-7, message="dialog owner closed")),
+    Some(Status(status=-7, message="dialog owner closed")),
   )
   assert_true(completions.pending.is_empty())
 }
@@ -2011,7 +1895,7 @@ async test "cookie completion wakes only its registered waiter" {
     path: "/",
     secure: false,
     http_only: false,
-    same_site: @native.CookieSameSite::Unspecified,
+    same_site: Unspecified,
     expires: None,
   }
   assert_false(completions.route_completion(None))
@@ -2022,21 +1906,13 @@ async test "cookie completion wakes only its registered waiter" {
     }
     assert_true(
       completions.route_completion(
-        Some(@native.NativeCookieGetCompletion::{
-          request_id: 42L,
-          window: 7L,
-          result: Ok([]),
-        }),
+        Some({ request_id: 42L, window: 7L, result: Ok([]), }),
       ),
     )
     assert_true(waiting.try_wait() is None)
     assert_true(
       completions.route_completion(
-        Some(@native.NativeCookieGetCompletion::{
-          request_id: 41L,
-          window: 7L,
-          result: Ok([selected]),
-        }),
+        Some({ request_id: 41L, window: 7L, result: Ok([selected]), }),
       ),
     )
     assert_eq(waiting.wait(), [selected])
@@ -2219,38 +2095,29 @@ test "typed facade appends validated secondary windows" {
   let configured = App(
     WindowConfig(
       "Themed Main",
-      AppEntry::Html("<main>Main</main>"),
-      theme=WindowThemePreference::Light,
+      Html("<main>Main</main>"),
+      theme=Light,
       width=800,
       height=600,
-      titlebar_style=TitlebarStyle::Overlay,
+      titlebar_style=Overlay,
     ),
   )..add_window(
     "settings",
     WindowConfig(
       "Settings",
-      AppEntry::Html("<main>Settings</main>"),
+      Html("<main>Settings</main>"),
       width=480,
       height=360,
-      size_hint=WindowSizeHint::Fixed,
-      theme=WindowThemePreference::Dark,
+      size_hint=Fixed,
+      theme=Dark,
     ),
   )
   let manifest = configured.inline_manifest()
-  assert_eq(
-    manifest.window.theme_preference,
-    @manifest.WindowThemePreference::Light,
-  )
+  assert_eq(manifest.window.theme_preference, Light)
   assert_eq(manifest.windows.length(), 1)
   assert_eq(manifest.windows[0].id, "settings")
-  assert_eq(
-    manifest.windows[0].window.size_hint,
-    @manifest.WindowSizeHint::Fixed,
-  )
-  assert_eq(
-    manifest.windows[0].window.theme_preference,
-    @manifest.WindowThemePreference::Dark,
-  )
+  assert_eq(manifest.windows[0].window.size_hint, Fixed)
+  assert_eq(manifest.windows[0].window.theme_preference, Dark)
 }
 
 ///|
@@ -2341,8 +2208,8 @@ test "launch activation classifies protocol URLs" {
 ///|
 test "typed facade rejects duplicate secondary window ids" {
   let configured = html("Main", "<main>Main</main>")
-    ..add_window("settings", WindowConfig("One", AppEntry::Html("one")))
-    ..add_window("settings", WindowConfig("Two", AppEntry::Html("two")))
+    ..add_window("settings", WindowConfig("One", Html("one")))
+    ..add_window("settings", WindowConfig("Two", Html("two")))
   assert_true(configured.validation_error() is Some(_))
 }
 
@@ -2350,7 +2217,7 @@ test "typed facade rejects duplicate secondary window ids" {
 test "typed facade reserves the primary window id" {
   let configured = html("Main", "<main>Main</main>")..add_window(
     "main",
-    WindowConfig("Other", AppEntry::Html("other")),
+    WindowConfig("Other", Html("other")),
   )
   assert_true(configured.validation_error() is Some(_))
 }
@@ -2361,18 +2228,13 @@ async test "notification completion is delivered only to an active waiter" {
     ignore(notification_result_broker.results.remove(0))
   }
   notification_result_broker.busy = false
-  publish_notification_result(@native.NativeNotificationResult::Delivered)
+  publish_notification_result(Delivered)
   assert_eq(notification_result_broker.results.length(), 0)
   acquire_notification_result_slot()
-  publish_notification_result(
-    @native.NativeNotificationResult::Failed("permission denied"),
-  )
+  publish_notification_result(Failed("permission denied"))
   let result = take_notification_result()
   release_notification_result_slot()
-  @debug.assert_eq(
-    result,
-    @native.NativeNotificationResult::Failed("permission denied"),
-  )
+  @debug.assert_eq(result, Failed("permission denied"))
 }
 
 ///|
@@ -2533,7 +2395,7 @@ test "the launch check is opt-in twice over" {
 ///|
 test "PDF print options map custom margins to the CEF custom type" {
   let settings = PdfPrintOptions(
-    margins=PdfPrintMargins::Custom(top=0.1, right=0.2, bottom=0.3, left=0.4),
+    margins=Custom(top=0.1, right=0.2, bottom=0.3, left=0.4),
   ).to_native()
   assert_eq(settings.margin_type, 2)
   assert_eq(settings.margin_top, 0.1)
@@ -2581,33 +2443,27 @@ test "system appearance snapshots preserve both color schemes and contrast" {
 
 ///|
 test "browser loading lifecycle events are distinct" {
-  assert_eq(
-    WebContentsEvent::DidStartLoading,
-    WebContentsEvent::DidStartLoading,
-  )
-  assert_eq(WebContentsEvent::DidFinishLoad, WebContentsEvent::DidFinishLoad)
+  assert_eq(WebContentsEvent::DidStartLoading, DidStartLoading)
+  assert_eq(WebContentsEvent::DidFinishLoad, DidFinishLoad)
 }
 
 ///|
 test "view loading lifecycle events are distinct" {
-  assert_eq(
-    WebContentsEvent::DidStartLoading,
-    WebContentsEvent::DidStartLoading,
-  )
-  assert_eq(WebContentsEvent::DidFinishLoad, WebContentsEvent::DidFinishLoad)
+  assert_eq(WebContentsEvent::DidStartLoading, DidStartLoading)
+  assert_eq(WebContentsEvent::DidFinishLoad, DidFinishLoad)
 }
 
 ///|
 test "cookie records preserve Electron-style session fields" {
   let cookies = cookies_from_native([
-    @native.NativeCookieRecord::{
+    {
       name: "token",
       value: "abc",
       domain: "example.test",
       path: "/",
       secure: true,
       http_only: true,
-      same_site: @native.CookieSameSite::Lax,
+      same_site: Lax,
       expires: Some(11644473600000000L),
     },
   ])
@@ -2615,7 +2471,7 @@ test "cookie records preserve Electron-style session fields" {
   let cookie = cookies[0]
   assert_eq(cookie.name, "token")
   assert_eq(cookie.value, "abc")
-  assert_eq(cookie.same_site, CookieSameSite::Lax)
+  assert_eq(cookie.same_site, Lax)
   assert_eq(cookie.expiration_date, Some(0.0))
 }
 
@@ -2660,7 +2516,7 @@ async test "session handle routes cookie and cache operations" {
     "abc",
     secure=true,
     http_only=true,
-    same_site=CookieSameSite::Strict,
+    same_site=Strict,
   )
   session.delete_cookies(url="https://example.test/", name="token")
   session.flush_cookies()
@@ -2668,7 +2524,7 @@ async test "session handle routes cookie and cache operations" {
   session.clear_auth_cache()
   session.clear_certificate_exceptions()
   session.close_all_connections()
-  session.clear_storage_data(StorageDataKind::AllSupported)
+  session.clear_storage_data(AllSupported)
   debug_inspect(
     calls,
     content=(
@@ -2705,7 +2561,7 @@ test "window center uses the current monitor work area and frame size" {
     y: 80,
     width: 800,
     height: 600,
-    monitor: WindowMonitor::{
+    monitor: {
       x: 0,
       y: 0,
       width: 1920,
@@ -2723,7 +2579,7 @@ test "window center uses the current monitor work area and frame size" {
     maximized: false,
     fullscreen: false,
     always_on_top: false,
-    theme: WindowTheme::Light,
+    theme: Light,
   }
   assert_eq(state.center_position(), (560, 240))
 }
@@ -2785,7 +2641,7 @@ test "window state transitions derive Electron-style events" {
     maximized: false,
     fullscreen: false,
     always_on_top: false,
-    theme: WindowTheme::Light,
+    theme: Light,
   }
   let current = WindowState::{
     x: 30,
@@ -2800,17 +2656,17 @@ test "window state transitions derive Electron-style events" {
     maximized: true,
     fullscreen: true,
     always_on_top: false,
-    theme: WindowTheme::Light,
+    theme: Light,
   }
   let events = window_state_events(Some(previous), current)
   assert_eq(events.length(), 7)
-  assert_eq(events[0], WindowEvent::Moved)
-  assert_eq(events[1], WindowEvent::Resized)
-  assert_eq(events[2], WindowEvent::Show)
-  assert_eq(events[3], WindowEvent::Focus)
-  assert_eq(events[4], WindowEvent::Maximize)
-  assert_eq(events[5], WindowEvent::EnterFullScreen)
-  assert_eq(events[6], WindowEvent::StateChanged(current))
+  assert_eq(events[0], Moved)
+  assert_eq(events[1], Resized)
+  assert_eq(events[2], Show)
+  assert_eq(events[3], Focus)
+  assert_eq(events[4], Maximize)
+  assert_eq(events[5], EnterFullScreen)
+  assert_eq(events[6], StateChanged(current))
 }
 
 ///|
@@ -2839,11 +2695,11 @@ test "first visible window state emits ready to show" {
     maximized: false,
     fullscreen: false,
     always_on_top: false,
-    theme: WindowTheme::Light,
+    theme: Light,
   }
   let events = window_state_events(None, state)
-  assert_eq(events[0], WindowEvent::ReadyToShow)
-  assert_eq(events[1], WindowEvent::StateChanged(state))
+  assert_eq(events[0], ReadyToShow)
+  assert_eq(events[1], StateChanged(state))
 }
 
 ///|
@@ -2872,7 +2728,7 @@ test "window state transitions derive restore after minimize" {
     maximized: false,
     fullscreen: false,
     always_on_top: false,
-    theme: WindowTheme::Light,
+    theme: Light,
   }
   let current = WindowState::{
     x: previous.x,
@@ -2890,13 +2746,13 @@ test "window state transitions derive restore after minimize" {
     theme: previous.theme,
   }
   let events = window_state_events(Some(previous), current)
-  assert_eq(events[0], WindowEvent::Restore)
-  assert_eq(events[1], WindowEvent::StateChanged(current))
+  assert_eq(events[0], Restore)
+  assert_eq(events[1], StateChanged(current))
 }
 
 ///|
 test "window closed is a public window event" {
-  assert_eq(WindowEvent::Closed, WindowEvent::Closed)
+  assert_eq(WindowEvent::Closed, Closed)
 }
 
 ///|
@@ -2958,10 +2814,7 @@ test "standard menus resolve from the application locale" {
     [],
   )
   let resolved = resolve_menu(
-    @native.MenuBar(menus=[
-      @native.Menu::role(@native.MenuRole::Edit),
-      @native.Menu::role(@native.MenuRole::Window),
-    ]),
+    MenuBar(menus=[@native.Menu::role(Edit), @native.Menu::role(Window)]),
     preferences,
     "Proton Demo",
     macos_application_menu=true,
@@ -2969,24 +2822,24 @@ test "standard menus resolve from the application locale" {
   let definitions = resolved.definitions()
   assert_eq(definitions.length(), 3)
   let (application_role, application_label, application_items) = definitions[0].definition()
-  assert_eq(application_role, Some(@native.MenuRole::Application))
+  assert_eq(application_role, Some(Application))
   assert_eq(application_label, Some("Proton Demo"))
   let application_items = application_items.unwrap()
   let (_, _, quit_label, quit_key, quit_role, _) = application_items[application_items.length() -
   1].definition()
-  assert_eq(quit_role, Some(@native.MenuItemRole::Quit))
+  assert_eq(quit_role, Some(Quit))
   assert_eq(quit_label, Some("退出 Proton Demo"))
   assert_eq(quit_key, Some("q"))
   let (edit_role, edit_label, edit_items) = definitions[1].definition()
-  assert_eq(edit_role, Some(@native.MenuRole::Edit))
+  assert_eq(edit_role, Some(Edit))
   assert_eq(edit_label, Some("编辑"))
   let edit_items = edit_items.unwrap()
   let (_, _, copy_label, copy_key, copy_role, _) = edit_items[4].definition()
-  assert_eq(copy_role, Some(@native.MenuItemRole::Copy))
+  assert_eq(copy_role, Some(Copy))
   assert_eq(copy_label, Some("拷贝"))
   assert_eq(copy_key, Some("c"))
   let (window_role, window_label, _) = definitions[2].definition()
-  assert_eq(window_role, Some(@native.MenuRole::Window))
+  assert_eq(window_role, Some(Window))
   assert_eq(window_label, Some("窗口"))
 }
 
@@ -3007,7 +2860,7 @@ test "runtime menu defaults are platform-specific" {
     platform="macos",
   ).unwrap()
   let (role, _, _) = macos.definitions()[0].definition()
-  assert_eq(role, Some(@native.MenuRole::Application))
+  assert_eq(role, Some(Application))
 }
 
 ///|
@@ -3017,8 +2870,8 @@ test "custom menu labels never imply a standard role" {
     [],
   )
   let resolved = resolve_menu(
-    @native.MenuBar(menus=[
-      @native.Menu("Edit", items=[
+    MenuBar(menus=[
+      Menu("Edit", items=[
         @native.MenuItem::command(
           "custom.edit",
           "Custom Edit",
@@ -3063,7 +2916,7 @@ test "explicit standard menu items replace role defaults" {
     [],
   )
   let resolved = resolve_menu(
-    @native.MenuBar(menus=[@native.Menu::role(@native.MenuRole::Edit, items=[])]),
+    MenuBar(menus=[@native.Menu::role(Edit, items=[])]),
     preferences,
     "Proton Demo",
   )
@@ -3078,10 +2931,10 @@ test "macOS menu resolution puts an explicit application role first" {
     [],
   )
   let resolved = resolve_menu(
-    @native.MenuBar(menus=[
-      @native.Menu::role(@native.MenuRole::Edit),
-      @native.Menu::role(@native.MenuRole::Application),
-      @native.Menu::role(@native.MenuRole::Window),
+    MenuBar(menus=[
+      @native.Menu::role(Edit),
+      @native.Menu::role(Application),
+      @native.Menu::role(Window),
     ]),
     preferences,
     "Proton Demo",
@@ -3091,9 +2944,9 @@ test "macOS menu resolution puts an explicit application role first" {
   let (first_role, _, _) = definitions[0].definition()
   let (second_role, _, _) = definitions[1].definition()
   let (third_role, _, _) = definitions[2].definition()
-  assert_eq(first_role, Some(@native.MenuRole::Application))
-  assert_eq(second_role, Some(@native.MenuRole::Edit))
-  assert_eq(third_role, Some(@native.MenuRole::Window))
+  assert_eq(first_role, Some(Application))
+  assert_eq(second_role, Some(Edit))
+  assert_eq(third_role, Some(Window))
 }
 
 ///|
@@ -3422,7 +3275,7 @@ async test "cookie first completion survives shutdown and duplicate delivery bef
           Some({
             request_id: 42L,
             window: 1L,
-            result: Err(@native.Status(status=-6, message="duplicate")),
+            result: Err(Status(status=-6, message="duplicate")),
           }),
         ),
       )
@@ -3440,10 +3293,10 @@ async test "notifications append while quit decisions replace" {
     ..identifier("dev.proton.callbacks")
     ..on_session_created(_ => events.push("first"))
     ..on_session_created(_ => events.push("second"))
-    ..set_before_quit_handler(_ => ApplicationQuitDecision::Prevent)
-    ..set_before_quit_handler(_ => ApplicationQuitDecision::Allow)
-    ..set_will_quit_handler(_ => ApplicationQuitDecision::Allow)
-    ..set_will_quit_handler(_ => ApplicationQuitDecision::Prevent)
+    ..set_before_quit_handler(_ => Prevent)
+    ..set_before_quit_handler(_ => Allow)
+    ..set_will_quit_handler(_ => Allow)
+    ..set_will_quit_handler(_ => Prevent)
   for handler in app.resolved_app_config().session_created_handlers {
     handler({ partition: None, data_path: None, })
   }
@@ -3455,14 +3308,8 @@ async test "notifications append while quit decisions replace" {
       test_window_manager(),
       @locale.LocalePreferences::resolve(None, []),
     )
-    assert_eq(
-      app.before_quit_handler.unwrap()(context),
-      ApplicationQuitDecision::Allow,
-    )
-    assert_eq(
-      app.will_quit_handler.unwrap()(context),
-      ApplicationQuitDecision::Prevent,
-    )
+    assert_eq(app.before_quit_handler.unwrap()(context), Allow)
+    assert_eq(app.will_quit_handler.unwrap()(context), Prevent)
   })
 }
 

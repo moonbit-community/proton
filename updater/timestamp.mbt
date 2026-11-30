@@ -61,7 +61,7 @@ pub fn Timestamp::parse(text : String) -> Timestamp? {
   guard field(14, 2) is Some(minute) && minute <= 59 else { return None }
   // 60 admits a leap second, which RFC 3339 permits.
   guard field(17, 2) is Some(second) && second <= 60 else { return None }
-  Some(Timestamp::{ text, })
+  Some({ text, })
 }
 
 ///|

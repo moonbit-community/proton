@@ -1,7 +1,7 @@
 ///|
 /// Returns the declarative `proton_cli cef` command specification.
 pub fn command() -> @argparse.Command {
-  @argparse.Command(
+  Command(
     "cef",
     about="Inspect the Proton CEF requirement",
     subcommands=[requirements_command()],
@@ -11,7 +11,7 @@ pub fn command() -> @argparse.Command {
 
 ///|
 fn requirements_command() -> @argparse.Command {
-  @argparse.Command(
+  Command(
     "requirements",
     about="Print the CEF requirement embedded in this Proton release",
   )

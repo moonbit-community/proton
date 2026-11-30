@@ -21,7 +21,7 @@ impl Show for CodegenCliError with fn output(self, logger) {
 
 ///|
 fn codegen_command() -> @argparse.Command {
-  @argparse.Command(
+  Command(
     "proton_codegen",
     about="Generate typed Proton command registrars from #proton attributes",
     flags=[
@@ -53,7 +53,7 @@ fn codegen_command() -> @argparse.Command {
       PositionArg(
         "input_files",
         about="Input MoonBit source files",
-        num_args=@argparse.ValueRange(lower=1),
+        num_args=ValueRange(lower=1),
       ),
     ],
   )
@@ -144,6 +144,6 @@ async fn run(args : ArrayView[String]) -> Int32 {
 async fn main {
   let code = run(@env.args()[1:])
   if code != 0 {
-    @sys.exit(code)
+    @env.exit(code)
   }
 }

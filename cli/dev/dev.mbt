@@ -65,7 +65,7 @@ pub extend DevUrlEndpoint with Debug::{to_repr}
 ///|
 /// Returns the declarative `proton_cli dev` command specification.
 pub fn command() -> @argparse.Command {
-  @argparse.Command(
+  Command(
     "dev",
     about="Run a Proton app in development mode",
     flags=[
@@ -234,14 +234,12 @@ fn dev_options_from_matches(
       | (None with no_frontend = false),
       ..
     }
-  RawDevOptions::{
+  {
     app_package: app_package.get(0),
     config_path: config_path.get(0),
     moon_target_dir: moon_target_dir.get(0),
     url: url.get(0),
-    command: command
-    .get(0)
-    .map(program => @proton_config.DevCommand::{ program, args: command_args, }),
+    command: command.get(0).map(program => { program, args: command_args, }),
     frontend_path: frontend_path.get(0),
     timeout_ms: parse_non_negative_int(timeout, "--timeout-ms"),
     ready_path: ready_path.get(0),
@@ -333,7 +331,7 @@ fn effective_dev_config(
   let frontend = if raw.url is Some(_) ||
     raw.command is Some(_) ||
     raw.frontend_path is Some(_) {
-    let frontend = config.frontend.unwrap_or(@proton_config.FrontendConfig())
+    let frontend = config.frontend.unwrap_or(FrontendConfig())
     Some({
       ..frontend,
       dev_url: match raw.url {
@@ -355,7 +353,7 @@ fn effective_dev_config(
   let backend = match raw.app_package {
     Some(app_package) => {
       let backend = config.backend.unwrap_or(
-        @proton_config.BackendConfig(".", default_package),
+        BackendConfig(".", default_package),
       )
       Some({ ..backend, app_package, })
     }
@@ -395,7 +393,7 @@ async fn dev_runtime_from_root(
   if !@fsutil.path_exists(runtime_root) {
     raise DirectoryMissing(label~, path=runtime_root)
   }
-  DevRuntime::{ root: runtime_root, bin_dir, platform, }
+  { root: runtime_root, bin_dir, platform, }
 }
 
 ///|
@@ -701,10 +699,10 @@ fn parse_dev_url_endpoint(
   let parsed = @proton_config.parse_http_url(url) catch {
     error =>
       match error {
-        MissingScheme => raise DevServerError::MissingScheme(url~)
-        UnsupportedScheme => raise DevServerError::UnsupportedScheme(url~)
+        MissingScheme => raise MissingScheme(url~)
+        UnsupportedScheme => raise UnsupportedScheme(url~)
         MissingHost => raise EmptyHost
-        InvalidOrigin(_) => raise DevServerError::InvalidOrigin(url~)
+        InvalidOrigin(_) => raise InvalidOrigin(url~)
         EmptyPort => raise InvalidPort(value="")
         ZeroPort => raise PortOutOfRange(value="0")
       }

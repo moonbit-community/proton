@@ -65,7 +65,7 @@ fn state_reply(message : String, ok~ : Bool = true) -> ControlReply {
       // it or reports every call as unsupported.
       let mut appkit_supported = true
       let active = context.is_active() catch {
-        @proton.AppControlError::UnsupportedPlatform(_) => {
+        UnsupportedPlatform(_) => {
           appkit_supported = false
           false
         }
@@ -75,7 +75,7 @@ fn state_reply(message : String, ok~ : Bool = true) -> ControlReply {
         }
       }
       let hidden = context.is_hidden() catch {
-        @proton.AppControlError::UnsupportedPlatform(_) => {
+        UnsupportedPlatform(_) => {
           appkit_supported = false
           false
         }

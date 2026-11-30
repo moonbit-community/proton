@@ -201,15 +201,9 @@ fn page() -> String {
 ///|
 async fn main {
   @proton.App(
-    @proton.WindowConfig(
-      "Find In Page",
-      @proton.AppEntry::Html(page()),
-      width=1100,
-      height=700,
-      views=[
-        ("content", @proton.view(view_url, x=360, y=0, width=740, height=700)),
-      ],
-    ),
+    WindowConfig("Find In Page", Html(page()), width=1100, height=700, views=[
+      ("content", @proton.view(view_url, x=360, y=0, width=740, height=700)),
+    ]),
   )
   ..debug(enabled=true)
   ..commands(register_commands)
@@ -217,7 +211,7 @@ async fn main {
     if _browser.view_id() is Some(_) {
       return
     }
-    if event is @proton.WebContentsEvent::FoundInPage(result~) {
+    if event is FoundInPage(result~) {
       show_result("host", result)
     }
   })
@@ -225,7 +219,7 @@ async fn main {
     if _view.view_id() is None {
       return
     }
-    if event is @proton.WebContentsEvent::FoundInPage(result~) {
+    if event is FoundInPage(result~) {
       show_result("view", result)
     }
   })

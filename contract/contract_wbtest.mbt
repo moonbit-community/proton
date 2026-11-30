@@ -32,7 +32,7 @@ test "extension descriptors share an opaque extension route" {
 test "descriptor validation reports empty application names" {
   let invalid : Command[Unit, Unit] = command(" ")
   invalid.validate() catch {
-    ContractDefinitionError::EmptyApplicationName => ()
+    EmptyApplicationName => ()
     _ => abort("expected EmptyApplicationName")
   }
 }
@@ -42,8 +42,7 @@ test "descriptor validation reports empty extension members" {
   let ext = extension(id="example/ext", js_namespace="example")
   let invalid : Event[Unit] = ext.event("")
   invalid.validate() catch {
-    ContractDefinitionError::EmptyExtensionMember(extension_namespace="example") =>
-      ()
+    EmptyExtensionMember(extension_namespace="example") => ()
     _ => abort("expected EmptyExtensionMember")
   }
 }
@@ -64,12 +63,12 @@ test "event descriptors can be reconstructed without registration state" {
 test "extension identity validation rejects empty fields" {
   let invalid_id = extension(id="", js_namespace="example")
   invalid_id.validate() catch {
-    ContractDefinitionError::EmptyExtensionId => ()
+    EmptyExtensionId => ()
     _ => abort("expected EmptyExtensionId")
   }
   let invalid_namespace = extension(id="example/ext", js_namespace="")
   invalid_namespace.validate() catch {
-    ContractDefinitionError::EmptyExtensionNamespace => ()
+    EmptyExtensionNamespace => ()
     _ => abort("expected EmptyExtensionNamespace")
   }
 }

@@ -107,14 +107,14 @@ async test "configuration loading reports errors before application construction
     None => @env.unset_env_var("PROTON_PROJECT_CONFIG")
   })
   try load_config() catch {
-    @proton_config.FileRead(..) => ()
+    FileRead(..) => ()
     _ => fail("expected file read error")
   } noraise {
     _ => fail("missing configuration must fail immediately")
   }
   @mbfs.write_string_to_file(path, "{")
   try load_config() catch {
-    @proton_config.Syntax(..) => ()
+    Syntax(..) => ()
     _ => fail("expected syntax error")
   } noraise {
     _ => fail("invalid configuration must fail immediately")

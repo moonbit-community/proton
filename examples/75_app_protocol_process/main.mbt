@@ -93,14 +93,14 @@ fn control(request : ControlRequest) -> ControlReply {
       }
       "relaunch-quit" => {
         context.relaunch(
-          options=@proton.RelaunchOptions(arguments=["--proton-relaunch-review"]),
+          options=RelaunchOptions(arguments=["--proton-relaunch-review"]),
         )
         context.quit()
         reply(context, "Relaunch scheduled; orderly quit requested")
       }
       "relaunch-exit" => {
         context.relaunch(
-          options=@proton.RelaunchOptions(arguments=["--proton-relaunch-review"]),
+          options=RelaunchOptions(arguments=["--proton-relaunch-review"]),
         )
         context.exit(exit_code=0)
         reply(context, "unreachable")

@@ -61,11 +61,10 @@ fn decode_package_config(
   path : String,
 ) -> PackageConfig raise PackageCommandError {
   let config : PackageConfig = @json.from_json(@json.parse(source)) catch {
-    error =>
-      raise PackageCommandError::InvalidConfig(path~, detail=error.to_string())
+    error => raise InvalidConfig(path~, detail=error.to_string())
   }
   guard config.schema_version == 1 else {
-    raise PackageCommandError::UnsupportedSchema(version=config.schema_version)
+    raise UnsupportedSchema(version=config.schema_version)
   }
   config
 }
@@ -96,13 +95,9 @@ fn PackageConfig::payload_specs(
   .map(payload => {
     let location = match payload.location {
       Some(value) => @package.PayloadLocation::parse(value)
-      None => @package.PayloadLocation::Resources
+      None => Resources
     }
-    @package.Payload(
-      resolve_path(base, payload.source),
-      payload.destination,
-      location~,
-    )
+    Payload(resolve_path(base, payload.source), payload.destination, location~)
   })
 }
 
@@ -113,7 +108,7 @@ fn PackageConfig::document_type_specs(
   self.document_types
   .unwrap_or([])
   .map(document_type => {
-    @package.DocumentType(
+    DocumentType(
       document_type.name,
       document_type.extensions,
       role=document_type.role.unwrap_or("Viewer"),

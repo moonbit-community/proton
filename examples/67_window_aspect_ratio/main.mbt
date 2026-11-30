@@ -50,7 +50,7 @@ fn reply(
   message : String,
 ) -> AspectReply raise {
   let state = window.state()
-  AspectReply::{
+  {
     applied,
     ratio: ratio_state.val,
     width: state.width,
@@ -61,13 +61,7 @@ fn reply(
 
 ///|
 fn failed_reply(message : String) -> AspectReply {
-  AspectReply::{
-    applied: false,
-    ratio: ratio_state.val,
-    width: 0,
-    height: 0,
-    message,
-  }
+  { applied: false, ratio: ratio_state.val, width: 0, height: 0, message, }
 }
 
 ///|

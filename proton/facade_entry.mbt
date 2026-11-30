@@ -3,16 +3,14 @@ async fn prepare_entry(
   entry : @manifest.AppEntry,
 ) -> PreparedEntry raise AppEntryError {
   match entry {
-    @manifest.AppEntry::Html(html) =>
+    Html(html) =>
       DocumentEntry(
         { url: asset_base_url(), content: @utf8.encode(html), },
         None,
       )
-    @manifest.AppEntry::Url(url) => RemoteEntry(url)
-    @manifest.AppEntry::File(path) =>
-      prepare_file_entry(resolve_entry_path(path))
-    @manifest.AppEntry::Asset(path) =>
-      prepare_file_entry(resolve_asset_path(path))
+    Url(url) => RemoteEntry(url)
+    File(path) => prepare_file_entry(resolve_entry_path(path))
+    Asset(path) => prepare_file_entry(resolve_asset_path(path))
   }
 }
 
@@ -126,12 +124,12 @@ fn resolve_remote_debugging(
   debug : Int32,
   configured_port : String?,
 ) -> @native.RemoteDebugging raise AppConfigurationError {
-  guard debug > 0 else { return @native.RemoteDebugging::Disabled }
+  guard debug > 0 else { return Disabled }
   let value = match configured_port {
     Some(value) => value.trim().to_owned()
     None => ""
   }
-  guard value != "" else { return @native.RemoteDebugging::Ephemeral }
+  guard value != "" else { return Ephemeral }
   let port = @string.parse_int(value[:]) catch {
     _ =>
       raise InvalidSetting(
@@ -140,9 +138,9 @@ fn resolve_remote_debugging(
       )
   }
   if port == 0 {
-    @native.RemoteDebugging::Ephemeral
+    Ephemeral
   } else if port >= 1024 && port <= 65535 {
-    @native.RemoteDebugging::Fixed(port)
+    Fixed(port)
   } else {
     raise InvalidSetting(
       name="PROTON_REMOTE_DEBUGGING_PORT",

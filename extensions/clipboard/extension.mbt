@@ -15,7 +15,7 @@ async fn read_text(
   _request : @clipboard_contract.ReadTextRequest,
 ) -> @clipboard_contract.ReadTextReply {
   let reply = read_clipboard_text()
-  context.emit(@clipboard_contract.activity, @clipboard_contract.ClipboardActivity::{
+  context.emit(@clipboard_contract.activity, {
     operation: "readText",
     text_length: text_length(reply.text),
   })
@@ -30,7 +30,7 @@ async fn write_text(
   request : @clipboard_contract.WriteTextRequest,
 ) -> @clipboard_contract.WriteTextReply {
   let reply = write_clipboard_text(request.text)
-  context.emit(@clipboard_contract.activity, @clipboard_contract.ClipboardActivity::{
+  context.emit(@clipboard_contract.activity, {
     operation: "writeText",
     text_length: Some(request.text.length()),
   })
@@ -45,7 +45,7 @@ async fn clear(
   _request : @clipboard_contract.ClearRequest,
 ) -> @clipboard_contract.ClearReply {
   let reply = clear_clipboard()
-  context.emit(@clipboard_contract.activity, @clipboard_contract.ClipboardActivity::{
+  context.emit(@clipboard_contract.activity, {
     operation: "clear",
     text_length: Some(0),
   })

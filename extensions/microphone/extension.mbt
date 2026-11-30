@@ -51,7 +51,7 @@ fn build_capture_config(
 fn capture_config_reply(
   config : @sys_microphone.CaptureConfig,
 ) -> @microphone_contract.CaptureConfigReply {
-  @microphone_contract.CaptureConfigReply::{
+  {
     channels: config.channels,
     sample_rate_hz: config.sample_rate_hz,
     sample_format: sample_format_label(config.sample_format),
@@ -68,7 +68,7 @@ fn capture_config_reply(
 fn microphone_device_reply(
   device : @sys_microphone.MicrophoneDevice,
 ) -> @microphone_contract.MicrophoneDeviceReply {
-  @microphone_contract.MicrophoneDeviceReply::{
+  {
     id: device.id,
     name: device.name,
     state: device.state.label(),
@@ -84,9 +84,7 @@ fn microphone_device_reply(
 fn microphone_devices_reply(
   devices : Array[@sys_microphone.MicrophoneDevice],
 ) -> @microphone_contract.MicrophoneDevicesReply {
-  @microphone_contract.MicrophoneDevicesReply::{
-    devices: devices.map(microphone_device_reply),
-  }
+  { devices: devices.map(microphone_device_reply), }
 }
 
 ///|
@@ -97,7 +95,7 @@ async fn list_devices(
   _request : @proton_contract.EmptyRequest,
 ) -> @microphone_contract.MicrophoneDevicesReply {
   let devices = @sys_microphone.MicrophoneDevice::list()
-  context.emit(@microphone_contract.activity, @microphone_contract.MicrophoneActivity::{
+  context.emit(@microphone_contract.activity, {
     operation: "listDevices",
     count: Some(devices.length()),
   })

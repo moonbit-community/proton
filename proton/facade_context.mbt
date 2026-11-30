@@ -64,7 +64,7 @@ fn ApplicationContext::ApplicationContext(
   application_arguments~ : Array[String] = [],
   url_schemes~ : Array[String] = [],
 ) -> ApplicationContext {
-  ApplicationContext::{
+  {
     browser_session: session,
     cleanup_failures,
     updates,
@@ -94,15 +94,7 @@ fn WindowContext::WindowContext(
   locale_preferences : @locale.LocalePreferences,
   cleanup_failures~ : Array[AppCleanupError] = [],
 ) -> WindowContext {
-  WindowContext::{
-    id,
-    handle,
-    windows,
-    tasks,
-    events,
-    locale_preferences,
-    cleanup_failures,
-  }
+  { id, handle, windows, tasks, events, locale_preferences, cleanup_failures, }
 }
 
 ///|
@@ -144,7 +136,7 @@ pub fn WindowContext::id(self : WindowContext) -> String {
 fn WindowEventEmitter::WindowEventEmitter(
   emit_event : async (@proton_contract.ContractRoute, String, Json) -> Unit noraise,
 ) -> WindowEventEmitter {
-  WindowEventEmitter::{ emit_event, }
+  { emit_event, }
 }
 
 ///|

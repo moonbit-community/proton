@@ -7,11 +7,11 @@ priv struct NotificationResultBroker {
 }
 
 ///|
-let notification_result_broker : NotificationResultBroker = NotificationResultBroker::{
+let notification_result_broker : NotificationResultBroker = {
   busy: false,
-  gate: @async.Cond(),
+  gate: Cond(),
   results: [],
-  result_ready: @async.Cond(),
+  result_ready: Cond(),
 }
 
 ///|
@@ -132,9 +132,8 @@ pub async fn notification_show_and_wait(
       error => raise WaitInterrupted(detail=@debug.render(Repr(error)))
     }
     match result {
-      @native.NativeNotificationResult::Delivered => ()
-      @native.NativeNotificationResult::Failed(message) =>
-        raise DeliveryFailed(message~)
+      Delivered => ()
+      Failed(message) => raise DeliveryFailed(message~)
     }
   }
 }

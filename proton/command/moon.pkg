@@ -5,10 +5,6 @@ import {
   "moonbit-community/proton_contract",
 }
 
-import {
-  "moonbit-community/proton/ipc",
-} for "wbtest"
-
 supported_targets = "native"
 
 options(

@@ -67,7 +67,7 @@ fn WindowConfig::snapshot(self : WindowConfig) -> WindowConfig {
 
 ///|
 fn WindowConfig::to_manifest(self : WindowConfig) -> @manifest.WindowManifest {
-  @manifest.WindowManifest(
+  WindowManifest(
     self.title,
     self.width,
     self.height,

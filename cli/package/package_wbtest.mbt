@@ -7,15 +7,12 @@ fn parse_package_args(args : Array[String]) -> RawPackageOptions raise {
 test "NSIS mode resolves CLI override before Windows configuration and default" {
   let defaults = @proton_config.PackageConfig("Demo", "1.0.0")
   let arguments = parse_package_args([]).package_args
-  assert_eq(
-    resolve_nsis_install_mode(arguments, defaults),
-    @packager.NsisInstallMode::CurrentUser,
-  )
+  assert_eq(resolve_nsis_install_mode(arguments, defaults), CurrentUser)
   for
     entry in [
       ("currentUser", @packager.NsisInstallMode::CurrentUser),
-      ("perMachine", @packager.NsisInstallMode::PerMachine),
-      ("both", @packager.NsisInstallMode::Both),
+      ("perMachine", PerMachine),
+      ("both", Both),
     ] {
     let (name, mode) = entry
     let configured = @proton_config.PackageConfig(
@@ -27,10 +24,7 @@ test "NSIS mode resolves CLI override before Windows configuration and default" 
     let cli_arguments = parse_package_args([
         "--nsis-install-mode", "currentUser",
       ]).package_args
-    assert_eq(
-      resolve_nsis_install_mode(cli_arguments, configured),
-      @packager.NsisInstallMode::CurrentUser,
-    )
+    assert_eq(resolve_nsis_install_mode(cli_arguments, configured), CurrentUser)
   }
 }
 
@@ -42,11 +36,7 @@ test "parse package args accepts repeated formats and overrides" {
     "app.icns", "--url-scheme", "demo", "--dry-run",
   ])
   @debug.assert_eq(raw.app_package, Some("desktop"))
-  @debug.assert_eq(raw.package_args.formats, [
-    @packager.PackageFormat::App,
-    @packager.PackageFormat::Zip,
-    @packager.PackageFormat::Dmg,
-  ])
+  @debug.assert_eq(raw.package_args.formats, [App, Zip, Dmg])
   @debug.assert_eq(raw.package_args.output, Some("dist"))
   assert_eq(raw.package_args.product_name, Some("Demo"))
   assert_eq(raw.package_args.identifier, None)
@@ -105,7 +95,7 @@ test "updater metadata options form one complete value" {
   ])
   assert_eq(
     raw.updater_metadata,
-    Some(UpdaterMetadataOptions::{
+    Some({
       base_url: "https://example.com/releases",
       published_at: "2026-08-25T00:00:00Z",
     }),

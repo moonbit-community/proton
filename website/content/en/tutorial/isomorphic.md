@@ -4,7 +4,7 @@ This tutorial uses Proton 0.8.0. `dev`, `build`, and `package` prepare the
 environment automatically. Use `proton_cli setup` only to prepare it in advance.
 See [environment requirements](../introduction/installation.md) for prerequisites.
 
-This tutorial uses the isomorphic template to connect a shared contract, native state, and a Rabbita UI. You will first run the generated Todo app, then add **Complete all** and **Reopen all** operations across all three modules.
+This tutorial uses the isomorphic template to connect a shared contract, native state, and a Rabbita UI. The template on `main` uses Rabbita 0.17.2. You will first run the generated Todo app, then add **Complete all** and **Reopen all** operations across all three modules.
 
 Complete [prerequisites](../introduction/installation.md), including Node.js for Warren's build tooling. You do not need to modify the earlier minimal app.
 

@@ -1,6 +1,6 @@
 ///|
 fn[T] Completion::Completion() -> Completion[T] {
-  { result: None, changed: @async.Cond(), }
+  { result: None, changed: Cond(), }
 }
 
 ///|
@@ -30,7 +30,7 @@ fn RuntimeEventPump::RuntimeEventPump(
   cookie_completions : CookieCompletionStore,
   pdf_completions : PdfCompletionStore,
 ) -> RuntimeEventPump {
-  RuntimeEventPump::{
+  {
     runtime,
     dialog_completions,
     cookie_completions,

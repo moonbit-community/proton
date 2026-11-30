@@ -44,12 +44,12 @@ fn set_attention(request : SetAttentionRequest) -> SetAttentionReply {
     Some(window) => {
       window.flash_frame(request.flash) catch {
         error =>
-          return SetAttentionReply::{
+          return {
             applied: false,
             message: "native call failed: " + error.message(),
           }
       }
-      SetAttentionReply::{
+      {
         applied: true,
         message: if request.flash {
           "attention started"
@@ -58,8 +58,7 @@ fn set_attention(request : SetAttentionRequest) -> SetAttentionReply {
         },
       }
     }
-    None =>
-      SetAttentionReply::{ applied: false, message: "window is not ready", }
+    None => { applied: false, message: "window is not ready", }
   }
 }
 

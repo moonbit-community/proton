@@ -65,8 +65,8 @@ pub fn PreparedUpdate::install(
     }
   }
   match outcome {
-    @native.Installed => Installed
-    @native.AlreadyInstalled => AlreadyInstalled
+    Installed => Installed
+    AlreadyInstalled => AlreadyInstalled
   }
 }
 

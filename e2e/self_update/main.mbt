@@ -50,7 +50,7 @@ async fn main {
     ..identifier("com.example.proton-updater-e2e")
     ..headless()
     ..single_instance()
-    ..last_window_closed_policy(@proton.LastWindowClosedPolicy::KeepRunning)
+    ..last_window_closed_policy(KeepRunning)
     ..update_channel(
       require_env("PROTON_E2E_ENDPOINT"),
       [require_env("PROTON_E2E_KEY")],
@@ -145,12 +145,12 @@ async fn main {
       record("before-quit")
       if mode == "force-exit" {
         context.exit()
-        @proton.ApplicationQuitDecision::Prevent
+        Prevent
       } else if mode == "prevent-before" && before_count.val == 1 {
         record("prevented-before")
-        @proton.ApplicationQuitDecision::Prevent
+        Prevent
       } else {
-        @proton.ApplicationQuitDecision::Allow
+        Allow
       }
     })
     ..set_will_quit_handler(fn(_context) {
@@ -158,9 +158,9 @@ async fn main {
       record("will-quit")
       if mode == "prevent-will" && will_count.val == 1 {
         record("prevented-will")
-        @proton.ApplicationQuitDecision::Prevent
+        Prevent
       } else {
-        @proton.ApplicationQuitDecision::Allow
+        Allow
       }
     })
     ..on_quit(fn(_context, _code) { record("quit") })

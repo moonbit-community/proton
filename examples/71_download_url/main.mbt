@@ -167,9 +167,9 @@ async fn main {
       "Approved download \{request.id}\nURL: \{request.url}\nSuggested name: \{request.suggested_name}\nDestination: \{destination}",
     )
     if show_dialog.val {
-      @proton.DownloadDecision::ShowSaveDialog
+      ShowSaveDialog
     } else {
-      @proton.DownloadDecision::SaveTo(automatic_download_path)
+      SaveTo(automatic_download_path)
     }
   })
   ..on_download_event(fn(_browser, event) {

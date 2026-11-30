@@ -3,18 +3,18 @@ fn test_staging_plan(
   root : String,
   sign_binaries~ : Array[String] = [],
 ) -> PackagePlan {
-  PackagePlan::{
+  {
     root,
-    config: @proton_config.AppConfig(
+    config: AppConfig(
       "dev.proton.demo",
-      package_config=Some(@proton_config.PackageConfig("Demo & App", "1.2.3")),
+      package_config=Some(PackageConfig("Demo & App", "1.2.3")),
     ),
     app_package: "app",
     config_path: resolve_path(root, "proton.project.json"),
     product_name: "Demo & App",
     identifier: "dev.proton.demo",
     version: "1.2.3",
-    formats: [@packager.PackageFormat::App],
+    formats: [App],
     output: resolve_path(root, "dist"),
     base_dir: root,
     frontend_dist: None,
@@ -26,7 +26,7 @@ fn test_staging_plan(
     url_schemes: [],
     document_types: [],
     macos_minimum_system_version: None,
-    nsis_install_mode: @packager.NsisInstallMode::CurrentUser,
+    nsis_install_mode: CurrentUser,
     sign: false,
     notarize: false,
   }
@@ -38,8 +38,7 @@ test "resolved runtime platform selects the Proton package layout" {
   assert_true(staging_host_from_platform("win32-x64") == Windows)
   assert_true(staging_host_from_platform("linux-x64") == Linux)
   try ignore(staging_host_from_platform("freebsd-x64")) catch {
-    StagingRuntimeError::UnsupportedPlatform(platform~) =>
-      assert_eq(platform, "freebsd-x64")
+    UnsupportedPlatform(platform~) => assert_eq(platform, "freebsd-x64")
     _ => abort("expected an unsupported platform error")
   } noraise {
     _ => abort("expected an unsupported platform error")
@@ -214,8 +213,7 @@ async test "macOS signing rejects a configured filesystem root tree outside the 
     project,
   )
   try ignore(macos_package_sign_targets(plan)) catch {
-    StagingPlanError::InputOutsideBase(path~) =>
-      assert_eq(path, plan.sign_binaries[0])
+    InputOutsideBase(path~) => assert_eq(path, plan.sign_binaries[0])
     _ => abort("expected an outside-project error")
   } noraise {
     _ => abort("expected the filesystem root tree to be rejected")

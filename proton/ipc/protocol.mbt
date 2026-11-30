@@ -140,13 +140,13 @@ pub fn IpcOpRequest::IpcOpRequest(
   name : String,
   payload : Json,
 ) -> IpcOpRequest {
-  IpcOpRequest::{ version: ipc_protocol_version, id, name, payload, }
+  { version: ipc_protocol_version, id, name, payload, }
 }
 
 ///|
 /// Creates one successful operation response frame.
 pub fn IpcOpResponse::ok(id : String, body : Json) -> IpcOpResponse {
-  IpcOpResponse::{ version: ipc_protocol_version, id, status: 0, body, }
+  { version: ipc_protocol_version, id, status: 0, body, }
 }
 
 ///|
@@ -155,12 +155,7 @@ pub fn IpcOpResponse::err(
   id : String,
   error : IpcCommandError,
 ) -> IpcOpResponse {
-  IpcOpResponse::{
-    version: ipc_protocol_version,
-    id,
-    status: 1,
-    body: error.to_json(),
-  }
+  { version: ipc_protocol_version, id, status: 1, body: error.to_json(), }
 }
 
 ///|
@@ -206,18 +201,13 @@ pub fn IpcExtensionEvent::IpcExtensionEvent(
   event_name : String,
   payload : Json,
 ) -> IpcExtensionEvent {
-  IpcExtensionEvent::{
-    version: ipc_protocol_version,
-    extension_namespace,
-    event_name,
-    payload,
-  }
+  { version: ipc_protocol_version, extension_namespace, event_name, payload, }
 }
 
 ///|
 /// Creates one remote extension API descriptor.
 pub fn IpcExtensionApi::IpcExtensionApi(api_name : String) -> IpcExtensionApi {
-  IpcExtensionApi::{ api_name, }
+  { api_name, }
 }
 
 ///|
@@ -228,7 +218,7 @@ pub fn IpcExtensionDescriptor::IpcExtensionDescriptor(
   apis : Array[IpcExtensionApi],
   scripts~ : Array[String] = [],
 ) -> IpcExtensionDescriptor {
-  IpcExtensionDescriptor::{
+  {
     id,
     js_namespace,
     apis: apis.map(fn(api) { api }),

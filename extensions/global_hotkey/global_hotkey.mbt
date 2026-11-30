@@ -68,9 +68,7 @@ fn list_or_empty(
   manager : @sys_global_hotkey.GlobalHotkeyManager,
   selector : (@sys_global_hotkey.GlobalHotkeyManager) -> Array[String],
 ) -> @global_hotkey_contract.GlobalHotkeyListReply {
-  @global_hotkey_contract.GlobalHotkeyListReply::{
-    accelerators: selector(manager),
-  }
+  { accelerators: selector(manager), }
 }
 
 ///|
@@ -79,7 +77,7 @@ fn register_hotkey(
   accelerator : String,
 ) -> @global_hotkey_contract.GlobalHotkeyReply raise GlobalHotkeyError {
   match manager.register(accelerator) {
-    Ok(registered) => @global_hotkey_contract.GlobalHotkeyReply::{ registered, }
+    Ok(registered) => { registered, }
     Err(error) => raise RegistrationFailed(accelerator~, detail=error)
   }
 }
@@ -90,7 +88,7 @@ fn unregister_hotkey(
   accelerator : String,
 ) -> @global_hotkey_contract.GlobalHotkeyReply raise GlobalHotkeyError {
   match manager.unregister(accelerator) {
-    Ok(registered) => @global_hotkey_contract.GlobalHotkeyReply::{ registered, }
+    Ok(registered) => { registered, }
     Err(error) => raise UnregistrationFailed(accelerator~, detail=error)
   }
 }

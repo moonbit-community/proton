@@ -49,18 +49,18 @@ let window_slot : Ref[@proton.WindowHandle?] = { val: None, }
 ///|
 fn source_name(source : @proton.WindowThemePreference) -> String {
   match source {
-    @proton.WindowThemePreference::System => "system"
-    @proton.WindowThemePreference::Light => "light"
-    @proton.WindowThemePreference::Dark => "dark"
+    System => "system"
+    Light => "light"
+    Dark => "dark"
   }
 }
 
 ///|
 fn source_from_name(name : String) -> @proton.WindowThemePreference? {
   match name {
-    "system" => Some(@proton.WindowThemePreference::System)
-    "light" => Some(@proton.WindowThemePreference::Light)
-    "dark" => Some(@proton.WindowThemePreference::Dark)
+    "system" => Some(System)
+    "light" => Some(Light)
+    "dark" => Some(Dark)
     _ => None
   }
 }
@@ -72,7 +72,7 @@ fn state_from_theme(
 ) -> ThemeState {
   {
     message,
-    dark_colors: theme.color_scheme == @proton.ColorScheme::Dark,
+    dark_colors: theme.color_scheme == Dark,
     high_contrast_colors: theme.high_contrast,
     source: "system",
   }
@@ -171,13 +171,7 @@ async fn main {
     let state = state_from_theme(
       theme,
       "System appearance changed: " +
-      source_name(
-        if theme.color_scheme == @proton.ColorScheme::Dark {
-          Dark
-        } else {
-          Light
-        },
-      ),
+      source_name(if theme.color_scheme == Dark { Dark } else { Light }),
     )
     push_state(state)
   })

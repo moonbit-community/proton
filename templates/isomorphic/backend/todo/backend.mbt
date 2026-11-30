@@ -8,7 +8,7 @@ pub struct Backend {
 
 ///|
 pub fn Backend::Backend() -> Backend {
-  Backend::{ next_id: 1, version: 0, todos: [], listeners: Map([]), }
+  { next_id: 1, version: 0, todos: [], listeners: Map([]), }
 }
 
 ///|
@@ -40,12 +40,12 @@ fn Backend::snapshot(self : Backend, query : String) -> @shared.TodoSnapshot {
 fn Backend::create(self : Backend, title : String) -> @shared.MutationReply {
   let title = title.trim().to_owned()
   if title.is_empty() {
-    return @shared.InvalidTitle
+    return InvalidTitle
   }
   self.todos.push({ id: self.next_id, title, completed: false, })
   self.next_id += 1
   self.version += 1
-  @shared.Changed(version=self.version)
+  Changed(version=self.version)
 }
 
 ///|
@@ -61,10 +61,10 @@ fn Backend::set_completed(
         self.todos[index] = { ..todo, completed, }
         self.version += 1
       }
-      return @shared.Changed(version=self.version)
+      return Changed(version=self.version)
     }
   }
-  @shared.MissingTodo
+  MissingTodo
 }
 
 ///|
@@ -73,16 +73,16 @@ fn Backend::delete(self : Backend, id : Int32) -> @shared.MutationReply {
     if self.todos[index].id == id {
       ignore(self.todos.remove(index))
       self.version += 1
-      return @shared.Changed(version=self.version)
+      return Changed(version=self.version)
     }
   }
-  @shared.MissingTodo
+  MissingTodo
 }
 
 ///|
 /// Notify explicitly attached windows; this is not reliable state delivery.
 async fn Backend::notify(self : Backend, reply : @shared.MutationReply) -> Unit {
-  if reply is @shared.Changed(version~) {
+  if reply is Changed(version~) {
     let destinations : Array[@proton.WindowEventEmitter] = []
     for _, events in self.listeners {
       destinations.push(events)

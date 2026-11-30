@@ -38,11 +38,7 @@ async fn emit_activity(
   path~ : String? = None,
   bytes~ : Int32? = None,
 ) -> Unit {
-  context.emit(@fs_contract.activity, @fs_contract.FsActivity::{
-    operation,
-    path,
-    bytes,
-  })
+  context.emit(@fs_contract.activity, { operation, path, bytes, })
 }
 
 ///|
@@ -60,11 +56,7 @@ async fn read_file(
     path=Some(request.path),
     bytes=Some(reply.bytes_read),
   )
-  @fs_contract.ReadFileReply::{
-    path: request.path,
-    content: reply.content,
-    bytes_read: reply.bytes_read,
-  }
+  { path: request.path, content: reply.content, bytes_read: reply.bytes_read, }
 }
 
 ///|
@@ -89,10 +81,7 @@ async fn write_file(
     path=Some(request.path),
     bytes=Some(reply.bytes_written),
   )
-  @fs_contract.WriteFileReply::{
-    path: request.path,
-    bytes_written: reply.bytes_written,
-  }
+  { path: request.path, bytes_written: reply.bytes_written, }
 }
 
 ///|
@@ -104,7 +93,7 @@ async fn exists(
   let exists = with_authorized_path(context, "exists", request.path, resolved => {
     exists_path(resolved)
   })
-  @fs_contract.ExistsReply::{ exists, }
+  { exists, }
 }
 
 ///|
@@ -122,7 +111,7 @@ async fn kind(
     resolved => path_kind(resolved, follow_symlink),
   )
   emit_activity(context, "kind", path=Some(request.path))
-  @fs_contract.KindReply::{ path: request.path, kind, }
+  { path: request.path, kind, }
 }
 
 ///|
@@ -135,7 +124,7 @@ async fn size(
     path_size(resolved)
   })
   emit_activity(context, "size", path=Some(request.path))
-  @fs_contract.SizeReply::{ path: request.path, size, }
+  { path: request.path, size, }
 }
 
 ///|
@@ -153,7 +142,7 @@ async fn readdir(
     })
   })
   emit_activity(context, "readdir", path=Some(request.path))
-  @fs_contract.ReaddirReply::{ path: request.path, entries, }
+  { path: request.path, entries, }
 }
 
 ///|
@@ -170,7 +159,7 @@ async fn mkdir(
     })
   })
   emit_activity(context, "mkdir", path=Some(request.path))
-  @fs_contract.MkdirReply::{ path: request.path, created, }
+  { path: request.path, created, }
 }
 
 ///|
@@ -187,7 +176,7 @@ async fn remove(
     resolved => remove_file(resolved),
   )
   emit_activity(context, "remove", path=Some(request.path))
-  @fs_contract.RemoveFileReply::{ removed, }
+  { removed, }
 }
 
 ///|
@@ -204,7 +193,7 @@ async fn rmdir(
     resolved => remove_dir({ path: resolved, recursive: request.recursive, }),
   )
   emit_activity(context, "rmdir", path=Some(request.path))
-  @fs_contract.RemovePathReply::{ path: request.path, removed, }
+  { path: request.path, removed, }
 }
 
 ///|
@@ -224,11 +213,7 @@ async fn rename(
     },
   )
   emit_activity(context, "rename", path=Some(request.new_path))
-  @fs_contract.RenameReply::{
-    old_path: request.old_path,
-    new_path: request.new_path,
-    renamed: true,
-  }
+  { old_path: request.old_path, new_path: request.new_path, renamed: true, }
 }
 
 ///|
@@ -241,7 +226,7 @@ async fn realpath(
     realpath_path(resolved)
   })
   emit_activity(context, "realpath", path=Some(real_path))
-  @fs_contract.RealpathReply::{ path: real_path, }
+  { path: real_path, }
 }
 
 ///|

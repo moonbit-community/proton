@@ -28,7 +28,7 @@ async fn package_spec(matches : @argparse.Matches) -> @package.PackageSpec {
   } else {
     arguments.url_schemes
   }
-  @package.PackageSpec(
+  PackageSpec(
     @path.Path(required(executable, "executable")).resolve().to_string(),
     required(
       prefer(arguments.product_name, config.product_name),
@@ -78,6 +78,6 @@ fn prefer(primary : String?, fallback : String?) -> String? {
 fn required(value : String?, name : String) -> String raise PackageCommandError {
   match value {
     Some(value) => value
-    None => raise PackageCommandError::MissingOption(name~)
+    None => raise MissingOption(name~)
   }
 }

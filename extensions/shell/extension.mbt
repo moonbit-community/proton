@@ -39,11 +39,11 @@ async fn open(
   ensure_supported()
   let target = validate_target(request.target, "shell.open target")
   @sys_shell.open(target)
-  context.emit(@shell_contract.activity, @shell_contract.ShellActivity::{
+  context.emit(@shell_contract.activity, {
     operation: "open",
     target: request.target,
   })
-  @shell_contract.ShellReply::{ launched: true, }
+  { launched: true, }
 }
 
 ///|
@@ -56,11 +56,11 @@ async fn reveal_item(
   ensure_supported()
   let path = validate_target(request.path, "shell.revealItem path")
   @sys_shell.reveal_item(path)
-  context.emit(@shell_contract.activity, @shell_contract.ShellActivity::{
+  context.emit(@shell_contract.activity, {
     operation: "revealItem",
     target: request.path,
   })
-  @shell_contract.ShellReply::{ launched: true, }
+  { launched: true, }
 }
 
 ///|
@@ -74,11 +74,11 @@ async fn trash_item(
   ensure_supported()
   let path = validate_target(request.path, "shell.trashItem path")
   @sys_shell.trash_item(path)
-  context.emit(@shell_contract.activity, @shell_contract.ShellActivity::{
+  context.emit(@shell_contract.activity, {
     operation: "trashItem",
     target: request.path,
   })
-  @shell_contract.ShellReply::{ launched: true, }
+  { launched: true, }
 }
 
 ///|
@@ -93,11 +93,8 @@ async fn beep(
     Ok(_) => ()
     Err(_) => raise LaunchFailed(operation="beep", target="")
   }
-  context.emit(@shell_contract.activity, @shell_contract.ShellActivity::{
-    operation: "beep",
-    target: "",
-  })
-  @shell_contract.ShellReply::{ launched: true, }
+  context.emit(@shell_contract.activity, { operation: "beep", target: "", })
+  { launched: true, }
 }
 
 ///|

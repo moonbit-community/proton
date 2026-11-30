@@ -62,7 +62,7 @@ fn set_limit(request : SetLimitRequest) -> SetLimitReply {
   match window_slot.val {
     Some(window) => {
       if request.kind != "minimum" && request.kind != "maximum" {
-        return SetLimitReply::{
+        return {
           applied: false,
           minimum: format_limit(minimum_limit.val),
           maximum: format_limit(maximum_limit.val),
@@ -81,7 +81,7 @@ fn set_limit(request : SetLimitRequest) -> SetLimitReply {
           }
           _ => ()
         }
-        SetLimitReply::{
+        {
           applied: true,
           minimum: format_limit(minimum_limit.val),
           maximum: format_limit(maximum_limit.val),
@@ -89,7 +89,7 @@ fn set_limit(request : SetLimitRequest) -> SetLimitReply {
         }
       } catch {
         error =>
-          SetLimitReply::{
+          {
             applied: false,
             minimum: format_limit(minimum_limit.val),
             maximum: format_limit(maximum_limit.val),
@@ -98,7 +98,7 @@ fn set_limit(request : SetLimitRequest) -> SetLimitReply {
       }
     }
     None =>
-      SetLimitReply::{
+      {
         applied: false,
         minimum: format_limit(minimum_limit.val),
         maximum: format_limit(maximum_limit.val),

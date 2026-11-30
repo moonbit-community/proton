@@ -1343,11 +1343,11 @@ pub extend BrowserPolicy with Debug::{to_repr}
 
 ///|
 pub fn BrowserPolicy::BrowserPolicy(
-  navigation~ : BrowserPolicyMode = BrowserPolicyMode::Allow,
-  new_window~ : BrowserPolicyMode = BrowserPolicyMode::Deny,
-  download~ : BrowserPolicyMode = BrowserPolicyMode::Deny,
-  certificate~ : BrowserPolicyMode = BrowserPolicyMode::Deny,
-  media~ : BrowserPolicyMode = BrowserPolicyMode::Deny,
+  navigation~ : BrowserPolicyMode = Allow,
+  new_window~ : BrowserPolicyMode = Deny,
+  download~ : BrowserPolicyMode = Deny,
+  certificate~ : BrowserPolicyMode = Deny,
+  media~ : BrowserPolicyMode = Deny,
   devtools~ : Bool = false,
 ) -> BrowserPolicy {
   { navigation, new_window, download, certificate, media, devtools, }
@@ -1520,10 +1520,10 @@ pub fn WindowConfig::WindowConfig(
   width~ : Int32 = 800,
   height~ : Int32 = 600,
   initial_url~ : String = "about:blank",
-  size_hint~ : WindowSizeHint = WindowSizeHint::Unconstrained,
-  titlebar_style~ : TitlebarStyle = TitlebarStyle::Default,
+  size_hint~ : WindowSizeHint = Unconstrained,
+  titlebar_style~ : TitlebarStyle = Default,
   traffic_light_position? : (Int32, Int32),
-  theme~ : WindowThemePreference = WindowThemePreference::System,
+  theme~ : WindowThemePreference = System,
   browser~ : BrowserPolicy = BrowserPolicy(),
   bridge? : BridgeConfig,
   web_request_cancel_prefixes~ : Array[String] = [],
@@ -1744,7 +1744,7 @@ pub fn MenuItem::state_definition(self : MenuItem) -> (Bool, Bool, Bool?) {
 ///|
 #doc(hidden)
 pub fn WindowRef::invalid() -> WindowRef {
-  WindowRef::{ window: None, id: proton_invalid_handle, }
+  { window: None, id: proton_invalid_handle, }
 }
 
 ///|

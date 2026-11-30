@@ -41,7 +41,7 @@ let window_slot : Ref[@proton.WindowHandle?] = { val: None, }
 
 ///|
 fn context_menu() -> @proton.Menu {
-  @proton.Menu("Context Menu", items=[
+  Menu("Context Menu", items=[
     @proton.MenuItem::command(
       "context.inspect_coordinates",
       "Inspect Coordinates",
@@ -50,11 +50,7 @@ fn context_menu() -> @proton.Menu {
     @proton.MenuItem::separator(),
     @proton.MenuItem::submenu("More", items=[
       @proton.MenuItem::command("context.more", "More Action"),
-      @proton.MenuItem::role(
-        @proton.MenuItemRole::SelectAll,
-        label="Select All",
-        key="a",
-      ),
+      @proton.MenuItem::role(SelectAll, label="Select All", key="a"),
     ]),
   ])
 }
@@ -65,12 +61,9 @@ fn show_context_menu(request : ShowContextMenuRequest) -> ShowContextMenuReply {
     Some(window) => {
       context_menu().popup(window, request.x, request.y) catch {
         error =>
-          return ShowContextMenuReply::{
-            opened: false,
-            message: "popup failed: " + error.message(),
-          }
+          return { opened: false, message: "popup failed: " + error.message(), }
       }
-      ShowContextMenuReply::{
+      {
         opened: true,
         message: "opened at (" +
         request.x.to_string() +
@@ -79,8 +72,7 @@ fn show_context_menu(request : ShowContextMenuRequest) -> ShowContextMenuReply {
         ")",
       }
     }
-    None =>
-      ShowContextMenuReply::{ opened: false, message: "window is not ready", }
+    None => { opened: false, message: "window is not ready", }
   }
 }
 

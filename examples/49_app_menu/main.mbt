@@ -52,8 +52,8 @@ let checked_state : Ref[Bool] = { val: false, }
 
 ///|
 fn menu_bar() -> @proton.MenuBar {
-  @proton.MenuBar(menus=[
-    @proton.Menu("State", items=[
+  MenuBar(menus=[
+    Menu("State", items=[
       @proton.MenuItem::command(
         "state.enabled",
         if enabled_state.val {
@@ -90,9 +90,9 @@ fn menu_bar() -> @proton.MenuBar {
         visible=visible_state.val,
       ),
     ]),
-    @proton.Menu::role(@proton.MenuRole::Edit),
-    @proton.Menu::role(@proton.MenuRole::Window),
-    @proton.Menu::role(@proton.MenuRole::Help, items=[
+    @proton.Menu::role(Edit),
+    @proton.Menu::role(Window),
+    @proton.Menu::role(Help, items=[
       @proton.MenuItem::command("help.about", "About Menu State Review"),
     ]),
   ])

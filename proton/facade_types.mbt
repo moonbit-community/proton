@@ -317,7 +317,7 @@ pub fn RelaunchOptions::RelaunchOptions(
   executable? : String,
   arguments? : Array[String],
 ) -> RelaunchOptions {
-  RelaunchOptions::{ executable, arguments, }
+  { executable, arguments, }
 }
 
 ///|
@@ -834,7 +834,7 @@ pub fn PdfPrintOptions::PdfPrintOptions(
   paper_width~ : Double = 8.5,
   paper_height~ : Double = 11.0,
   prefer_css_page_size~ : Bool = false,
-  margins~ : PdfPrintMargins = PdfPrintMargins::Default,
+  margins~ : PdfPrintMargins = Default,
   page_ranges~ : String = "",
   display_header_footer~ : Bool = false,
   header_template~ : String = "",

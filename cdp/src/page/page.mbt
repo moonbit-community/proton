@@ -63,7 +63,7 @@ fn PageState::PageState() -> PageState {
     context: None,
     generation: 0UL,
     closed: false,
-    changed: @async.Cond(),
+    changed: Cond(),
   }
 }
 

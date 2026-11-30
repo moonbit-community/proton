@@ -42,7 +42,7 @@ pub fn watch_status() -> WatchStatus {
 ///|
 fn ensure_monitor(
   create~ : () -> @sys_power_monitor.PowerMonitor raise @sys_power_monitor.PowerMonitorError = () => {
-    @sys_power_monitor.PowerMonitor()
+    PowerMonitor()
   },
 ) -> @sys_power_monitor.PowerMonitor raise PowerMonitorError {
   match active_monitor.val {
@@ -76,10 +76,8 @@ async fn get_idle_time(
     error =>
       raise QueryFailed(operation="idle_seconds", detail=error.to_string())
   }
-  context.emit(@power_monitor_contract.activity, @power_monitor_contract.PowerMonitorActivity::{
-    operation: "get_idle_time",
-  })
-  @power_monitor_contract.IdleTimeReply::{ idle_seconds: seconds, }
+  context.emit(@power_monitor_contract.activity, { operation: "get_idle_time", })
+  { idle_seconds: seconds, }
 }
 
 ///|
@@ -99,16 +97,10 @@ async fn get_idle_state(
   let seconds = monitor.idle_seconds() catch {
     error => raise QueryFailed(operation="idle_state", detail=error.to_string())
   }
-  context.emit(@power_monitor_contract.activity, @power_monitor_contract.PowerMonitorActivity::{
+  context.emit(@power_monitor_contract.activity, {
     operation: "get_system_idle_state",
   })
-  @power_monitor_contract.IdleStateReply::{
-    state: if seconds >= request.idle_threshold {
-      "idle"
-    } else {
-      "active"
-    },
-  }
+  { state: if seconds >= request.idle_threshold { "idle" } else { "active" }, }
 }
 
 ///|
@@ -123,7 +115,7 @@ async fn get_power_source(
     error =>
       raise QueryFailed(operation="power_source", detail=error.to_string())
   }
-  context.emit(@power_monitor_contract.activity, @power_monitor_contract.PowerMonitorActivity::{
+  context.emit(@power_monitor_contract.activity, {
     operation: "get_power_source",
   })
   let source_name = match info.source {
@@ -131,10 +123,7 @@ async fn get_power_source(
     Battery => "battery"
     Unknown => "unknown"
   }
-  @power_monitor_contract.PowerSourceReply::{
-    source: source_name,
-    battery_percent: info.battery_percent,
-  }
+  { source: source_name, battery_percent: info.battery_percent, }
 }
 
 ///|

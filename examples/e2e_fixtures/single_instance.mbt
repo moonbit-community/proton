@@ -7,7 +7,7 @@ pub async fn run_single_instance() -> Unit {
     ..identifier(identifier)
     ..single_instance()
     ..on_launch_input(fn(context, input) noraise {
-      if input is @proton.RuntimeLaunchInput::Reopen {
+      if input is Reopen {
         println("INSTANCE: activation handled")
         context.quit()
       }

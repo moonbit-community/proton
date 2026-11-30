@@ -19,10 +19,7 @@ async fn emit_command_activity(
   operation : String,
   accelerator : String,
 ) -> Unit {
-  context.emit(@global_hotkey_contract.activity, @global_hotkey_contract.GlobalHotkeyActivity::{
-    operation,
-    accelerator,
-  })
+  context.emit(@global_hotkey_contract.activity, { operation, accelerator, })
 }
 
 ///|
@@ -77,7 +74,7 @@ async fn is_registered(
   let registered = accelerators.contains(request.accelerator)
   emit_command_result(
     context,
-    @global_hotkey_contract.GlobalHotkeyReply::{ registered, },
+    { registered, },
     "isRegistered",
     request.accelerator,
   )
@@ -96,7 +93,7 @@ async fn unregister_all(
     ignore(unregister_hotkey(manager, accelerator))
   }
   emit_command_activity(context, "unregisterAll", "")
-  @global_hotkey_contract.UnregisterAllReply::{ count: accelerators.length(), }
+  { count: accelerators.length(), }
 }
 
 ///|
@@ -115,7 +112,7 @@ fn drain_events() -> Array[@proton_extension.Event] raise {
     Some(manager) =>
       for accelerator in manager.drain_triggered() {
         events.push(
-          @proton_extension.event(@global_hotkey_contract.triggered, @global_hotkey_contract.GlobalHotkeyTriggered::{
+          @proton_extension.event(@global_hotkey_contract.triggered, {
             accelerator,
           }),
         )

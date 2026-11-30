@@ -48,12 +48,12 @@ async test "production command errors hide backend diagnostics" {
   @async.with_task_group(group => {
     let response = host.dispatch_ipc_with_context(
       AppCommandRequestContext(group, detached_locale_preferences()),
-      @ipc.IpcOpRequest("request-1", "app:fail", null),
+      IpcOpRequest("request-1", "app:fail", null),
     )
     assert_false(response.is_ok())
     assert_eq(response_error_message(response), "op app:fail failed")
   })
-  let invalid_response = host.dispatch_ipc(@ipc.IpcOpRequest::{
+  let invalid_response = host.dispatch_ipc({
     version: @ipc.protocol_version() + 1,
     id: "request-invalid",
     name: "app:fail",
@@ -75,9 +75,7 @@ async test "development command errors retain backend diagnostics" {
       "/Users/example/private.mbt:42\nstack: internal_handler",
     )
   })
-  let response = host.dispatch_ipc(
-    @ipc.IpcOpRequest("request-2", "app:fail", null),
-  )
+  let response = host.dispatch_ipc(IpcOpRequest("request-2", "app:fail", null))
   let error : @ipc.IpcCommandError = @json.from_json(response.body)
   assert_eq(error.code, "handler_failed")
   assert_eq(error.message, "op app:fail failed")
@@ -158,7 +156,7 @@ async test "context-aware handlers reject contextless dispatch" {
     context.locale().to_string()
   })
   let response = host.dispatch_ipc(
-    @ipc.IpcOpRequest("request-contextless", "app:locale", null),
+    IpcOpRequest("request-contextless", "app:locale", null),
   )
   assert_false(response.is_ok())
   assert_false(called.val)
@@ -182,7 +180,7 @@ async test "context-aware handlers receive the supplied locale" {
   @async.with_task_group(group => {
     let response = host.dispatch_ipc_with_context(
       AppCommandRequestContext(group, preferences),
-      @ipc.IpcOpRequest("request-context", "app:locale", null),
+      IpcOpRequest("request-context", "app:locale", null),
     )
     assert_true(response.is_ok())
     match response.body {
@@ -219,7 +217,7 @@ async test "request context exposes only its owning extension scope" {
       error => Some(error)
     }
     match foreign {
-      Some(CommandPermissionError::Foreign(expected~, actual~)) => {
+      Some(Foreign(expected~, actual~)) => {
         assert_eq(expected, "examples/shell")
         assert_eq(actual, "examples/fs")
       }
@@ -310,19 +308,19 @@ async test "handler kinds share one ordered registration namespace" {
   })
   for name in ["sync", "async", "context"] {
     try host.op(name, fn(_ : Unit) { () }) catch {
-      OpRegistrationError::DuplicateName(name=actual) => assert_eq(actual, name)
+      DuplicateName(name=actual) => assert_eq(actual, name)
       error => raise error
     } noraise {
       _ => fail("duplicate sync registration accepted")
     }
     try host.op_async(name, fn(_ : Unit) { () }) catch {
-      OpRegistrationError::DuplicateName(name=actual) => assert_eq(actual, name)
+      DuplicateName(name=actual) => assert_eq(actual, name)
       error => raise error
     } noraise {
       _ => fail("duplicate async registration accepted")
     }
     try host.op_async_with_context(name, fn(_, _ : Unit) { () }) catch {
-      OpRegistrationError::DuplicateName(name=actual) => assert_eq(actual, name)
+      DuplicateName(name=actual) => assert_eq(actual, name)
       error => raise error
     } noraise {
       _ => fail("duplicate context registration accepted")
@@ -340,7 +338,7 @@ async test "handler kinds share one ordered registration namespace" {
       () => host.op_async_with_context("late", fn(_, _ : Unit) { () }),
     ] {
     try register() catch {
-      OpRegistrationError::RegistrationSealed => ()
+      RegistrationSealed => ()
       error => raise error
     } noraise {
       _ => fail("sealed host accepted a registration")
@@ -351,7 +349,7 @@ async test "handler kinds share one ordered registration namespace" {
     for (name, expected) in [("sync", 11), ("async", 12), ("context", 13)] {
       let response = host.dispatch_ipc_with_context(
         context,
-        @ipc.IpcOpRequest(name, name, 10),
+        IpcOpRequest(name, name, 10),
       )
       assert_true(response.is_ok())
       assert_eq(response.body, Json(expected))
@@ -364,24 +362,20 @@ async test "legacy host names use the same lifecycle state" {
   let legacy = MbtProcessHost::MbtProcessHost()
   let host : AppCommandHost = legacy
   legacy.op("ping", fn(_ : Unit) { "pong" })
-  assert_true(
-    legacy.dispatch_async(@ipc.IpcOpRequest("one", "ping", null)).is_ok(),
-  )
+  assert_true(legacy.dispatch_async(IpcOpRequest("one", "ping", null)).is_ok())
   @async.with_task_group(group => {
     assert_true(
       legacy
       .dispatch_async_with_context(
         AppCommandRequestContext(group, detached_locale_preferences()),
-        @ipc.IpcOpRequest("two", "ping", null),
+        IpcOpRequest("two", "ping", null),
       )
       .is_ok(),
     )
   })
   host.close()
   legacy.close()
-  let response = legacy.dispatch_async(
-    @ipc.IpcOpRequest("closed", "ping", null),
-  )
+  let response = legacy.dispatch_async(IpcOpRequest("closed", "ping", null))
   let error : @ipc.IpcCommandError = @json.from_json(response.body)
   assert_eq(error.code, "host_closed")
 }
@@ -404,7 +398,7 @@ async test "cancelling command dispatch runs cleanup without returning a failure
   @async.with_task_group(group => {
     let task = group.spawn(
       () => {
-        ignore(host.dispatch_ipc(@ipc.IpcOpRequest("pending", "pending", null)))
+        ignore(host.dispatch_ipc(IpcOpRequest("pending", "pending", null)))
         responded.val = true
       },
       no_wait=true,

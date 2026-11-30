@@ -43,7 +43,7 @@ async fn review_session(browser : @proton.WebContentsHandle) -> Unit noraise {
     "proton_review",
     "active",
     secure=true,
-    same_site=@proton.CookieSameSite::Lax,
+    same_site=Lax,
   ) catch {
     error => {
       println("set cookie failed: \{error.message()}")
@@ -74,10 +74,10 @@ async fn review_session(browser : @proton.WebContentsHandle) -> Unit noraise {
 ///|
 async fn main {
   @proton.App(
-    @proton.WindowConfig(
+    WindowConfig(
       "Browser Control",
-      @proton.AppEntry::Html(page),
-      web_contents_policy=@proton.WebContentsPolicy(
+      Html(page),
+      web_contents_policy=WebContentsPolicy(
         navigation_handler=fn(_, request) {
           println("navigation: \{request.http_method} \{request.url}")
           if request.url.has_prefix("blob:") {
@@ -88,7 +88,7 @@ async fn main {
         },
         new_window_handler=fn(_browser, request) {
           println("new window: \{request.url}")
-          @proton.NewWindowDecision::OpenInCurrent
+          OpenInCurrent
         },
       ),
     ),
@@ -97,27 +97,27 @@ async fn main {
   // These initial decisions are replaced below, not combined with the replacements.
   ..set_download_handler(fn(_, _) {
     println("ERROR: replaced download handler ran")
-    @proton.DownloadDecision::Deny
+    Deny
   })
   ..set_certificate_error_handler(fn(_, _) {
     println("ERROR: replaced certificate handler ran")
-    @proton.BrowserPermissionDecision::Deny
+    Deny
   })
   ..set_media_permission_handler(fn(_, _) {
     println("ERROR: replaced media handler ran")
-    @proton.BrowserPermissionDecision::Deny
+    Deny
   })
   ..set_download_handler(fn(_browser, request) {
     println("download: \{request.suggested_name}")
-    @proton.DownloadDecision::ShowSaveDialog
+    ShowSaveDialog
   })
   ..set_certificate_error_handler(fn(_browser, request) {
     println("certificate error: \{request.error_code} \{request.url}")
-    @proton.BrowserPermissionDecision::Deny
+    Deny
   })
   ..set_media_permission_handler(fn(_browser, request) {
     println("media permission: \{request.origin}")
-    @proton.BrowserPermissionDecision::Deny
+    Deny
   })
   ..on_download_event(fn(_browser, event) {
     println("download \{event.id}: \{event.state} \{event.percent}%")
@@ -136,7 +136,7 @@ async fn main {
     println(
       "browser state: loading=\{state.is_loading} back=\{state.can_go_back} forward=\{state.can_go_forward} title=\{state.title} url=\{state.url}",
     )
-    if event is @proton.WebContentsEvent::Navigated(url~) &&
+    if event is Navigated(url~) &&
       url.has_prefix("https://example.com") &&
       !session_review_started.val {
       session_review_started.val = true

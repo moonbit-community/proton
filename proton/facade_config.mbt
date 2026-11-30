@@ -50,9 +50,6 @@ pub fn App::config(self : App, config : AppConfig) -> Unit {
 fn App::configured_config(self : App) -> AppConfig raise AppConfigError {
   match self.application_identity {
     Some(Configured(config)) => config
-    _ =>
-      raise @proton_config.MissingField(
-        path="application config; call config(config)",
-      )
+    _ => raise MissingField(path="application config; call config(config)")
   }
 }

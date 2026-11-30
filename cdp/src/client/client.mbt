@@ -339,13 +339,13 @@ fn CdpClient::CdpClient(ws : @websocket.Conn) -> CdpClient {
     ws,
     reader: None,
     lifecycle: Open,
-    lifecycle_changed: @async.Cond(),
+    lifecycle_changed: Cond(),
     next_id: 1,
     next_event_handler_id: 1,
     next_close_handler_id: 1,
     pending_commands: {},
     command_contexts: {},
-    event_changed: @async.Cond(),
+    event_changed: Cond(),
     last_command_failure: None,
     cdp_event_handlers: [],
     close_handlers: [],
@@ -670,7 +670,7 @@ pub async fn CdpClient::send_cdp_command(
   let command = @protocol.cdp_command(id~, method_name~, params?, session_id?)
   self.last_cdp_request = Some(command)
   self.command_contexts[id] = { method_name, session_id, }
-  self.pending_commands[id] = { state: Waiting, changed: @async.Cond(), }
+  self.pending_commands[id] = { state: Waiting, changed: Cond(), }
   errdefer self.clear_inflight_command(id)
   self.write_command(command)
   id
@@ -712,10 +712,7 @@ async fn CdpClient::send_cdp_message_no_wait(
     method_name: command.method_name,
     session_id: command.session_id,
   }
-  self.pending_commands[command.id] = {
-    state: Waiting,
-    changed: @async.Cond(),
-  }
+  self.pending_commands[command.id] = { state: Waiting, changed: Cond(), }
   errdefer self.clear_inflight_command(command.id)
   self.write_command(command)
 }

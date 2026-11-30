@@ -168,7 +168,7 @@ pub fn ViewConfig::ViewConfig(
 
 ///|
 fn ViewConfig::to_native(self : ViewConfig) -> @native.ViewConfig {
-  @native.ViewConfig(
+  ViewConfig(
     width=self.width,
     height=self.height,
     x=self.x,
@@ -355,7 +355,7 @@ fn Menu::to_native(self : Menu) -> @native.Menu {
         items?=self.items.map(items => items.map(item => item.to_native())),
       )
     None =>
-      @native.Menu(
+      Menu(
         self.label.unwrap_or(""),
         items=self.items.unwrap_or([]).map(item => item.to_native()),
       )
@@ -375,7 +375,7 @@ pub fn MenuBar::MenuBar(menus~ : Array[Menu]) -> MenuBar {
 
 ///|
 fn MenuBar::to_native(self : MenuBar) -> @native.MenuBar {
-  @native.MenuBar(menus=self.menus.map(menu => menu.to_native()))
+  MenuBar(menus=self.menus.map(menu => menu.to_native()))
 }
 
 ///|

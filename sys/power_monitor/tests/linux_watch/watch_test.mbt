@@ -42,9 +42,9 @@ async fn expect_event(monitor : @monitor.PowerMonitor, sleeping : Bool) -> Unit 
       if !events.is_empty() {
         assert_eq(events.length(), 1, msg="expected exactly one power event")
         if sleeping {
-          assert_true(events[0] is @monitor.Suspend, msg="expected Suspend")
+          assert_true(events[0] is Suspend, msg="expected Suspend")
         } else {
-          assert_true(events[0] is @monitor.Resume, msg="expected Resume")
+          assert_true(events[0] is Resume, msg="expected Resume")
         }
         break
       }
@@ -172,8 +172,7 @@ async test "power watching scopes cancel, time out, release subscriptions and re
         assert_eq(
           monitor.with_watching(() => {
             try monitor.destroy() catch {
-              @monitor.OperationFailed(operation~, ..) =>
-                assert_eq(operation, "destroy")
+              OperationFailed(operation~, ..) => assert_eq(operation, "destroy")
               error => raise error
             } noraise {
               _ => fail("destroy accepted an active watching scope")
@@ -187,7 +186,7 @@ async test "power watching scopes cancel, time out, release subscriptions and re
       }
       let active_body_cleaned = Ref(false)
       @async.with_task_group(group => {
-        let ready : @async.Queue[Unit] = @async.Queue(kind=Unbounded)
+        let ready : @async.Queue[Unit] = Queue(kind=Unbounded)
         let owner = group.spawn(() => {
           monitor.with_watching(() => {
             defer {

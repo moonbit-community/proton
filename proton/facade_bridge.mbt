@@ -61,10 +61,7 @@ fn build_command_host(
     if !ops.is_empty() {
       has_commands = true
     }
-    app_capabilities.push(RegisteredAppCommandCapability::{
-      ops,
-      targets: capability.targets.copy(),
-    })
+    app_capabilities.push({ ops, targets: capability.targets.copy(), })
   }
   let ordered_ids = command_extension_order(command_extensions.specs) catch {
     error => {
@@ -74,7 +71,7 @@ fn build_command_host(
   }
   for id in ordered_ids {
     let spec = command_extensions.specs[id]
-    destroy_hooks.push(CommandExtensionDestroyHook::{
+    destroy_hooks.push({
       extension_id: id,
       callback: fn() raise { spec.destroy() },
     })
@@ -105,7 +102,7 @@ fn build_command_host(
     })
     match command_extensions.event_sources.get(id) {
       Some(source) =>
-        event_sources.push(CommandExtensionEventSource::{
+        event_sources.push({
           extension_id: id,
           extension_namespace: spec.js_namespace(),
           source,
@@ -117,9 +114,9 @@ fn build_command_host(
   }
   if has_commands {
     host.seal_registrations()
-    CommandHostBuild::{
+    {
       extensions,
-      runtime: Some(CommandHostRuntime::{
+      runtime: Some({
         host,
         destroy_hooks,
         start_hooks,
@@ -130,7 +127,7 @@ fn build_command_host(
     }
   } else {
     ignore(close_command_host_runtime(host, destroy_hooks))
-    CommandHostBuild::{ runtime: None, app_capabilities, extensions, }
+    { runtime: None, app_capabilities, extensions, }
   }
 }
 
@@ -161,7 +158,7 @@ fn command_extension_catalog(
       }
     }
   }
-  CommandExtensionCatalog::{ specs, event_sources, }
+  { specs, event_sources, }
 }
 
 ///|
@@ -272,7 +269,7 @@ fn bridge_frontend_config_for_extension(
   let extensions : Array[@native.BridgeExtensionConfig] = []
   let initialization_units : Array[@native.BridgeInitializationUnit] = []
   append_bridge_extension_frontend(id, spec, extensions, initialization_units)
-  BridgeFrontendConfig::{ extensions, initialization_units, }
+  { extensions, initialization_units, }
 }
 
 ///|
@@ -294,15 +291,11 @@ fn append_bridge_extension_frontend(
     }
     apis.push(api_name)
   }
-  extensions.push(@native.BridgeExtensionConfig(js_namespace, apis~))
+  extensions.push(BridgeExtensionConfig(js_namespace, apis~))
   let scripts = spec.scripts()
   for index, script in scripts {
     initialization_units.push(
-      @native.BridgeInitializationUnit(
-        id,
-        "script-" + index.to_string(),
-        script,
-      ),
+      BridgeInitializationUnit(id, "script-" + index.to_string(), script),
     )
   }
 }
@@ -449,7 +442,7 @@ async fn dispatch_bridge_request(
     Some(grant) => grant
     None =>
       return Some(
-        @native.BridgeResponse::Err(
+        Err(
           detail=None,
           request_id=request.request_id(),
           code="permission_denied",
@@ -475,7 +468,7 @@ async fn dispatch_bridge_request(
         Gone => None
         WindowUnavailable =>
           Some(
-            @native.BridgeResponse::Err(
+            Err(
               request_id~,
               code="window_closed",
               message="the issuing window is no longer available",
@@ -484,7 +477,7 @@ async fn dispatch_bridge_request(
           )
         PageUnavailable =>
           Some(
-            @native.BridgeResponse::Err(
+            Err(
               request_id~,
               code="page_unavailable",
               message="the issuing bridge attempt is no longer available",
@@ -512,7 +505,7 @@ async fn dispatch_bridge_request(
         .write_object_end()
       }
       return Some(
-        @native.BridgeResponse::Err(
+        Err(
           request_id=request.request_id(),
           code="handler_failed",
           message="bridge handler task failed",
@@ -554,13 +547,13 @@ async fn dispatch_bridge_request_in_command_scope(
   )
   let response = host.dispatch_ipc_with_context(
     request_context,
-    @ipc.IpcOpRequest(request_id.to_string(), request.op(), request.payload()),
+    IpcOpRequest(request_id.to_string(), request.op(), request.payload()),
   )
   if response.is_ok() {
-    @native.BridgeResponse::Ok(request_id~, payload=response.body)
+    Ok(request_id~, payload=response.body)
   } else {
     let error : @ipc.IpcCommandError = @json.from_json(response.body)
-    @native.BridgeResponse::Err(
+    Err(
       request_id~,
       code=error.code,
       message=error.message,
@@ -572,9 +565,9 @@ async fn dispatch_bridge_request_in_command_scope(
 ///|
 fn command_dialog_level(level : String) -> @native.DialogLevel {
   match level {
-    "warning" => @native.DialogLevel::Warning
-    "error" => @native.DialogLevel::Error
-    _ => @native.DialogLevel::Info
+    "warning" => Warning
+    "error" => Error
+    _ => Info
   }
 }
 
@@ -593,7 +586,7 @@ fn command_window_capability(
   window : @native.WindowRef,
   dialog_completions : DialogCompletionStore,
 ) -> @core.CommandWindow {
-  @core.CommandWindow(
+  CommandWindow(
     async fn(title, message, level) {
       let dialog = window.begin_message_dialog(
         title,
@@ -648,7 +641,7 @@ fn command_window_capability(
 
 ///|
 fn default_bridge_page_policy() -> BridgePagePolicy {
-  BridgePagePolicy::{ entry_origin: None, }
+  { entry_origin: None, }
 }
 
 ///|
@@ -656,8 +649,7 @@ fn bridge_page_policy_for_entry(
   entry : @manifest.AppEntry,
 ) -> BridgePagePolicy raise AppConfigurationError {
   match entry {
-    @manifest.AppEntry::Url(url) =>
-      BridgePagePolicy::{ entry_origin: Some(url_origin(url)), }
+    Url(url) => { entry_origin: Some(url_origin(url)), }
     _ => default_bridge_page_policy()
   }
 }

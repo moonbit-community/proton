@@ -35,7 +35,7 @@ let current_locale : @proton_contract.Command[LocaleRequest, LocaleSnapshot] = i
 ///|
 fn i18n_extension() -> @proton_extension.Extension {
   @proton_extension.typed(i18n_contract, fn(registrar) raise {
-    registrar.bind(current_locale, (context, _request) => LocaleSnapshot::{
+    registrar.bind(current_locale, (context, _request) => {
       locale: context.locale().to_string(),
       preferred_languages: context
       .preferred_languages()
@@ -47,10 +47,10 @@ fn i18n_extension() -> @proton_extension.Extension {
 ///|
 #cfg(not(platform="windows"))
 fn menu_bar() -> @proton.MenuBar {
-  @proton.MenuBar(menus=[
-    @proton.Menu::role(@proton.MenuRole::Edit),
-    @proton.Menu::role(@proton.MenuRole::Window),
-    @proton.Menu::role(@proton.MenuRole::Help, items=[
+  MenuBar(menus=[
+    @proton.Menu::role(Edit),
+    @proton.Menu::role(Window),
+    @proton.Menu::role(Help, items=[
       @proton.MenuItem::command("help.locale", "语言环境契约"),
     ]),
   ])

@@ -11,7 +11,7 @@ pub fn html(
   App(
     WindowConfig(
       title,
-      @manifest.AppEntry::Html(html),
+      Html(html),
       width~,
       height~,
       size_hint=if resizable { Unconstrained } else { Fixed },
@@ -32,7 +32,7 @@ pub fn url(
   App(
     WindowConfig(
       title,
-      @manifest.AppEntry::Url(url),
+      Url(url),
       width~,
       height~,
       size_hint=if resizable { Unconstrained } else { Fixed },
@@ -53,7 +53,7 @@ pub fn file(
   App(
     WindowConfig(
       title,
-      @manifest.AppEntry::File(path),
+      File(path),
       width~,
       height~,
       size_hint=if resizable { Unconstrained } else { Fixed },
@@ -74,7 +74,7 @@ pub fn asset(
   App(
     WindowConfig(
       title,
-      @manifest.AppEntry::Asset(path),
+      Asset(path),
       width~,
       height~,
       size_hint=if resizable { Unconstrained } else { Fixed },
@@ -380,7 +380,7 @@ pub fn App::update_channel(
       ),
     )
   } else {
-    self.update_channel = Some(ResolvedUpdateChannel::{
+    self.update_channel = Some({
       endpoint,
       public_keys: public_keys.copy(),
       check_on_launch,
@@ -644,10 +644,10 @@ pub fn App::add_window(self : App, id : String, config : WindowConfig) -> Unit {
 ///|
 fn manifest_window_size_hint(hint : WindowSizeHint) -> @manifest.WindowSizeHint {
   match hint {
-    WindowSizeHint::Unconstrained => @manifest.WindowSizeHint::None
-    WindowSizeHint::Fixed => @manifest.WindowSizeHint::Fixed
-    WindowSizeHint::Min => @manifest.WindowSizeHint::Min
-    WindowSizeHint::Max => @manifest.WindowSizeHint::Max
+    Unconstrained => None
+    Fixed => Fixed
+    Min => Min
+    Max => Max
   }
 }
 
@@ -663,7 +663,7 @@ pub fn App::commands(
   register : (@proton_command.CommandRegistrar) -> Unit raise,
   targets? : Array[RendererTarget],
 ) -> Unit {
-  self.command_capabilities.push(AppCommandCapability::{
+  self.command_capabilities.push({
     register,
     targets: renderer_capability_targets(targets),
   })
@@ -718,7 +718,7 @@ pub fn App::capability(
     }
     match command_spec {
       Some(spec) =>
-        self.extension_capabilities.push(ExtensionCapabilityBinding::{
+        self.extension_capabilities.push({
           definition_id: capability.definition_id(),
           spec,
           event_source: capability.event_source(),
@@ -733,14 +733,14 @@ pub fn App::capability(
 ///|
 /// Selects a window's configured entry as a renderer capability target.
 pub fn RendererTarget::entry(window~ : String = "main") -> RendererTarget {
-  RendererTarget::{ window, bundled: false, prefix: false, }
+  { window, bundled: false, prefix: false, }
 }
 
 ///|
 /// Selects Proton's bundled application origin in one window as a renderer
 /// capability target.
 pub fn RendererTarget::bundled(window~ : String = "main") -> RendererTarget {
-  RendererTarget::{ window, bundled: true, prefix: false, }
+  { window, bundled: true, prefix: false, }
 }
 
 ///|

@@ -41,7 +41,7 @@ async fn identify(
   payload : IdentifyPayload,
 ) -> IdentifyReply {
   @async.sleep(payload.delay_ms.unwrap_or(0))
-  IdentifyReply::{ label: payload.label, window: context.window_id(), }
+  { label: payload.label, window: context.window_id(), }
 }
 
 ///|
@@ -100,7 +100,7 @@ fn page_html(label : String) -> String {
 async fn main {
   let config = @proton.WindowConfig(
     "Bridge Multi B",
-    @proton.AppEntry::Html(page_html("B")),
+    Html(page_html("B")),
     width=520,
     height=420,
   )

@@ -136,7 +136,7 @@ let async_sum_command : @proton_contract.Command[AsyncSumPayload, AsyncSumReply]
 ///|
 fn sync_math_fixture_extension() -> @proton_extension.Extension {
   @proton_extension.typed(sync_math_contract, fn(registrar) raise {
-    registrar.bind(sync_double_command, (_context, payload) => SyncDoubleReply::{
+    registrar.bind(sync_double_command, (_context, payload) => {
       value: payload.value,
       doubled: payload.value * 2,
       source: "sync command extension",
@@ -150,7 +150,7 @@ fn async_add_fixture_extension() -> @proton_extension.Extension {
     registrar.bind(async_sum_command, (_context, payload) => {
       let delay_ms = payload.delay_ms.unwrap_or(10)
       @async.sleep(delay_ms)
-      AsyncSumReply::{
+      {
         total: payload.left + payload.right,
         waited_ms: delay_ms,
         source: "async command extension",
@@ -313,7 +313,7 @@ async fn run_event_ticker(
   }
   let done = EventDone::{ run_id: payload.run_id, total: count, }
   context.emit(event_done_event, done)
-  EventTickerResult::{ ticks, done, }
+  { ticks, done, }
 }
 
 ///|
@@ -359,11 +359,9 @@ pub async fn run_asset_sidecar() -> Unit {
   app
   ..add_window(
     "authored-base",
-    @proton.WindowConfig(
+    WindowConfig(
       "Authored Base",
-      @proton.AppEntry::File(
-        @path.Path(entry).dirname().join("base.html").to_string(),
-      ),
+      File(@path.Path(entry).dirname().join("base.html").to_string()),
     ),
   )
   ..identifier("dev.proton.e2e-fixtures")

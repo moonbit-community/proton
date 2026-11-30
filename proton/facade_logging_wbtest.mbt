@@ -13,11 +13,11 @@ test "runtime failure logging retains operation status and reason without duplic
   let logger = @xlog.global()
   defer {
     logger.set_handler(@xlog.Stdout())
-    logger.set_config(@xlog.Config())
+    logger.set_config(Config())
   }
   let capture = RuntimeLogCapture::{ entries: [], }
   logger.set_handler(capture)
-  logger.set_config(@xlog.Config(level=@xlog.Error))
+  logger.set_config(Config(level=Error))
   let failure_log = RuntimeFailureLog::{ primary_logged: false, }
   let error = RuntimeOperationFailed(
     action="create window",
@@ -27,7 +27,7 @@ test "runtime failure logging retains operation status and reason without duplic
   failure_log.report_primary(error)
   assert_eq(capture.entries.length(), 1)
   let entry = capture.entries[0]
-  assert_true(entry.level == @xlog.Error)
+  assert_true(entry.level == Error)
   assert_eq(entry.category, Some("proton.runtime"))
   assert_eq(
     entry.fields.get("code"),
@@ -66,11 +66,11 @@ test "runtime failures outside the dialog path retain complete diagnostics" {
   let logger = @xlog.global()
   defer {
     logger.set_handler(@xlog.Stdout())
-    logger.set_config(@xlog.Config())
+    logger.set_config(Config())
   }
   let capture = RuntimeLogCapture::{ entries: [], }
   logger.set_handler(capture)
-  logger.set_config(@xlog.Config(level=@xlog.Error))
+  logger.set_config(Config(level=Error))
   let failure_log = RuntimeFailureLog::{ primary_logged: false, }
   let error = ConfigurationError(
     InvalidSetting(name="browser_data_dir", message="not a directory"),
@@ -94,13 +94,13 @@ async test "repeated runtime logging startup preserves application changes" {
   defer {
     runtime_logging_started.val = was_started
     logger.set_handler(@xlog.Stdout())
-    logger.set_config(@xlog.Config())
+    logger.set_config(Config())
   }
   runtime_logging_started.val = false
   start_runtime_logging("")
   let capture = RuntimeLogCapture::{ entries: [], }
   logger.set_handler(capture)
-  logger.set_config(@xlog.Config(level=@xlog.Error))
+  logger.set_config(Config(level=Error))
   start_runtime_logging("")
   if @xlog.warn() is Some(w) {
     w
@@ -128,12 +128,12 @@ async test "first runtime logging startup preserves root and category filtering"
   defer {
     runtime_logging_started.val = was_started
     logger.set_handler(@xlog.Stdout())
-    logger.set_config(@xlog.Config())
+    logger.set_config(Config())
   }
-  for level in [@xlog.Debug, @xlog.Error] {
-    let config = @xlog.Config(level=@xlog.Warn)
-    config.set_category_level("app.verbose", @xlog.Trace)
-    config.set_category_level("app.quiet", @xlog.Fatal)
+  for level in [@xlog.Debug, Error] {
+    let config = @xlog.Config(level=Warn)
+    config.set_category_level("app.verbose", Trace)
+    config.set_category_level("app.quiet", Fatal)
     logger.set_config(config)
     logger.set_level(level)
     runtime_logging_started.val = false
@@ -173,7 +173,7 @@ async test "first runtime logging startup preserves root and category filtering"
     let messages = capture.entries.map(entry => {
       entry.fields.get("message").unwrap()
     })
-    let expected : Array[Json] = if level == @xlog.Debug {
+    let expected : Array[Json] = if level == Debug {
       ["root debug", "root warn", "root error", "category trace"]
     } else {
       ["root error", "category trace"]
@@ -187,11 +187,11 @@ async test "facade command reporter preserves decoding and handler diagnostics" 
   let logger = @xlog.global()
   defer {
     logger.set_handler(@xlog.Stdout())
-    logger.set_config(@xlog.Config())
+    logger.set_config(Config())
   }
   let capture = RuntimeLogCapture::{ entries: [], }
   logger.set_handler(capture)
-  logger.set_config(@xlog.Config(level=@xlog.Error))
+  logger.set_config(Config(level=Error))
   let command : @proton_contract.Command[Int32, Int32] = @proton_contract.command(
     "diagnostic",
   )
@@ -211,7 +211,7 @@ async test "facade command reporter preserves decoding and handler diagnostics" 
     for payload in [Json::string("not an integer"), Json::number(1)] {
       let response = host.dispatch_ipc_with_context(
         context,
-        @ipc.IpcOpRequest("diagnostic", "app:diagnostic", payload),
+        IpcOpRequest("diagnostic", "app:diagnostic", payload),
       )
       assert_false(response.is_ok())
     }

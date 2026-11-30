@@ -255,7 +255,7 @@ fn page() -> String {
 async fn main {
   let main_config = @proton.WindowConfig(
     "Quit Event Chain",
-    @proton.AppEntry::Html(page()),
+    Html(page()),
     width=900,
     height=700,
     close_handler=fn(window) {
@@ -266,9 +266,9 @@ async fn main {
         block_window_close.val.to_string(),
       )
       if block_window_close.val {
-        @proton.WindowCloseDecision::Deny
+        Deny
       } else {
-        @proton.WindowCloseDecision::Allow
+        Allow
       }
     },
   )
@@ -278,8 +278,7 @@ async fn main {
   // A prevented `will-quit` leaves the application running without windows.
   // Launching the same application again must reopen the main window.
   ..on_launch_input(async fn(context, input) noraise {
-    if input is @proton.RuntimeLaunchInput::Reopen &&
-      context.windows().find("main") is None {
+    if input is Reopen && context.windows().find("main") is None {
       ignore(context.windows().create("main", main_config)) catch {
         error => println("[quit-chain] reopen failed: " + error.to_string())
       }
@@ -296,17 +295,17 @@ async fn main {
   ..set_before_quit_handler(fn(_context) {
     log_chain_step("before-quit blocked=" + block_before_quit.val.to_string())
     if block_before_quit.val {
-      @proton.ApplicationQuitDecision::Prevent
+      Prevent
     } else {
-      @proton.ApplicationQuitDecision::Allow
+      Allow
     }
   })
   ..set_will_quit_handler(fn(_context) {
     log_chain_step("will-quit blocked=" + block_will_quit.val.to_string())
     if block_will_quit.val {
-      @proton.ApplicationQuitDecision::Prevent
+      Prevent
     } else {
-      @proton.ApplicationQuitDecision::Allow
+      Allow
     }
   })
   ..on_quit(fn(_context, exit_code) {

@@ -125,11 +125,10 @@ fn is_windows_unc_path(path : String) -> Bool {
 /// Performs platform-aware absolute-path detection.
 fn is_absolute_path(platform : Platform, path : String) -> Bool {
   match platform {
-    Platform::Windows =>
-      is_windows_drive_path(path) || is_windows_unc_path(path)
-    Platform::Macos => path.has_prefix("/")
-    Platform::Linux => path.has_prefix("/")
-    Platform::Unsupported => false
+    Windows => is_windows_drive_path(path) || is_windows_unc_path(path)
+    Macos => path.has_prefix("/")
+    Linux => path.has_prefix("/")
+    Unsupported => false
   }
 }
 

@@ -101,7 +101,7 @@ async fn print_error_message(message : String) -> Unit {
 
 ///|
 fn doctor_command() -> @argparse.Command {
-  @argparse.Command(
+  Command(
     "doctor",
     about="Inspect the Proton environment and current project",
     flags=[
@@ -117,12 +117,12 @@ fn doctor_command() -> @argparse.Command {
 
 ///|
 fn version_command() -> @argparse.Command {
-  @argparse.Command("version", about="Print the Proton CLI version")
+  Command("version", about="Print the Proton CLI version")
 }
 
 ///|
 fn cli_command() -> @argparse.Command {
-  @argparse.Command(
+  Command(
     "proton_cli",
     about="Build, run, diagnose, and package Proton desktop applications",
     version=cli_version_text(),
@@ -153,7 +153,7 @@ fn cli_command() -> @argparse.Command {
 
 ///|
 fn setup_command() -> @argparse.Command {
-  @argparse.Command(
+  Command(
     "setup",
     about="Prepare the shared Proton runtime and subprocess executable",
   )
@@ -226,6 +226,6 @@ async fn run(args : ArrayView[String]) -> Int32 {
 async fn main {
   let code = run(@env.args()[1:])
   if code != 0 {
-    @sys.exit(code)
+    @env.exit(code)
   }
 }

@@ -1,5 +1,5 @@
 import {
-  "moonbitlang/x/sys",
+  "moonbitlang/core/env",
   "moonbit-community/proton/internal/native",
 }
 

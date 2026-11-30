@@ -180,18 +180,18 @@ fn macos_signing_identity(spec : PackageSpec) -> String raise MacosSigningError 
     Some(identity) if identity.trim().to_owned() != "" =>
       identity.trim().to_owned()
     _ =>
-      raise MacosSigningError::InvalidConfiguration(
+      raise InvalidConfiguration(
         detail="signing requires PROTON_MACOS_SIGNING_IDENTITY",
       )
   }
   if identity == "-" {
     guard macos_adhoc_signing_allowed() else {
-      raise MacosSigningError::InvalidConfiguration(
+      raise InvalidConfiguration(
         detail="ad-hoc signing is not a release path; set PROTON_MACOS_ALLOW_ADHOC=1 only for local diagnostics",
       )
     }
     guard !spec.notarize else {
-      raise MacosSigningError::InvalidConfiguration(
+      raise InvalidConfiguration(
         detail="notarization requires a Developer ID Application identity",
       )
     }

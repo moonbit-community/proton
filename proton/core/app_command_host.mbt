@@ -95,7 +95,7 @@ pub fn CommandWindow::titlebar_area(self : CommandWindow) -> Json raise {
 
 ///|
 pub fn RuntimeWakeSignal::RuntimeWakeSignal() -> RuntimeWakeSignal {
-  RuntimeWakeSignal::{ revision: 0L, condition: @async.Cond(), }
+  { revision: 0L, condition: Cond(), }
 }
 
 ///|
@@ -159,7 +159,7 @@ pub fn AppCommandRequestContext::AppCommandRequestContext(
 
   },
 ) -> AppCommandRequestContext {
-  AppCommandRequestContext::{
+  {
     window,
     window_id,
     source_origin,
@@ -339,7 +339,7 @@ fn CommandErrorPolicy::CommandErrorPolicy(
   expose_details : Bool,
   report_diagnostic : (String) -> Unit,
 ) -> CommandErrorPolicy {
-  CommandErrorPolicy::{ expose_details, report_diagnostic, }
+  { expose_details, report_diagnostic, }
 }
 
 ///|
@@ -390,7 +390,7 @@ pub fn AppCommandHost::AppCommandHost(
   expose_error_details~ : Bool = false,
   diagnostic_reporter~ : (String) -> Unit = ignore_command_diagnostic,
 ) -> AppCommandHost {
-  AppCommandHost::{
+  {
     registry: OpRegistry(),
     error_policy: CommandErrorPolicy(expose_error_details, diagnostic_reporter),
     registration_sealed: false,
@@ -533,7 +533,7 @@ pub fn AppCommandHost::close(self : AppCommandHost) -> Unit {
 fn AppCommandHost::ensure_open_for_register(
   self : AppCommandHost,
 ) -> Unit raise OpRegistrationError {
-  guard !self.closed else { raise OpRegistrationError::HostClosed }
+  guard !self.closed else { raise HostClosed }
   guard !self.registration_sealed else { raise RegistrationSealed }
 }
 

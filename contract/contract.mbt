@@ -105,7 +105,7 @@ pub extend ContractDefinitionError with Show::{to_string, output}
 ///|
 /// Creates an application command descriptor.
 pub fn[Request, Response] command(name : String) -> Command[Request, Response] {
-  Command::{ route: application_route(name), type_marker: None, }
+  { route: application_route(name), type_marker: None, }
 }
 
 ///|
@@ -123,7 +123,7 @@ pub fn[Payload] event(name : String) -> Event[Payload] {
 /// Extension packages normally expose a value generated from `proton.ext.json`
 /// instead of calling this constructor by hand.
 pub fn extension(id~ : String, js_namespace~ : String) -> ExtensionContract {
-  ExtensionContract::{ id, js_namespace, }
+  { id, js_namespace, }
 }
 
 ///|
@@ -132,7 +132,7 @@ pub fn[Request, Response] ExtensionContract::command(
   self : ExtensionContract,
   name : String,
 ) -> Command[Request, Response] {
-  Command::{ route: self.route(name), type_marker: None, }
+  { route: self.route(name), type_marker: None, }
 }
 
 ///|
@@ -261,12 +261,12 @@ pub fn ContractRoute::extension_namespace(self : ContractRoute) -> String? {
 
 ///|
 fn application_route(name : String) -> ContractRoute {
-  ContractRoute::{ scope: Application, name, }
+  { scope: Application, name, }
 }
 
 ///|
 fn[Payload] new_event(route : ContractRoute) -> Event[Payload] {
-  Event::{ route, type_marker: None, }
+  { route, type_marker: None, }
 }
 
 ///|
@@ -274,10 +274,7 @@ fn ExtensionContract::route(
   self : ExtensionContract,
   name : String,
 ) -> ContractRoute {
-  ContractRoute::{
-    scope: Extension(id=self.id, js_namespace=self.js_namespace),
-    name,
-  }
+  { scope: Extension(id=self.id, js_namespace=self.js_namespace), name, }
 }
 
 ///|

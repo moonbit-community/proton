@@ -149,7 +149,7 @@ pub extend RawBuildOptions with Debug::{to_repr}
 ///|
 /// Returns the declarative `proton_cli build` command specification.
 pub fn command() -> @argparse.Command {
-  @argparse.Command(
+  Command(
     "build",
     about="Build a Proton application for the native target",
     flags=[
@@ -192,7 +192,7 @@ pub async fn build_executable(
   release : Bool,
   icons? : Array[String],
 ) -> String {
-  let invocation = prepare_build(cwd, RawBuildOptions::{
+  let invocation = prepare_build(cwd, {
     app_package: Some(app_package),
     config_path: Some(config_path),
     moon_target_dir: None,
@@ -278,7 +278,7 @@ async fn project_build_invocation(
   let moon_target_dir = raw.moon_target_dir.map(path => {
     @fsutil.resolve_path(cwd, path)
   })
-  BuildInvocation::{
+  {
     backend_path,
     app_package,
     moon_target_dir,
@@ -353,7 +353,7 @@ fn build_options_from_matches(
       ..
     }
   validate_moon_build_args(moon_args)
-  RawBuildOptions::{
+  {
     app_package: app_package.get(0),
     config_path: config_path.get(0),
     moon_target_dir: moon_target_dir.get(0),

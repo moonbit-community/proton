@@ -8,6 +8,8 @@ both the CLI and the application’s Proton dependencies. For a command-line
 override use `--command warren --command-arg dev`. Dev stops the program it
 launches. That program is responsible for shutting down its own descendants.
 
+The Proton Rabbita adapter and the isomorphic template now use Rabbita 0.17.2.
+
 ## 0.10.1
 
 Host-side `@net.download` now streams gzip responses to disk as decoded bytes.

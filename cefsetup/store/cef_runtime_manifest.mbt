@@ -64,7 +64,7 @@ fn installed_runtime(
   requirement : RuntimeRequirement,
 ) -> InstalledRuntime {
   let root = installation_root(store_root, requirement)
-  InstalledRuntime::{
+  {
     root,
     sdk_root: path_join(root, "sdk"),
     runtime_root: path_join(root, "runtime"),

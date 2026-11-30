@@ -69,7 +69,7 @@ fn validate_application_identifier(
   identifier : String,
 ) -> String raise AppConfigurationError {
   try @proton_config.validate_application_identifier(identifier) catch {
-    @proton_config.InvalidField(expectation~, ..) =>
+    InvalidField(expectation~, ..) =>
       raise InvalidSetting(name="identifier", message=expectation)
     error => raise InvalidSetting(name="identifier", message=error.message())
   } noraise {

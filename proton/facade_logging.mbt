@@ -21,9 +21,7 @@ async fn start_runtime_logging(directory : String) -> Unit raise AppRunError {
       let filename = "proton-" +
         @logging.current_process_id().to_string() +
         ".log"
-      @logging.Output::File(
-        @mbpath.Path(directory).join(filename).normalize().to_string(),
-      )
+      File(@mbpath.Path(directory).join(filename).normalize().to_string())
     }
     value =>
       raise LoggingInitializationFailed(

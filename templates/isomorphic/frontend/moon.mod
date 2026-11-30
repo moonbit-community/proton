@@ -7,7 +7,7 @@ import {
   "moonbit-community/proton_contract@0.9.1",
   "moonbit-community/proton_client@0.9.1",
   "moonbit-community/proton_rabbita@0.9.1",
-  "moonbit-community/rabbita@0.16.4",
+  "moonbit-community/rabbita@0.17.2",
 }
 
 license = "Apache-2.0"

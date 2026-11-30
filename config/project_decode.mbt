@@ -344,7 +344,7 @@ pub impl ToJson for AppConfig with fn to_json(self) {
 ///|
 pub impl @json.FromJson for AppConfig with fn from_json(value, path) {
   AppConfig::decode(value) catch {
-    error => raise @json.JsonDecodeError((path, error.message()))
+    error => raise JsonDecodeError((path, error.message()))
   }
 }
 

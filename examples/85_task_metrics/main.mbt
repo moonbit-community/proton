@@ -66,17 +66,17 @@ fn log_metrics_step(step : String) -> Unit {
 /// Names one browser task type for the review output.
 fn metric_kind(task_type : @proton.AppTaskType) -> String {
   match task_type {
-    @proton.AppTaskType::Unknown => "unknown"
-    @proton.AppTaskType::Browser => "browser"
-    @proton.AppTaskType::Gpu => "gpu"
-    @proton.AppTaskType::Zygote => "zygote"
-    @proton.AppTaskType::Utility => "utility"
-    @proton.AppTaskType::Renderer => "renderer"
-    @proton.AppTaskType::Extension => "extension"
-    @proton.AppTaskType::Guest => "guest"
-    @proton.AppTaskType::Plugin => "plugin"
-    @proton.AppTaskType::SandboxHelper => "sandbox-helper"
-    @proton.AppTaskType::Worker => "worker"
+    Unknown => "unknown"
+    Browser => "browser"
+    Gpu => "gpu"
+    Zygote => "zygote"
+    Utility => "utility"
+    Renderer => "renderer"
+    Extension => "extension"
+    Guest => "guest"
+    Plugin => "plugin"
+    SandboxHelper => "sandbox-helper"
+    Worker => "worker"
   }
 }
 

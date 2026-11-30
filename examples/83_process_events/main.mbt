@@ -61,13 +61,13 @@ fn render_process_reason_name(
   reason : @proton.RenderProcessGoneReason,
 ) -> String {
   match reason {
-    @proton.RenderProcessGoneReason::AbnormalExit => "abnormal-exit"
-    @proton.RenderProcessGoneReason::Killed => "killed"
-    @proton.RenderProcessGoneReason::Crashed => "crashed"
-    @proton.RenderProcessGoneReason::OutOfMemory => "oom"
-    @proton.RenderProcessGoneReason::LaunchFailed => "launch-failed"
-    @proton.RenderProcessGoneReason::IntegrityFailure => "integrity-failure"
-    @proton.RenderProcessGoneReason::Unknown => "unknown"
+    AbnormalExit => "abnormal-exit"
+    Killed => "killed"
+    Crashed => "crashed"
+    OutOfMemory => "oom"
+    LaunchFailed => "launch-failed"
+    IntegrityFailure => "integrity-failure"
+    Unknown => "unknown"
   }
 }
 

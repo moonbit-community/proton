@@ -24,7 +24,7 @@ pub struct PublicKey {
 /// and PKCS#1 (`RSA PUBLIC KEY`). Private keys and certificates are not accepted.
 pub fn PublicKey::parse(text : String) -> PublicKey raise KeyError {
   let (modulus, exponent) = @pki.parse_rsa_public_key(text[:]) catch {
-    @pki.InvalidKey(detail) => raise Malformed(detail~)
+    InvalidKey(detail) => raise Malformed(detail~)
   }
   guard modulus.compare_int(0) > 0 else {
     raise Malformed(detail="RSA modulus must be positive")
@@ -42,7 +42,7 @@ pub fn PublicKey::parse(text : String) -> PublicKey raise KeyError {
     raise InvalidExponent(detail="must be smaller than the modulus")
   }
   guard exponent.is_odd() else { raise InvalidExponent(detail="must be odd") }
-  PublicKey::{ modulus, exponent, size: (bits + 7) / 8, }
+  { modulus, exponent, size: (bits + 7) / 8, }
 }
 
 ///|

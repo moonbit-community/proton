@@ -132,7 +132,7 @@ pub async fn run_parent_view_close_regression() -> Unit {
   let cleaned = Ref(false)
   let secondary_config = @proton.WindowConfig(
     "Secondary",
-    @proton.AppEntry::Html("<h1>Secondary</h1>"),
+    Html("<h1>Secondary</h1>"),
   )
   @proton.html("Parent view close", "<h1>Lifecycle</h1>")
   ..identifier("dev.proton.e2e-lifecycle")
@@ -188,7 +188,7 @@ pub async fn run_initial_open_regression() -> Unit {
   let cleaned = Ref(false)
   let secondary_config = @proton.WindowConfig(
     "Secondary",
-    @proton.AppEntry::Html("<h1>Secondary</h1>"),
+    Html("<h1>Secondary</h1>"),
   )
   @proton.html("Initial open", "<h1>Lifecycle</h1>")
   ..identifier("dev.proton.e2e-lifecycle")
@@ -256,7 +256,7 @@ pub async fn run_cancel_open_regression() -> Unit {
   let cleaned = Ref(false)
   let secondary_config = @proton.WindowConfig(
     "Secondary",
-    @proton.AppEntry::Html("<h1>Secondary</h1>"),
+    Html("<h1>Secondary</h1>"),
   )
   @proton.html("Cancel open", "<h1>Lifecycle</h1>")
   ..identifier("dev.proton.e2e-lifecycle")
@@ -407,21 +407,17 @@ pub async fn run_close_decision_regression() -> Unit {
   let close_error = Ref("")
   let cleaned = Ref(false)
   @proton.App(
-    @proton.WindowConfig(
-      "Close decision",
-      @proton.AppEntry::Html("<h1>Lifecycle</h1>"),
-      close_handler=window => {
-        window.web_contents().eval("void 0") catch {
-          error => close_error.val = error.message()
-        }
-        close_count.val += 1
-        if close_count.val == 1 {
-          @proton.WindowCloseDecision::Deny
-        } else {
-          Allow
-        }
-      },
-    ),
+    WindowConfig("Close decision", Html("<h1>Lifecycle</h1>"), close_handler=window => {
+      window.web_contents().eval("void 0") catch {
+        error => close_error.val = error.message()
+      }
+      close_count.val += 1
+      if close_count.val == 1 {
+        Deny
+      } else {
+        Allow
+      }
+    }),
   )
   ..identifier("dev.proton.e2e-lifecycle")
   ..setup_window(context => {
@@ -484,7 +480,7 @@ pub async fn run_startup_quit_regression(case : StartupQuitCase) -> Unit {
       if close_requests.val == 1 {
         @async.sleep(300)
         if case is DenyFirst {
-          @proton.WindowCloseDecision::Deny
+          Deny
         } else {
           Allow
         }
@@ -497,13 +493,13 @@ pub async fn run_startup_quit_regression(case : StartupQuitCase) -> Unit {
   }
   let secondary_config = @proton.WindowConfig(
     "Secondary",
-    @proton.AppEntry::Html("<h1>Secondary</h1>"),
+    Html("<h1>Secondary</h1>"),
     close_handler?,
   )
   let app = @proton.App(
-      @proton.WindowConfig(
+      WindowConfig(
         "Startup quit",
-        @proton.AppEntry::Html("<h1>Startup quit</h1>"),
+        Html("<h1>Startup quit</h1>"),
         close_handler?,
       ),
     )
@@ -606,11 +602,9 @@ pub async fn run_app_cancellation_regression(
   let window : Ref[@proton.WindowHandle?] = Ref(None)
   let view : Ref[@proton.ViewHandle?] = Ref(None)
   let app = @proton.App(
-      @proton.WindowConfig(
-        "App cancellation",
-        @proton.AppEntry::Html("<h1>Main</h1>"),
-        views=[("child", @proton.ViewConfig(width=100, height=100))],
-      ),
+      WindowConfig("App cancellation", Html("<h1>Main</h1>"), views=[
+        ("child", ViewConfig(width=100, height=100)),
+      ]),
     )
     ..identifier("dev.proton.e2e-app-cancel")
     ..setup(context => {
@@ -689,11 +683,11 @@ pub async fn run_cancel_during_startup_regression() -> Unit {
 
   let secondary_config = @proton.WindowConfig(
     "Secondary",
-    @proton.AppEntry::Html("<h1>Secondary</h1>"),
+    Html("<h1>Secondary</h1>"),
   )
   @proton.html("Startup cancellation", "<h1>Main</h1>")
   ..identifier("dev.proton.e2e-startup-cancel")
-  ..last_window_closed_policy(@proton.LastWindowClosedPolicy::KeepRunning)
+  ..last_window_closed_policy(KeepRunning)
   ..setup(context => {
     application.val = Some(context)
     lifecycle_probe_gate()
@@ -751,17 +745,17 @@ fn describe_metrics(metrics : Array[@proton.AppTaskMetric]) -> String {
 /// Names one application process type for the regression output.
 fn app_task_type_name(task_type : @proton.AppTaskType) -> String {
   match task_type {
-    @proton.AppTaskType::Unknown => "unknown"
-    @proton.AppTaskType::Browser => "browser"
-    @proton.AppTaskType::Gpu => "gpu"
-    @proton.AppTaskType::Zygote => "zygote"
-    @proton.AppTaskType::Utility => "utility"
-    @proton.AppTaskType::Renderer => "renderer"
-    @proton.AppTaskType::Extension => "extension"
-    @proton.AppTaskType::Guest => "guest"
-    @proton.AppTaskType::Plugin => "plugin"
-    @proton.AppTaskType::SandboxHelper => "sandbox-helper"
-    @proton.AppTaskType::Worker => "worker"
+    Unknown => "unknown"
+    Browser => "browser"
+    Gpu => "gpu"
+    Zygote => "zygote"
+    Utility => "utility"
+    Renderer => "renderer"
+    Extension => "extension"
+    Guest => "guest"
+    Plugin => "plugin"
+    SandboxHelper => "sandbox-helper"
+    Worker => "worker"
   }
 }
 
@@ -819,9 +813,7 @@ pub async fn run_task_metrics_regression() -> Unit {
               describe_metrics(sample),
             )
             measured = task_metrics_measured(sample)
-            let workers = sample.filter(metric => {
-              metric.task_type is @proton.AppTaskType::Worker
-            })
+            let workers = sample.filter(metric => metric.task_type is Worker)
             if measured && workers.length() == 2 {
               break
             }
@@ -839,14 +831,12 @@ pub async fn run_task_metrics_regression() -> Unit {
             assert_true(metric.process_memory_bytes >= -1L)
           }
           assert_eq(
-            metrics
-            .filter(metric => metric.task_type is @proton.AppTaskType::Worker)
-            .length(),
+            metrics.filter(metric => metric.task_type is Worker).length(),
             2,
             msg="dedicated worker classification: " + describe_metrics(metrics),
           )
           let browser = metrics[0]
-          assert_true(browser.task_type is @proton.AppTaskType::Browser)
+          assert_true(browser.task_type is Browser)
           guard measured else {
             fail(
               "task metrics never reported a memory footprint: " +
@@ -1063,13 +1053,13 @@ fn process_event_reason_name(
   reason : @proton.RenderProcessGoneReason,
 ) -> String {
   match reason {
-    @proton.RenderProcessGoneReason::AbnormalExit => "abnormal-exit"
-    @proton.RenderProcessGoneReason::Killed => "killed"
-    @proton.RenderProcessGoneReason::Crashed => "crashed"
-    @proton.RenderProcessGoneReason::OutOfMemory => "oom"
-    @proton.RenderProcessGoneReason::LaunchFailed => "launch-failed"
-    @proton.RenderProcessGoneReason::IntegrityFailure => "integrity-failure"
-    @proton.RenderProcessGoneReason::Unknown => "unknown"
+    AbnormalExit => "abnormal-exit"
+    Killed => "killed"
+    Crashed => "crashed"
+    OutOfMemory => "oom"
+    LaunchFailed => "launch-failed"
+    IntegrityFailure => "integrity-failure"
+    Unknown => "unknown"
   }
 }
 
@@ -1233,8 +1223,7 @@ pub async fn run_app_control_regression() -> Unit {
             hidden.val = app.is_hidden()
             supported.val = true
           } catch {
-            @proton.AppControlError::UnsupportedPlatform(_) =>
-              supported.val = false
+            UnsupportedPlatform(_) => supported.val = false
             error =>
               fail("unexpected application control error: " + error.to_string())
           }
@@ -1511,10 +1500,7 @@ pub async fn run_page_recovery_regression(case : PageRecoveryCase) -> Unit {
     ..identifier("dev.proton.recovery")
     ..add_window(
       "secondary",
-      @proton.WindowConfig(
-        "Survivor",
-        @proton.AppEntry::Html("<title>Survivor</title>"),
-      ),
+      WindowConfig("Survivor", Html("<title>Survivor</title>")),
     )
     ..capability(@proton_extension.capability(extension))
     ..commands(registrar => {
@@ -1629,7 +1615,7 @@ pub async fn run_page_recovery_regression(case : PageRecoveryCase) -> Unit {
     error => Some(error)
   }
   if case is StartupFailure {
-    guard error is Some(@proton.AppRunError::BridgeStartupError(diagnostic)) else {
+    guard error is Some(BridgeStartupError(diagnostic)) else {
       fail("required bridge startup failure was not reported")
     }
     assert_true(diagnostic.message.contains("expected startup failure"))
@@ -1659,7 +1645,7 @@ pub async fn run_closed_record_churn_regression() -> Unit {
   let old_windows : Array[@proton.WindowHandle] = []
   let secondary_config = @proton.WindowConfig(
     "Temporary",
-    @proton.AppEntry::Html("<title>Temporary</title>"),
+    Html("<title>Temporary</title>"),
   )
   @proton.html("Churn", "<title>Churn</title>")
   ..identifier("dev.proton.closed-record-churn")
@@ -1806,16 +1792,16 @@ pub async fn run_window_config_regression() -> Unit {
   let child_policy = @proton.WebContentsPolicy(
     navigation_handler=(contents, _) => {
       navigations.push(contents.window_id() + "/" + contents.view_id().unwrap())
-      @proton.NavigationDecision::Deny
+      Deny
     },
     new_window_handler=(contents, _) => {
       popups.push(contents.view_id().unwrap())
-      @proton.NewWindowDecision::Deny
+      Deny
     },
   )
   let config = @proton.WindowConfig(
     "Window Config",
-    @proton.AppEntry::Html("<title>Window Config</title>"),
+    Html("<title>Window Config</title>"),
     views=[
       ("child", @proton.view("about:blank", width=100, height=100)),
       ("removed-in-window", @proton.view("about:blank", width=50, height=50)),
@@ -1825,24 +1811,24 @@ pub async fn run_window_config_regression() -> Unit {
     ],
     close_handler=_ => {
       main_closes.val += 1
-      @proton.WindowCloseDecision::Allow
+      Allow
     },
-    web_contents_policy=@proton.WebContentsPolicy(new_window_handler=(_, _) => {
+    web_contents_policy=WebContentsPolicy(new_window_handler=(_, _) => {
       popups.push("main")
-      @proton.NewWindowDecision::Deny
+      Deny
     }),
   )
   let secondary_config = {
     ..config,
-    web_contents_policy: @proton.WebContentsPolicy(),
+    web_contents_policy: WebContentsPolicy(),
     close_handler: Some(fn(_) {
       secondary_closes.val += 1
-      @proton.WindowCloseDecision::Allow
+      Allow
     }),
     views: [
       (
         "child",
-        @proton.ViewConfig(
+        ViewConfig(
           width=100,
           height=100,
           initial_url="data:text/html,<title>Policy child</title>",
@@ -1976,7 +1962,7 @@ pub async fn run_window_config_regression() -> Unit {
         }
         let dynamic = window.add_view(
           "dynamic",
-          @proton.ViewConfig(
+          ViewConfig(
             width=100,
             height=100,
             initial_url="data:text/html,<title>Dynamic policy</title>",
@@ -2079,34 +2065,30 @@ pub async fn run_web_contents_regression() -> Unit {
   let window_task_stopped = Ref(false)
   let pdf_root = @env.get_env_var("PROTON_E2E_LIFECYCLE_GATE").unwrap()
   @proton.App(
-    @proton.WindowConfig(
-      "Contents",
-      @proton.AppEntry::Html("<title>Main</title><p>needle</p>"),
-      views=[
-        (
-          "left",
-          @proton.view(
-            "data:text/html,<title>Left</title><p>needle</p>",
-            width=200,
-            height=200,
-          ),
+    WindowConfig("Contents", Html("<title>Main</title><p>needle</p>"), views=[
+      (
+        "left",
+        @proton.view(
+          "data:text/html,<title>Left</title><p>needle</p>",
+          width=200,
+          height=200,
         ),
-        (
-          "right",
-          @proton.view(
-            "data:text/html,<title>Right</title><p>needle</p>",
-            width=200,
-            height=200,
-          ),
+      ),
+      (
+        "right",
+        @proton.view(
+          "data:text/html,<title>Right</title><p>needle</p>",
+          width=200,
+          height=200,
         ),
-      ],
-    ),
+      ),
+    ]),
   )
   ..identifier("dev.proton.web-contents")
   ..web_request_cancel_prefix("https://proton.test/blocked")
   ..set_download_handler((_, _) => {
     downloads.push("replaced handler")
-    @proton.DownloadDecision::Deny
+    Deny
   })
   ..set_download_handler((contents, request) => {
     if request.url.has_suffix("hold") {
@@ -2119,9 +2101,7 @@ pub async fn run_web_contents_regression() -> Unit {
       }
     }
     downloads.push(contents.view_id().unwrap_or("main"))
-    @proton.DownloadDecision::SaveTo(
-      pdf_root + "." + contents.view_id().unwrap_or("main") + ".txt",
-    )
+    SaveTo(pdf_root + "." + contents.view_id().unwrap_or("main") + ".txt")
   })
   ..on_download_event((contents, event) => {
     if event.state == "complete" {
@@ -2259,12 +2239,12 @@ pub async fn run_web_contents_regression() -> Unit {
           left.eval("void 0")
           false
         } catch {
-          @proton.WindowSessionError::StaleView(id="left") => true
+          StaleView(id="left") => true
           error => raise error
         }
         assert_true(stale)
         try old_view.close() catch {
-          @proton.WindowSessionError::StaleView(id="left") => ()
+          StaleView(id="left") => ()
           error => raise error
         } noraise {
           _ => fail("stale view closed its replacement")
@@ -2308,13 +2288,13 @@ pub async fn run_session_lifetime_regression() -> Unit {
   let url = "https://session.proton.test/"
   let config = @proton.WindowConfig(
     "Session Lifetime",
-    @proton.AppEntry::Html("<title>Session</title>"),
+    Html("<title>Session</title>"),
     views=[("child", @proton.view("about:blank", width=100, height=100))],
   )
   let secondary_config = config
   @proton.App(config)
   ..identifier("dev.proton.session-lifetime")
-  ..last_window_closed_policy(@proton.LastWindowClosedPolicy::KeepRunning)
+  ..last_window_closed_policy(KeepRunning)
   ..setup(context => {
     let session = context.session()
     retained.push(session)
@@ -2376,19 +2356,19 @@ pub async fn run_session_lifetime_regression() -> Unit {
         let replacement = manager.create("secondary", secondary_config)
         assert_eq(replacement.id(), window.id())
         try window.set_title("stale window") catch {
-          @proton.WindowSessionError::StaleWindow(id="secondary") => ()
+          StaleWindow(id="secondary") => ()
           error => raise error
         } noraise {
           _ => fail("stale window changed its replacement")
         }
         try window.web_contents().eval("document.title = 'stale page'") catch {
-          @proton.WindowSessionError::StaleWindow(id="secondary") => ()
+          StaleWindow(id="secondary") => ()
           error => raise error
         } noraise {
           _ => fail("stale page changed its replacement")
         }
         try child.web_contents().eval("void 0") catch {
-          @proton.WindowSessionError::StaleWindow(id="secondary") => ()
+          StaleWindow(id="secondary") => ()
           error => raise error
         } noraise {
           _ => fail("stale child resolved through a replacement parent")
@@ -2410,7 +2390,7 @@ pub async fn run_session_lifetime_regression() -> Unit {
       handle.flush_cookies()
       false
     } catch {
-      @proton.SessionError::OperationFailed(..) => true
+      OperationFailed(..) => true
     }
     assert_true(rejected)
     let rejected_read = try {
@@ -2451,14 +2431,14 @@ pub async fn run_navigation_regression() -> Unit {
     }
   })
   @proton.App(
-    @proton.WindowConfig(
+    WindowConfig(
       "Navigation",
-      @proton.AppEntry::Html("<title>Initial navigation</title>"),
+      Html("<title>Initial navigation</title>"),
       web_contents_policy=policy,
       views=[
         (
           "child",
-          @proton.ViewConfig(
+          ViewConfig(
             initial_url=origin + "/child",
             width=100,
             height=100,
@@ -2588,13 +2568,10 @@ pub async fn run_navigation_cleanup_regression() -> Unit {
   let tasks : Ref[@async.TaskGroup?] = Ref(None)
   let gate = @env.get_env_var("PROTON_E2E_LIFECYCLE_GATE").unwrap()
   let app = @proton.App(
-      @proton.WindowConfig(
+      WindowConfig(
         "Navigation cleanup",
-        @proton.AppEntry::Html("<title>Navigation cleanup</title>"),
-        web_contents_policy=@proton.WebContentsPolicy(navigation_handler=(
-          _,
-          request,
-        ) => {
+        Html("<title>Navigation cleanup</title>"),
+        web_contents_policy=WebContentsPolicy(navigation_handler=(_, request) => {
           if request.url.has_suffix("/late") {
             late_calls.val += 1
             if disposed.val {
@@ -2646,23 +2623,23 @@ pub async fn run_dynamic_windows_regression() -> Unit {
   let popup_errors : Array[String] = []
   let config = @proton.WindowConfig(
     "Dynamic chat",
-    @proton.AppEntry::Html("<title>Dynamic chat</title>"),
+    Html("<title>Dynamic chat</title>"),
     views=[("child", @proton.view("about:blank", width=50, height=50))],
   )
   @proton.App(
-    @proton.WindowConfig(
+    WindowConfig(
       "Dynamic windows",
-      @proton.AppEntry::Html("<title>Dynamic windows</title>"),
-      web_contents_policy=@proton.WebContentsPolicy(new_window_handler=(_, _) => {
+      Html("<title>Dynamic windows</title>"),
+      web_contents_policy=WebContentsPolicy(new_window_handler=(_, _) => {
         try {
           popup.val = Some(
             application.val.unwrap().windows().create("chat-popup", config),
           )
-          @proton.NewWindowDecision::OpenInWindow("chat-popup")
+          OpenInWindow("chat-popup")
         } catch {
           error => {
             popup_errors.push(error.to_string())
-            @proton.NewWindowDecision::Deny
+            Deny
           }
         }
       }),
@@ -2760,13 +2737,13 @@ pub async fn run_dynamic_windows_regression() -> Unit {
       let replacement = windows.create("chat-1", config)
       assert_eq(replacement.id(), "chat-1")
       try first.close() catch {
-        @proton.WindowSessionError::StaleWindow(id~) => assert_eq(id, "chat-1")
+        StaleWindow(id~) => assert_eq(id, "chat-1")
         error => raise error
       } noraise {
         _ => fail("old handle reached replacement window")
       }
       try old_child.close() catch {
-        @proton.WindowSessionError::StaleWindow(..) => ()
+        StaleWindow(..) => ()
         error => raise error
       } noraise {
         _ => fail("old view reached replacement window")

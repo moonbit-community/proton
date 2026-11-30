@@ -71,7 +71,7 @@ fn resolve_extension_capabilities(
         detail="extension " + id + " does not own any registered operation",
       )
     }
-    resolved.push(ResolvedExtensionCapability::{
+    resolved.push({
       spec: descriptor,
       scope,
       targets: capability.targets.copy(),
@@ -103,7 +103,7 @@ fn resolve_window_permission_policy(
         )
       }
       origins[source_origin] = ()
-      grants.push(ResolvedPermissionGrant::{
+      grants.push({
         source_origin,
         extension_id: application_capability_id,
         ops: capability.ops.copy(),
@@ -128,7 +128,7 @@ fn resolve_window_permission_policy(
         )
       }
       extension_origins[identity] = ()
-      grants.push(ResolvedPermissionGrant::{
+      grants.push({
         source_origin,
         extension_id: capability.spec.id(),
         ops: capability.spec.op_names(),
@@ -137,14 +137,14 @@ fn resolve_window_permission_policy(
     }
   }
   if titlebar_overlay {
-    grants.push(ResolvedPermissionGrant::{
+    grants.push({
       source_origin: policy.entry_origin.unwrap_or("app"),
       extension_id: application_capability_id,
       ops: [titlebar_area_op],
       scope: Json::empty_object(),
     })
   }
-  WindowPermissionPolicy::{ grants, }
+  { grants, }
 }
 
 ///|
@@ -200,18 +200,13 @@ fn WindowPermissionPolicy::native_grants(
     }
     if ops.contains(titlebar_area_op) {
       initialization_units.push(
-        @native.BridgeInitializationUnit(
+        BridgeInitializationUnit(
           "proton", "titlebar-area", titlebar_area_bridge_source,
         ),
       )
     }
     native_grants.push(
-      @native.BridgeGrantConfig(
-        source_origin,
-        ops~,
-        extensions~,
-        initialization_units~,
-      ),
+      BridgeGrantConfig(source_origin, ops~, extensions~, initialization_units~),
     )
   }
   native_grants

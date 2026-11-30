@@ -26,9 +26,7 @@ fn subprocess_package(version : String) -> String {
 
 ///|
 fn proton_home() -> String raise CefRuntimeError {
-  guard home_directory() is Some(home) else {
-    raise CefRuntimeError::StoreRootUnavailable
-  }
+  guard home_directory() is Some(home) else { raise StoreRootUnavailable }
   resolve_path(home, ".proton")
 }
 

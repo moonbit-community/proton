@@ -129,12 +129,12 @@ fn reply(ok : Bool, message : String) -> Reply {
 ///|
 fn progress_mode_from_name(name : String) -> @proton.ProgressBarMode? {
   match name {
-    "automatic" => Some(@proton.ProgressBarMode::Automatic)
-    "normal" => Some(@proton.ProgressBarMode::Normal)
-    "indeterminate" => Some(@proton.ProgressBarMode::Indeterminate)
-    "error" => Some(@proton.ProgressBarMode::Error)
-    "paused" => Some(@proton.ProgressBarMode::Paused)
-    "cleared" => Some(@proton.ProgressBarMode::Cleared)
+    "automatic" => Some(Automatic)
+    "normal" => Some(Normal)
+    "indeterminate" => Some(Indeterminate)
+    "error" => Some(Error)
+    "paused" => Some(Paused)
+    "cleared" => Some(Cleared)
     _ => None
   }
 }
@@ -269,7 +269,7 @@ fn thumbar_buttons() -> Array[@proton.ThumbarButton] raise @proton.NativeImageEr
       id: "play",
       icon: images[1],
       tooltip: "Play or pause",
-      flags: [@proton.ThumbarButtonFlag::NoBackground],
+      flags: [NoBackground],
     },
     { id: "next", icon: images[2], tooltip: "Next track", flags: [], },
   ]
@@ -386,11 +386,11 @@ fn set_buttons(request : ButtonsRequest) -> Reply {
 fn jump_list_tasks() -> @proton.JumpListCategory {
   let program = executable_path.val
   {
-    kind: @proton.JumpListCategoryKind::Tasks,
+    kind: Tasks,
     name: "",
     items: [
       {
-        kind: @proton.JumpListItemKind::Task,
+        kind: Task,
         path: program,
         arguments: "--play",
         title: "Play or pause",
@@ -400,7 +400,7 @@ fn jump_list_tasks() -> @proton.JumpListCategory {
         working_directory: "",
       },
       {
-        kind: @proton.JumpListItemKind::Separator,
+        kind: Separator,
         path: "",
         arguments: "",
         title: "",
@@ -410,7 +410,7 @@ fn jump_list_tasks() -> @proton.JumpListCategory {
         working_directory: "",
       },
       {
-        kind: @proton.JumpListItemKind::Task,
+        kind: Task,
         path: program,
         arguments: "--settings",
         title: "Open settings",
@@ -430,11 +430,11 @@ fn jump_list_tasks() -> @proton.JumpListCategory {
 fn jump_list_custom() -> @proton.JumpListCategory {
   let program = executable_path.val
   {
-    kind: @proton.JumpListCategoryKind::Custom,
+    kind: Custom,
     name: "Recent sessions",
     items: [
       {
-        kind: @proton.JumpListItemKind::Task,
+        kind: Task,
         path: program,
         arguments: "--session=1",
         title: "Yesterday's session",
@@ -444,7 +444,7 @@ fn jump_list_custom() -> @proton.JumpListCategory {
         working_directory: "",
       },
       {
-        kind: @proton.JumpListItemKind::Task,
+        kind: Task,
         path: program,
         arguments: "--session=2",
         title: "This morning's session",
@@ -469,7 +469,7 @@ fn set_jump_list(request : JumpListRequest) -> Reply {
     error => return reply(false, error.message())
   }
   match result {
-    @proton.JumpListResult::Ok =>
+    Ok =>
       reply(
         true,
         if request.mode == "remove" {
@@ -478,9 +478,8 @@ fn set_jump_list(request : JumpListRequest) -> Reply {
           "jump list set; right-click the taskbar button"
         },
       )
-    @proton.JumpListResult::Unsupported =>
-      reply(false, "this platform has no jump list")
-    @proton.JumpListResult::CustomCategoryAccessDenied =>
+    Unsupported => reply(false, "this platform has no jump list")
+    CustomCategoryAccessDenied =>
       reply(
         false, "Windows blocked the custom category; enable recently opened items to review it",
       )
@@ -567,9 +566,7 @@ async fn main {
     height=760,
     debug=true,
   )
-  executable_path.val = app.path(@proton.AppPathKind::Executable) catch {
-    _ => ""
-  }
+  executable_path.val = app.path(Executable) catch { _ => "" }
   app
   ..identifier("dev.proton.78-taskbar-status")
   ..commands(register_commands)

@@ -90,7 +90,7 @@ pub fn PowerMonitor::power_source(
   if status != native_status_ok {
     raise self.classify_status(status, "power_source")
   }
-  PowerSourceInfo::{
+  {
     source: power_source_from_native_code(source_code.val),
     battery_percent: if has_percent.val != 0 {
       Some(percent.val)

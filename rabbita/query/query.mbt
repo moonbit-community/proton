@@ -188,9 +188,9 @@ priv suberror Installation {
 fn owned(key : String, start : (&@cmd.Scheduler) -> () -> Unit) -> @sub.Sub {
   @sub.custom_sub(
     key,
-    @sub.Local,
+    Local,
     Installation(start~),
-    @sub.SubLoader((payload, scheduler) => {
+    SubLoader((payload, scheduler) => {
       guard payload is Installation(start~) else { return None }
       let close = start(scheduler)
       Some({ unload: _ => close(), update_tagger: _ => (), })

@@ -275,7 +275,7 @@ async fn spawn_scenario_app(
     stdout=ToFile(output_path),
     stderr=DuplicateStdout,
   )
-  SpawnedScenarioApp::{ process, output_path, }
+  { process, output_path, }
 }
 
 ///|

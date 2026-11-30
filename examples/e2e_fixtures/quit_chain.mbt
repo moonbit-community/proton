@@ -40,21 +40,21 @@ pub async fn run_quit_chain() -> Unit {
   })
   ..set_before_quit_handler(fn(_) {
     quit_chain_log("replaced before-quit handler")
-    @proton.ApplicationQuitDecision::Prevent
+    Prevent
   })
   ..set_will_quit_handler(fn(_) {
     quit_chain_log("replaced will-quit handler")
-    @proton.ApplicationQuitDecision::Prevent
+    Prevent
   })
   ..set_before_quit_handler(fn(context) {
     quit_chain_log("before-quit")
     if mode == "exit-before-quit" {
       context.exit(exit_code=7)
-      @proton.ApplicationQuitDecision::Prevent
+      Prevent
     } else if prevents_before_quit {
-      @proton.ApplicationQuitDecision::Prevent
+      Prevent
     } else {
-      @proton.ApplicationQuitDecision::Allow
+      Allow
     }
   })
   ..set_will_quit_handler(async fn(context) noraise {
@@ -66,11 +66,11 @@ pub async fn run_quit_chain() -> Unit {
         @async.sleep(60000)
         quit_chain_log("will-quit-resumed")
       }
-      @proton.ApplicationQuitDecision::Prevent
+      Prevent
     } else if prevents_will_quit {
-      @proton.ApplicationQuitDecision::Prevent
+      Prevent
     } else {
-      @proton.ApplicationQuitDecision::Allow
+      Allow
     }
   })
   ..on_quit(fn(_context, exit_code) {

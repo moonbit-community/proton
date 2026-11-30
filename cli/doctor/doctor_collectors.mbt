@@ -23,7 +23,7 @@ async fn collect_project(project : ProjectDoctorInfo?) -> DoctorSection {
       )
     Some(project) =>
       try @project.load(project.config_path) catch {
-        @proton_config.FileRead(detail~, ..) =>
+        FileRead(detail~, ..) =>
           lines.push(
             DoctorLine(
               "project.config.read_failed",

@@ -15,9 +15,7 @@ test "complete configuration provides product metadata and frontend settings" {
 test "project application metadata uses package configuration" {
   let config = @proton_config.AppConfig(
     "dev.proton.notes",
-    package_config=Some(
-      @proton_config.PackageConfig("  Proton Notes  ", " 1.2.3 "),
-    ),
+    package_config=Some(PackageConfig("  Proton Notes  ", " 1.2.3 ")),
   )
   let app = html("Test", "")..config(config)
   assert_eq(app.name(), "Proton Notes")
@@ -48,7 +46,7 @@ test "packaged resource roots follow each bundle layout" {
 test "project application metadata requires package configuration" {
   let config = @proton_config.AppConfig("dev.proton.notes")
   try html("Test", "")..config(config).name() catch {
-    @proton_config.MissingField(path="package.product_name") => ()
+    MissingField(path="package.product_name") => ()
     _ => fail("expected missing package metadata")
   } noraise {
     _ => fail("expected project metadata validation to fail")
@@ -145,21 +143,21 @@ test "platform-specific standard paths report availability" {
   let app = html("Paths", "<main>Paths</main>")
   let platform = @native.runtime_info().platform
   if platform == "macos" {
-    try app.path(AppPathKind::Assets) catch {
+    try app.path(Assets) catch {
       UnsupportedPath(kind="assets", platform="macos") => ()
       _ => fail("expected assets to be unavailable on macOS")
     } noraise {
       _ => fail("expected assets lookup to fail on macOS")
     }
   } else {
-    let assets : @mbpath.Path = app.path(AppPathKind::Assets)
+    let assets : @mbpath.Path = app.path(Assets)
     assert_true(assets.is_absolute())
   }
   if platform == "windows" {
-    let recent : @mbpath.Path = app.path(AppPathKind::Recent)
+    let recent : @mbpath.Path = app.path(Recent)
     assert_true(recent.is_absolute())
   } else {
-    try app.path(AppPathKind::Recent) catch {
+    try app.path(Recent) catch {
       UnsupportedPath(kind="recent", platform=_) => ()
       _ => fail("expected recent to be unavailable outside Windows")
     } noraise {
@@ -173,12 +171,12 @@ test "path overrides preserve dependent application paths" {
   let app = html("Paths", "<main>Paths</main>")..identifier(
     "dev.proton.path-overrides",
   )
-  let root = app.path(AppPathKind::Temp)
-  app.set_path(AppPathKind::UserData, root)
-  assert_eq(app.path(AppPathKind::UserData), root)
+  let root = app.path(Temp)
+  app.set_path(UserData, root)
+  assert_eq(app.path(UserData), root)
   assert_eq(app.data_dir(), root)
   assert_eq(
-    app.path(AppPathKind::SessionData),
+    app.path(SessionData),
     @mbpath.Path(root).join("browser").normalize().to_string(),
   )
 }
@@ -188,8 +186,8 @@ test "session data overrides are consumed by single-instance runtime config" {
   let app = html("Paths", "<main>Paths</main>")
     ..identifier("dev.proton.session-override")
     ..single_instance()
-  let root = app.path(AppPathKind::Temp)
-  app.set_path(AppPathKind::SessionData, root)
+  let root = app.path(Temp)
+  app.set_path(SessionData, root)
   assert_eq(
     resolve_browser_data_dir(app, app.resolved_app_config()),
     Some(root),
@@ -201,18 +199,18 @@ test "application log path supports custom and Electron defaults" {
   let custom = html("Paths", "<main>Paths</main>")..identifier(
     "dev.proton.log-override",
   )
-  let temp = custom.path(AppPathKind::Temp)
+  let temp = custom.path(Temp)
   let custom_path = @mbpath.Path(temp)
     .join("proton-custom-log-path")
     .normalize()
     .to_string()
   custom.set_app_logs_path(path=custom_path)
-  assert_eq(custom.path(AppPathKind::Logs), custom_path)
+  assert_eq(custom.path(Logs), custom_path)
   assert_true(custom.create_logs_path)
 
   let defaults = html("Paths", "<main>Paths</main>")
     ..identifier("dev.proton.default-logs")
-    ..set_path(AppPathKind::UserData, temp)
+    ..set_path(UserData, temp)
     ..set_app_logs_path()
   let platform = @native.runtime_info().platform
   let expected = if platform == "macos" {
@@ -226,29 +224,29 @@ test "application log path supports custom and Electron defaults" {
   } else {
     @mbpath.Path(temp).join("logs").normalize().to_string()
   }
-  assert_eq(defaults.path(AppPathKind::Logs), expected)
+  assert_eq(defaults.path(Logs), expected)
 }
 
 ///|
 test "path overrides reject relative and missing paths" {
   let app = html("Paths", "<main>Paths</main>")
-  try app..set_path(AppPathKind::Home, "relative/path") catch {
+  try app..set_path(Home, "relative/path") catch {
     InvalidPathOverride(kind="home", reason="path must be absolute", ..) => ()
     _ => fail("expected a relative path validation error")
   } noraise {
     _ => fail("expected relative path override to fail")
   }
-  let missing = @mbpath.Path(app.path(AppPathKind::Executable))
+  let missing = @mbpath.Path(app.path(Executable))
     .join("missing-path")
     .to_string()
-  try app..set_path(AppPathKind::Home, missing) catch {
+  try app..set_path(Home, missing) catch {
     InvalidPathOverride(kind="home", reason="path does not exist", ..) => ()
     _ => fail("expected a missing path validation error")
   } noraise {
     _ => fail("expected missing path override to fail")
   }
-  let executable = app.path(AppPathKind::Executable)
-  try app..set_path(AppPathKind::Home, executable) catch {
+  let executable = app.path(Executable)
+  try app..set_path(Home, executable) catch {
     InvalidPathOverride(kind="home", reason="path is not a directory", ..) => ()
     _ => fail("expected a directory path validation error")
   } noraise {
