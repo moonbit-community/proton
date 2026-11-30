@@ -6,7 +6,6 @@ import {
   "moonbitlang/core/env",
   "moonbitlang/core/json",
   "moonbitlang/x/path",
-  "moonbitlang/x/sys",
 }
 
 import {

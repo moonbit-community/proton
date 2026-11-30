@@ -10,7 +10,7 @@ fn TestScheduler::TestScheduler() -> TestScheduler {
 
 ///|
 #warnings("-alert_experimental")
-impl @cmd.Context for TestScheduler with fn get_origin(_self) {
+impl @cmd.Context for TestScheduler with fn get_base_uri(_self) {
   "https://example.test"
 }
 

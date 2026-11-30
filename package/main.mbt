@@ -37,7 +37,7 @@ async fn main {
           "error: " + message
         },
       )
-      @sys.exit(1)
+      @env.exit(1)
     }
   }
 }

@@ -6,7 +6,6 @@ import {
   "moonbitlang/core/debug",
   "moonbitlang/core/env",
   "moonbitlang/x/path",
-  "moonbitlang/x/sys",
 }
 
 supported_targets = "wasm"

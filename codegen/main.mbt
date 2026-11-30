@@ -144,6 +144,6 @@ async fn run(args : ArrayView[String]) -> Int32 {
 async fn main {
   let code = run(@env.args()[1:])
   if code != 0 {
-    @sys.exit(code)
+    @env.exit(code)
   }
 }

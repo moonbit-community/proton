@@ -3,11 +3,9 @@ name = "moonbit-community/proton_rabbita"
 version = "0.10.1"
 
 import {
-  // Rabbita still uses the standalone package. Share core/async's runtime.
-  "moonbitlang/async@0.22.7",
   "moonbit-community/proton_client@0.10.1",
   "moonbit-community/proton_contract@0.10.1",
-  "moonbit-community/rabbita@0.16.4",
+  "moonbit-community/rabbita@0.17.2",
 }
 
 readme = "README.mbt.md"

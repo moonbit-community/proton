@@ -7,6 +7,8 @@
 命令行覆盖写作 `--command warren --command-arg dev`。开发会话结束时，CLI 停止直接启动的程序，
 由该程序负责关闭自己的后代进程。
 
+Proton 的 Rabbita 适配器和 isomorphic 模板现使用 Rabbita 0.17.2。
+
 ## 0.10.1
 
 后端的 `@net.download` 现可流式解压 gzip 响应并写入文件。下载进度按实际写入的字节计数，
