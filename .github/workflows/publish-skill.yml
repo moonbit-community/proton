@@ -1,0 +1,46 @@
+name: Publish Proton skill
+run-name: Publish Proton skill ${{ inputs.version }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Skill release version (SemVer)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-proton-skill
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Install MoonBit
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash -s latest
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+
+      - name: Publish skill
+        env:
+          MOONCAKES_CREDENTIALS: ${{ secrets.MOONCAKES_MOONBIT_COMMUNITY_TOKEN }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          umask 077
+          trap 'rm -f "$HOME/.moon/credentials.json"' EXIT
+          printf '%s' "$MOONCAKES_CREDENTIALS" > "$HOME/.moon/credentials.json"
+          moonx moonbit-community/skills --moon-home "$HOME/.moon" publish skills/proton --version "$VERSION"
+
+      - name: Verify published skill
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          moonx moonbit-community/skills download "moonbit-community/proton@$VERSION" --extract "$RUNNER_TEMP/proton-skill"
+          diff -r skills/proton "$RUNNER_TEMP/proton-skill"
