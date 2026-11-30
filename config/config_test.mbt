@@ -18,7 +18,7 @@ test "application config preserves all fields and relative paths" {
     #|  "frontend": {
     #|    "path": "frontend",
     #|    "dev_url": "http://127.0.0.1:4300",
-    #|    "before_dev": "warren dev",
+    #|    "before_dev": { "program": "warren", "args": ["dev"] },
     #|    "before_build": "warren build",
     #|    "dist": "dist"
     #|  },
@@ -214,6 +214,15 @@ test "invalid inactive platforms and required-field clearing are rejected" {
     { "package": { "product_name": null } },
     { "package": { "resources": null } },
     { "frontend": { "before_build": 42 } },
+    { "frontend": { "before_dev": "warren dev" } },
+    { "frontend": { "before_dev": { "program": " ", "args": [] } } },
+    { "frontend": { "before_dev": { "program": "warren", "args": [7] } } },
+    {
+      "frontend": {
+        "before_dev": { "program": "warren", "args": ["a\u0000b"] },
+      },
+    },
+    { "frontend": { "before_dev": { "program": "warren", "argz": [] } } },
     { "frontend": { "path": "" } },
   ]
   for patch in patches {

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 // Validates the generated scaffold against this checkout's source modules.
+import { deepStrictEqual } from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
@@ -822,7 +823,10 @@ async function main() {
     assert(config.backend.package === (template === "minimal" ? "app" : "backend/app"), "backend entry");
     assert(!("formats" in config.package), "keep host-native packaging defaults");
     if (template === "isomorphic") {
-      assert(config.frontend.before_dev === "warren dev --browser-entry main --direct --port 4300", "installed Warren dev command");
+      deepStrictEqual(config.frontend.before_dev, {
+        program: "warren",
+        args: ["dev", "--browser-entry", "main", "--direct", "--port", "4300"],
+      });
       assert(config.frontend.before_build === "warren build --browser-entry main", "installed Warren build command");
     }
     if (template === "isomorphic") verifyGeneratedTree();

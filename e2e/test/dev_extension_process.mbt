@@ -186,8 +186,6 @@ async fn spawn_dev_extension_cli_app(
   )
   // Chromium normalizes this loopback spelling before applying bridge grants.
   let frontend_url = "http://127.1:" + frontend_port.to_string()
-  let frontend_command = "warren dev --browser-entry main --direct --port " +
-    frontend_port.to_string()
   let args = [
     "-C",
     join_path(root, "cli"),
@@ -206,7 +204,19 @@ async fn spawn_dev_extension_cli_app(
     "--url",
     frontend_url,
     "--command",
-    frontend_command,
+    "warren",
+    "--command-arg",
+    "dev",
+    "--command-arg",
+    "--browser-entry",
+    "--command-arg",
+    "main",
+    "--command-arg",
+    "--direct",
+    "--command-arg",
+    "--port",
+    "--command-arg",
+    frontend_port.to_string(),
     "--frontend-path",
     "frontend",
     "--timeout-ms",
@@ -362,6 +372,10 @@ async fn run_dev_extension_dev_probe_once(
       }
       phase.val = "development shutdown"
       let shutdown = finish_scenario_app_with_exit_timeout(app, target, 30000)
+      let listener = @socket.TcpServer(
+        @socket.Addr::parse("127.0.0.1:" + frontend_port.to_string()),
+      )
+      listener.close()
       println(
         "MoonBit 47_dev_extension_js dev shutdown passed: subprocesses=" +
         shutdown.subprocess_count.to_string(),

@@ -118,7 +118,8 @@ example, a frontend URL using `127.1` probes the same endpoint as `127.0.0.1`.
 | `--package <selector>` | Overrides the configured backend package; fallback `app` |
 | `--moon-target-dir <path>` | Override the internal Moon invocation's output directory |
 | `--url <url>` | Override `frontend.dev_url` |
-| `--command <command>` | Override `frontend.before_dev` |
+| `--command <program>` | Override the frontend executable and clear its configured arguments (unreleased) |
+| `--command-arg <arg>` | One literal frontend argument. Repeat in order with `--command` |
 | `--frontend-path <path>` | Override the frontend command's working directory |
 | `--timeout-ms <milliseconds>` | `30000`; frontend readiness timeout |
 | `--ready-path <path>` | Use an HTTP readiness probe at this path; otherwise checks TCP connectivity |

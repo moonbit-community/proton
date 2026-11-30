@@ -1,5 +1,13 @@
 # Release Notes
 
+## Unreleased
+
+`frontend.before_dev` now takes an executable and literal arguments. Migrate
+from `"warren dev"` to `{ "program": "warren", "args": ["dev"] }` and update
+both the CLI and the application’s Proton dependencies. For a command-line
+override use `--command warren --command-arg dev`. Dev stops the program it
+launches. That program is responsible for shutting down its own descendants.
+
 ## 0.10.1
 
 Host-side `@net.download` now streams gzip responses to disk as decoded bytes.
