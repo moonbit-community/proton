@@ -5,13 +5,13 @@ let request_command = @net_contract.request
 /// Parses a method string into the `@http.RequestMethod` enum.
 fn parse_method(meth : String) -> @http.RequestMethod raise NetError {
   match meth.to_upper() {
-    "GET" => @http.Get
-    "POST" => @http.Post
-    "PUT" => @http.Put
-    "DELETE" => @http.Delete
-    "PATCH" => @http.Patch
-    "HEAD" => @http.Head
-    "OPTIONS" => @http.Options
+    "GET" => Get
+    "POST" => Post
+    "PUT" => Put
+    "DELETE" => Delete
+    "PATCH" => Patch
+    "HEAD" => Head
+    "OPTIONS" => Options
     _ => raise UnsupportedMethod(name=meth)
   }
 }
@@ -126,7 +126,7 @@ async fn do_request(request : @net_contract.Request) -> @net_contract.Response {
       (response, data)
     }
   }
-  @net_contract.Response::{
+  {
     status: response.code,
     status_text: response.reason,
     headers: response_headers(response.headers),

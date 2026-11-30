@@ -2,10 +2,7 @@
 test "listener installation precedes reads and failures wait for explicit retry" {
   let initial : Model[String, Array[String]] = initial_model("alpha")
   assert_false(initial.listening)
-  let failed = update(
-    initial,
-    ListenFailed(0, @proton_client.BridgeUnavailable),
-  )
+  let failed = update(initial, ListenFailed(0, BridgeUnavailable))
   assert_true(failed.state() is Failed(previous=None, ..))
   assert_false(failed.pending)
   let retry = update(failed, Refresh)
@@ -29,7 +26,7 @@ test "input changes reject queued old success and failure including ABA inputs" 
   assert_true(stale.previous is None)
   let failed = update(
     stale,
-    Completed(other.generation, Err(@proton_client.BridgeUnavailable)),
+    Completed(other.generation, Err(BridgeUnavailable)),
   )
   assert_true(failed.error is None)
   let fresh = update(failed, Completed(back.generation, Ok("new alpha")))
@@ -69,7 +66,7 @@ test "previous data keeps its input through navigation and refresh failures" {
   assert_eq(navigating.state().data(), Some(("alpha", ["a.txt"])))
   let failed = update(
     navigating,
-    Completed(navigating.generation, Err(@proton_client.BridgeUnavailable)),
+    Completed(navigating.generation, Err(BridgeUnavailable)),
   )
   assert_true(failed.state() is Failed(..))
   assert_eq(failed.state().data(), Some(("alpha", ["a.txt"])))
@@ -86,10 +83,7 @@ test "listener failure cancels the current generation and stale notifications st
     initial_model("query"),
     Listening(0),
   )
-  let failed = update(
-    start,
-    ListenFailed(0, @proton_client.EventDecode(message="bad event")),
-  )
+  let failed = update(start, ListenFailed(0, EventDecode(message="bad event")))
   let late = update(failed, Completed(start.generation, Ok("late")))
   assert_true(late.previous is None)
   assert_false(late.pending)

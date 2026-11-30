@@ -121,19 +121,19 @@ fn read_snapshot() -> Snapshot {
   let mut camera = ""
   let mut screen = ""
   let mut media_error = ""
-  microphone = read_media(@proton.MediaAccessKind::Microphone) catch {
+  microphone = read_media(Microphone) catch {
     error => {
       media_error = error.message()
       ""
     }
   }
-  camera = read_media(@proton.MediaAccessKind::Camera) catch {
+  camera = read_media(Camera) catch {
     error => {
       media_error = error.message()
       ""
     }
   }
-  screen = read_media(@proton.MediaAccessKind::Screen) catch {
+  screen = read_media(Screen) catch {
     error => {
       media_error = error.message()
       ""

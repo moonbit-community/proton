@@ -15,12 +15,12 @@ pub async fn run_pdf_regression() -> Unit {
   let application : Ref[@proton.ApplicationContext?] = Ref(None)
   let pdf_secondary_config = @proton.WindowConfig(
     "PDF lifecycle",
-    @proton.AppEntry::Url(url + "/main"),
+    Url(url + "/main"),
   )
   @proton.App(
-    @proton.WindowConfig(
+    WindowConfig(
       "PDF",
-      @proton.AppEntry::Html("<title>Main PDF</title><p>Printable content</p>"),
+      Html("<title>Main PDF</title><p>Printable content</p>"),
       views=[
         (
           "child",

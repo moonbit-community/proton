@@ -32,7 +32,7 @@ pub extend WindowSourceWire with FromJson::{from_json}
 fn window_source_from_wire(
   source : WindowSourceWire,
 ) -> @desktop_capturer_contract.Source {
-  @desktop_capturer_contract.Source::{
+  {
     id: source.id,
     name: source.name,
     display_id: source.display_id,
@@ -49,7 +49,7 @@ fn source_from_display(
   d : @sys_screen_monitor.DisplayInfo,
   thumbnail : String?,
 ) -> @desktop_capturer_contract.Source {
-  @desktop_capturer_contract.Source::{
+  {
     id: "screen:" + d.id.to_string(),
     name: if d.is_primary {
       "Entire Screen"
@@ -160,9 +160,7 @@ fn get_sources(
     []
   }
   monitor.destroy()
-  @desktop_capturer_contract.GetSourcesReply::{
-    sources: screen_sources + window_sources,
-  }
+  { sources: screen_sources + window_sources, }
 }
 
 ///|

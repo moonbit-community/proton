@@ -39,7 +39,7 @@ async fn create_download_file(destination : String) -> (String, @fs.File) {
   let directory = @path.Path(destination).dirname()
   for nonce = download_random.uint64() {
     let name = ".proton-download-\{nonce.to_string(radix=16)}.part"
-    let temporary = directory.join(@path.Path(name)).to_string()
+    let temporary = directory.join(Path(name)).to_string()
     try {
       let file = @fs.create(temporary, allow_existing=false, permission=0o600)
       return (temporary, file)
@@ -128,7 +128,7 @@ pub async fn download(
       )
   }
   let resolved_destination = @path.Path(directory)
-    .join(@path.Path(filename.to_owned()))
+    .join(Path(filename.to_owned()))
     .to_string()
   let (response, client) = @http.get_stream(
     origin + target[1:].to_owned(),

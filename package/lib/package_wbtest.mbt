@@ -147,7 +147,7 @@ test "Windows icon embedding reports the native-only operation" {
     icons=["demo.ico"],
   )
   try stage_windows_icon(spec, "staging/demo.exe") catch {
-    WindowsPackagingError::ToolFailure(stage~, detail~) => {
+    ToolFailure(stage~, detail~) => {
       assert_eq(stage, "embed Windows application icon")
       assert_true(detail.contains("native proton_package backend"))
     }
@@ -510,10 +510,7 @@ async test "macOS packaging preserves declared minimum and leaves resources opaq
     ],
   )
   for requested in [None, Some("12.0"), Some("15.1.2")] {
-    let artifacts = build(PackageSpec::{
-      ..spec,
-      macos_minimum_system_version: requested,
-    })
+    let artifacts = build({ ..spec, macos_minimum_system_version: requested, })
     let plist = @async_fs.read_text(
       path_join(artifacts[0], "Contents/Info.plist"),
     )
@@ -639,7 +636,7 @@ test "macOS minimum rejects malformed versions" {
   for value in ["", "14", "14..0", "14.0.0.1", "-1.0", "+14.0", "14.x", "0.0"] {
     try
       ignore(
-        validate_spec(PackageSpec::{
+        validate_spec({
           ..package_test_spec([App]),
           macos_minimum_system_version: Some(value),
         }),

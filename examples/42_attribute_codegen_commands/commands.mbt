@@ -56,8 +56,8 @@ async fn slow_add(
   let delay_ms = request.delay_ms.unwrap_or(250)
   @async.sleep(delay_ms)
   let total = request.left + request.right
-  context.emit(add_finished_event, AddFinished::{ total, })
-  AddReply::{ total, waited_ms: delay_ms, }
+  context.emit(add_finished_event, { total, })
+  { total, waited_ms: delay_ms, }
 }
 
 ///|

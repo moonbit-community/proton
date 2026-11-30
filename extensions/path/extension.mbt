@@ -33,21 +33,19 @@ let resolve_all_command = @path_contract.resolve_all
 fn basename(
   request : @path_contract.BasenameRequest,
 ) -> @path_contract.BasenameReply {
-  @path_contract.BasenameReply::{
-    name: basename_path(request.path, suffix=request.suffix),
-  }
+  { name: basename_path(request.path, suffix=request.suffix), }
 }
 
 ///|
 #proton.command(contract=dirname_command)
 fn dirname(request : @path_contract.PathRequest) -> @path_contract.PathReply {
-  @path_contract.PathReply::{ path: dirname_path(request.path), }
+  { path: dirname_path(request.path), }
 }
 
 ///|
 #proton.command(contract=extname_command)
 fn extname(request : @path_contract.PathRequest) -> @path_contract.ExtnameReply {
-  @path_contract.ExtnameReply::{ ext: extname_path(request.path), }
+  { ext: extname_path(request.path), }
 }
 
 ///|
@@ -55,27 +53,25 @@ fn extname(request : @path_contract.PathRequest) -> @path_contract.ExtnameReply 
 fn is_absolute(
   request : @path_contract.PathRequest,
 ) -> @path_contract.IsAbsoluteReply {
-  @path_contract.IsAbsoluteReply::{
-    is_absolute: is_absolute_path(request.path),
-  }
+  { is_absolute: is_absolute_path(request.path), }
 }
 
 ///|
 #proton.command(contract=join_command)
 fn join(request : @path_contract.JoinRequest) -> @path_contract.PathReply {
-  @path_contract.PathReply::{ path: join_paths(request.left, request.right), }
+  { path: join_paths(request.left, request.right), }
 }
 
 ///|
 #proton.command(contract=join_all_command)
 fn join_all(request : @path_contract.PathsRequest) -> @path_contract.PathReply {
-  @path_contract.PathReply::{ path: join_many_paths(request.paths), }
+  { path: join_many_paths(request.paths), }
 }
 
 ///|
 #proton.command(contract=normalize_command)
 fn normalize(request : @path_contract.PathRequest) -> @path_contract.PathReply {
-  @path_contract.PathReply::{ path: normalize_path(request.path), }
+  { path: normalize_path(request.path), }
 }
 
 ///|
@@ -83,13 +79,13 @@ fn normalize(request : @path_contract.PathRequest) -> @path_contract.PathReply {
 fn relative(
   request : @path_contract.RelativeRequest,
 ) -> @path_contract.PathReply {
-  @path_contract.PathReply::{ path: relative_path(request.path, request.base), }
+  { path: relative_path(request.path, request.base), }
 }
 
 ///|
 #proton.command(contract=resolve_command)
 fn resolve(request : @path_contract.PathRequest) -> @path_contract.PathReply {
-  @path_contract.PathReply::{ path: resolve_path(request.path), }
+  { path: resolve_path(request.path), }
 }
 
 ///|
@@ -97,7 +93,7 @@ fn resolve(request : @path_contract.PathRequest) -> @path_contract.PathReply {
 fn resolve_all(
   request : @path_contract.PathsRequest,
 ) -> @path_contract.PathReply {
-  @path_contract.PathReply::{ path: resolve_many_paths(request.paths), }
+  { path: resolve_many_paths(request.paths), }
 }
 
 ///|

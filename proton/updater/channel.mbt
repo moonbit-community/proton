@@ -65,7 +65,7 @@ pub fn UpdateChannel::UpdateChannel(
     }
     trusted_keys.push(key)
   }
-  UpdateChannel::{ endpoint, trusted_keys, platform, current_version, }
+  { endpoint, trusted_keys, platform, current_version, }
 }
 
 ///|
@@ -163,7 +163,7 @@ pub async fn UpdateChannel::check(
   match manifest.platform(self.platform) {
     None => UpToDate
     Some(update) =>
-      Available(AvailableUpdate::{
+      Available({
         version: manifest.version(),
         notes_url: manifest.notes_url(),
         url: update.url(),

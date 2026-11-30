@@ -1,12 +1,12 @@
 ///|
 /// Creates an application with one primary window, registered as `main`.
 pub fn App::App(main_window : WindowConfig) -> App {
-  App::{
+  {
     main_window_config: main_window.snapshot(),
     windows: [],
     debug_level_value: 0,
     headless_value: false,
-    accessibility_mode_value: AccessibilityMode::Automatic,
+    accessibility_mode_value: Automatic,
     macos_render_when_occluded_value: false,
     application_identity: None,
     single_instance_enabled: false,
@@ -18,7 +18,7 @@ pub fn App::App(main_window : WindowConfig) -> App {
     electron_default_logs_path: false,
     create_logs_path: false,
     bridge_startup_timeout_value_ms: default_bridge_startup_timeout_ms,
-    last_window_closed_policy_value: LastWindowClosedPolicy::Quit,
+    last_window_closed_policy_value: Quit,
     menu: None,
     url_schemes: [],
     web_request_cancel_prefixes: [],
@@ -90,7 +90,7 @@ fn App::resolved_app_config(self : App) -> ResolvedAppConfig {
     Some(Explicit(identifier)) => identifier
     None => abort("validated application identity is missing")
   }
-  ResolvedAppConfig::{
+  {
     manifest,
     application_name: manifest.window.title,
     permission_base_path: runtime_resource_dir(),
@@ -166,13 +166,13 @@ fn App::inline_manifest(self : App) -> @manifest.AppManifest {
   } else {
     self.debug_level_value
   }
-  @manifest.AppManifest(
+  AppManifest(
     self.main_window_config.to_manifest(),
     entry,
     debug~,
     windows=self.windows.map(window => {
       let (id, config) = window
-      @manifest.AppWindowManifest(id, config.to_manifest(), config.entry)
+      AppWindowManifest(id, config.to_manifest(), config.entry)
     }),
   )
 }

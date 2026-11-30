@@ -13,18 +13,16 @@ async test "loading preserves path spelling without requiring referenced files" 
     ] {
     let config = @proton_config.AppConfig(
       "com.example.paths",
-      backend=Some(@proton_config.BackendConfig(path, "app")),
-      frontend=Some(
-        @proton_config.FrontendConfig(path=Some(path), dist=Some(path)),
-      ),
+      backend=Some(BackendConfig(path, "app")),
+      frontend=Some(FrontendConfig(path=Some(path), dist=Some(path))),
       package_config=Some(
-        @proton_config.PackageConfig(
+        PackageConfig(
           "Paths",
           "1.0.0",
           icons=[path],
           resources=[path],
           output=path,
-          sign=Some(@proton_config.SignConfig(binaries=[path])),
+          sign=Some(SignConfig(binaries=[path])),
         ),
       ),
     )

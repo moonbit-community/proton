@@ -156,7 +156,7 @@ fn set_controls(request : Request) -> Reply {
         visible_on_all_workspaces_state.val = request.visible_on_all_workspaces
         window.set_enabled(request.enabled)
         enabled_state.val = request.enabled
-        Reply::{
+        {
           minimizable: request.minimizable,
           maximizable: request.maximizable,
           closable: request.closable,
@@ -172,7 +172,7 @@ fn set_controls(request : Request) -> Reply {
         }
       } catch {
         error =>
-          Reply::{
+          {
             minimizable: minimizable_state.val,
             maximizable: maximizable_state.val,
             closable: closable_state.val,
@@ -188,7 +188,7 @@ fn set_controls(request : Request) -> Reply {
           }
       }
     None =>
-      Reply::{
+      {
         minimizable: minimizable_state.val,
         maximizable: maximizable_state.val,
         closable: closable_state.val,
@@ -225,11 +225,11 @@ fn register_commands(registrar : @proton.CommandRegistrar) -> Unit raise {
       "menu" => {
         main.set_menu(
           Some(
-            @proton.MenuBar(menus=[
-              @proton.Menu("Review", items=[
+            MenuBar(menus=[
+              Menu("Review", items=[
                 @proton.MenuItem::command("review-ready", "Review ready"),
                 @proton.MenuItem::separator(),
-                @proton.MenuItem::role(@proton.MenuItemRole::Close),
+                @proton.MenuItem::role(Close),
               ]),
             ]),
           ),
@@ -260,9 +260,9 @@ fn register_commands(registrar : @proton.CommandRegistrar) -> Unit raise {
             .unwrap()
             .create(
               "review-child",
-              @proton.WindowConfig(
+              WindowConfig(
                 "Window Controls Child",
-                @proton.AppEntry::Html(
+                Html(
                   "<html><body style='font:16px system-ui;padding:32px'><h2>Child window</h2><p>Use the parent controls to test owner and modal relationships.</p></body></html>",
                 ),
                 width=420,
@@ -284,7 +284,7 @@ fn register_commands(registrar : @proton.CommandRegistrar) -> Unit raise {
       }
       _ => "Unknown advanced action"
     }
-    AdvancedReply::{ message, }
+    { message, }
   })
 }
 

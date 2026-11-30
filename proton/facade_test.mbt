@@ -23,7 +23,7 @@ test "explicit applications report missing managed package metadata" {
     "dev.proton.direct",
   )
   try app.version() catch {
-    @proton.AppConfigError::MissingField(..) => ()
+    MissingField(..) => ()
     _ => fail("expected missing package metadata")
   } noraise {
     _ => fail("expected application version lookup to fail")
@@ -36,19 +36,16 @@ test "public common user paths are absolute" {
   for
     kind in [
       @proton.AppPathKind::Desktop,
-      @proton.AppPathKind::Documents,
-      @proton.AppPathKind::Downloads,
-      @proton.AppPathKind::Music,
-      @proton.AppPathKind::Pictures,
-      @proton.AppPathKind::Videos,
+      Documents,
+      Downloads,
+      Music,
+      Pictures,
+      Videos,
     ] {
     let value : @mbpath.Path = app.path(kind)
     assert_true(value.is_absolute())
   }
-  assert_eq(
-    app.path(@proton.AppPathKind::Module),
-    app.path(@proton.AppPathKind::Executable),
-  )
+  assert_eq(app.path(Module), app.path(Executable))
 }
 
 ///|
@@ -56,18 +53,18 @@ test "public configuration supports cascades and direct Unit calls" {
   let app = @proton.html("Paths", "<main>Paths</main>")..identifier(
     "dev.proton.public-path-overrides",
   )
-  let temp = app.path(@proton.AppPathKind::Temp)
-  let _ : Unit = app.set_path(@proton.AppPathKind::UserData, temp)
+  let temp = app.path(Temp)
+  let _ : Unit = app.set_path(UserData, temp)
   app.set_app_logs_path(
     path=@mbpath.Path(temp).join("proton-public-logs").normalize().to_string(),
   )
   assert_eq(app.data_dir(), temp)
   assert_eq(
-    app.path(@proton.AppPathKind::SessionData),
+    app.path(SessionData),
     @mbpath.Path(temp).join("browser").normalize().to_string(),
   )
   assert_eq(
-    app.path(@proton.AppPathKind::Logs),
+    app.path(Logs),
     @mbpath.Path(temp).join("proton-public-logs").normalize().to_string(),
   )
 }
@@ -107,13 +104,13 @@ test "public value types retain facade construction and pattern matching" {
   assert_false(@proton.BrowserState::equal(loading, loaded))
   let metric = @proton.AppTaskMetric::{
     task_id: 42L,
-    task_type: @proton.AppTaskType::Worker,
+    task_type: Worker,
     process_cpu_percent: 1.0,
     process_memory_bytes: 1024L,
     name: "worker",
   }
   match metric.task_type {
-    @proton.AppTaskType::Worker => assert_eq(metric.task_id, 42L)
+    Worker => assert_eq(metric.task_id, 42L)
     _ => fail("expected worker task")
   }
 }

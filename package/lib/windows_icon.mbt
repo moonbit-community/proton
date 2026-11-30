@@ -71,7 +71,7 @@ fn stage_windows_icon(
 ) -> Unit raise WindowsPackagingError {
   guard !embedded else { return }
   guard first_windows_icon(spec.icons) is Some(_) else { return }
-  raise WindowsPackagingError::ToolFailure(
+  raise ToolFailure(
     stage="embed Windows application icon",
     detail="Windows icon embedding requires the native proton_package backend",
   )

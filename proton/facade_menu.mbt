@@ -10,7 +10,7 @@ fn resolve_runtime_menu(
   }
   Some(
     resolve_menu(
-      menu.unwrap_or(@native.MenuBar(menus=[])),
+      menu.unwrap_or(MenuBar(menus=[])),
       preferences,
       application_name,
       macos_application_menu=true,
@@ -32,16 +32,16 @@ fn resolve_menu(
     let normalized : Array[@native.Menu] = []
     let mut has_application_menu = false
     for menu in source {
-      if menu.definition().0 is Some(@native.MenuRole::Application) {
+      if menu.definition().0 is Some(Application) {
         normalized.push(menu)
         has_application_menu = true
       }
     }
     if !has_application_menu {
-      normalized.push(@native.Menu::role(@native.MenuRole::Application))
+      normalized.push(@native.Menu::role(Application))
     }
     for menu in source {
-      if !(menu.definition().0 is Some(@native.MenuRole::Application)) {
+      if !(menu.definition().0 is Some(Application)) {
         normalized.push(menu)
       }
     }
@@ -61,11 +61,11 @@ fn resolve_menu(
         let final_items = items
           .unwrap_or([])
           .map(item => resolve_menu_item(item, catalog, application_name))
-        resolved.push(@native.Menu(final_label, items=final_items))
+        resolved.push(Menu(final_label, items=final_items))
       }
     }
   }
-  @native.MenuBar(menus=resolved)
+  MenuBar(menus=resolved)
 }
 
 ///|
@@ -133,27 +133,27 @@ fn default_menu_items(role : @native.MenuRole) -> Array[@native.MenuItem] {
   match role {
     Application =>
       [
-        @native.MenuItem::role(@native.MenuItemRole::Hide),
-        @native.MenuItem::role(@native.MenuItemRole::HideOthers),
-        @native.MenuItem::role(@native.MenuItemRole::ShowAll),
+        @native.MenuItem::role(Hide),
+        @native.MenuItem::role(HideOthers),
+        @native.MenuItem::role(ShowAll),
         @native.MenuItem::separator(),
-        @native.MenuItem::role(@native.MenuItemRole::Quit),
+        @native.MenuItem::role(Quit),
       ]
     Edit =>
       [
-        @native.MenuItem::role(@native.MenuItemRole::Undo),
-        @native.MenuItem::role(@native.MenuItemRole::Redo),
+        @native.MenuItem::role(Undo),
+        @native.MenuItem::role(Redo),
         @native.MenuItem::separator(),
-        @native.MenuItem::role(@native.MenuItemRole::Cut),
-        @native.MenuItem::role(@native.MenuItemRole::Copy),
-        @native.MenuItem::role(@native.MenuItemRole::Paste),
-        @native.MenuItem::role(@native.MenuItemRole::SelectAll),
+        @native.MenuItem::role(Cut),
+        @native.MenuItem::role(Copy),
+        @native.MenuItem::role(Paste),
+        @native.MenuItem::role(SelectAll),
       ]
     Window =>
       [
-        @native.MenuItem::role(@native.MenuItemRole::Minimize),
-        @native.MenuItem::role(@native.MenuItemRole::Zoom),
-        @native.MenuItem::role(@native.MenuItemRole::Close),
+        @native.MenuItem::role(Minimize),
+        @native.MenuItem::role(Zoom),
+        @native.MenuItem::role(Close),
       ]
     File | View | Help => []
   }

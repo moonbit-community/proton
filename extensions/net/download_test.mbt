@@ -116,7 +116,7 @@ async test "HTTP failures redirects and partial responses preserve existing file
       },
       url => {
         try @net.download(url, destination, overwrite=true) catch {
-          @net.HttpStatus(status=actual) => assert_eq(actual, status)
+          HttpStatus(status=actual) => assert_eq(actual, status)
           error => raise error
         } noraise {
           _ => fail("expected HTTP failure")
@@ -141,7 +141,7 @@ async test "truncated downloads clean up without replacing the old file" {
     },
     url => {
       try @net.download(url, destination, overwrite=true) catch {
-        @net.NetworkFailed(..) => ()
+        NetworkFailed(..) => ()
         error => raise error
       } noraise {
         _ => fail("expected truncated response failure")
@@ -170,7 +170,7 @@ async test "overwrite is explicit and failed file submission cleans up" {
           @net.download(url, destination, overwrite=true)
         } else {
           try @net.download(url, destination) catch {
-            @net.DestinationExists(path~) => assert_eq(path, destination)
+            DestinationExists(path~) => assert_eq(path, destination)
             error => raise error
           } noraise {
             _ => fail("existing file was overwritten")
@@ -189,7 +189,7 @@ async test "overwrite is explicit and failed file submission cleans up" {
   for suffix in invalid_parents {
     let destination = root + suffix
     try @net.download("http://127.0.0.1:1/file", destination) catch {
-      @net.FileFailed(detail~) => assert_true(detail.contains(destination))
+      FileFailed(detail~) => assert_true(detail.contains(destination))
       error => raise error
     } noraise {
       _ => fail("invalid parent was accepted")
@@ -203,7 +203,7 @@ async test "cancellation closes a stalled response and removes its temporary fil
   defer @fs.remove(root, recursive=true)
   let destination = root + "/file"
   @fs.write_text(destination, "old")
-  let ready : @async.Queue[Unit] = @async.Queue(kind=Unbounded)
+  let ready : @async.Queue[Unit] = Queue(kind=Unbounded)
   let peer_closed = Ref(false)
   with_download_server(
     connection => {
@@ -249,8 +249,8 @@ async test "concurrent downloads cannot both claim the same destination" {
   @async.with_timeout(10000, () => {
     let server = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
     defer server.close()
-    let ready : @async.Queue[Unit] = @async.Queue(kind=Unbounded)
-    let release : @async.Queue[Unit] = @async.Queue(kind=Unbounded)
+    let ready : @async.Queue[Unit] = Queue(kind=Unbounded)
+    let release : @async.Queue[Unit] = Queue(kind=Unbounded)
     @async.with_task_group(group => {
       group.spawn_bg(() => {
         for content in [b"one", b"two"] {
@@ -273,7 +273,7 @@ async test "concurrent downloads cannot both claim the same destination" {
               }
             })
           catch {
-            @net.DestinationExists(..) => false
+            DestinationExists(..) => false
             error => raise error
           } noraise {
             _ => true
@@ -339,7 +339,7 @@ async test "download rejects invalid requests before creating files" {
       ("http://127.0.0.1/file", { "rAnGe": "bytes=0-1" }),
     ] {
     try @net.download(url, root + "/file", headers~) catch {
-      @net.InvalidRequest(..) => ()
+      InvalidRequest(..) => ()
       error => raise error
     } noraise {
       _ => fail("invalid request was accepted")
@@ -360,7 +360,7 @@ async test "download rejects invalid requests before creating files" {
   }
   for destination in invalid_destinations {
     try @net.download("http://127.0.0.1:1/file", destination) catch {
-      @net.InvalidRequest(..) => ()
+      InvalidRequest(..) => ()
       error => raise error
     } noraise {
       _ => fail("directory path was accepted as a file name")
@@ -483,7 +483,7 @@ async test "invalid or unsupported content encoding preserves the destination" {
       },
       url => {
         try @net.download(url, destination, overwrite=true) catch {
-          @net.NetworkFailed(..) => ()
+          NetworkFailed(..) => ()
           error => raise error
         } noraise {
           _ => fail("expected encoded download failure")
@@ -556,7 +556,7 @@ async test "download replaces a final symlink without changing its target" {
       },
       url => {
         try @net.download(url, root + "/link", overwrite~) catch {
-          @net.DestinationExists(path~) => {
+          DestinationExists(path~) => {
             assert_false(overwrite)
             assert_eq(path, root + "/link")
           }

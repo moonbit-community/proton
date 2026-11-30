@@ -19,10 +19,7 @@ async fn window_cleanup_failure(startup_failure~ : Bool) -> Unit {
   let secondary_ready = Ref(false)
   let cancellation_seen = Ref(false)
   let destroy_calls = Ref(0)
-  let secondary_config = WindowConfig(
-    "Secondary",
-    AppEntry::Html("<h1>Secondary</h1>"),
-  )
+  let secondary_config = WindowConfig("Secondary", Html("<h1>Secondary</h1>"))
   let app = html("Window cleanup", "<h1>Main</h1>")
     ..identifier("dev.proton.e2e-window-cleanup")
     ..headless()
@@ -78,10 +75,7 @@ async fn window_cleanup_failure(startup_failure~ : Bool) -> Unit {
       window.destroy(before_destroy=fn() raise @native.NativeError {
         destroy_calls.val += 1
         if destroy_calls.val == 1 {
-          raise @native.NativeError::Status(
-            status=-1,
-            message="INJECTED_WINDOW_DESTROY_FAILURE",
-          )
+          raise Status(status=-1, message="INJECTED_WINDOW_DESTROY_FAILURE")
         }
         if destroy_calls.val != 2 {
           abort("unexpected native destroy attempt")

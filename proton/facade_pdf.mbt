@@ -23,7 +23,7 @@ fn PendingPdf::fail(self : PendingPdf, detail : String) -> Unit {
     Err(
       window_operation_failed(
         "print PDF to " + self.path,
-        @native.NativeError::Status(status=-6, message=detail),
+        Status(status=-6, message=detail),
       ),
     ),
   )

@@ -20,7 +20,7 @@ fn text_length(text : String?) -> Int32? {
 async fn read_clipboard_text() -> @clipboard_contract.ReadTextReply raise ClipboardError {
   ensure_supported()
   match @sys_clipboard.read_text() {
-    Ok(text) => @clipboard_contract.ReadTextReply::{ text, }
+    Ok(text) => { text, }
     Err(error) => raise ReadFailed(detail=error)
   }
 }
@@ -31,7 +31,7 @@ async fn write_clipboard_text(
 ) -> @clipboard_contract.WriteTextReply raise ClipboardError {
   ensure_supported()
   match @sys_clipboard.write_text(text) {
-    Ok(_) => @clipboard_contract.WriteTextReply::{ written: true, }
+    Ok(_) => { written: true, }
     Err(error) => raise WriteFailed(detail=error)
   }
 }
@@ -40,7 +40,7 @@ async fn write_clipboard_text(
 async fn clear_clipboard() -> @clipboard_contract.ClearReply raise ClipboardError {
   ensure_supported()
   match @sys_clipboard.write_text("") {
-    Ok(_) => @clipboard_contract.ClearReply::{ cleared: true, }
+    Ok(_) => { cleared: true, }
     Err(error) => raise WriteFailed(detail=error)
   }
 }

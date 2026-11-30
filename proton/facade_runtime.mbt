@@ -15,7 +15,7 @@ async fn App::run_with_destroy(
     None => ()
   }
   let resolved = self.resolved_app_config()
-  let log_directory = resolve_runtime_app_path(self, AppPathKind::Logs)
+  let log_directory = resolve_runtime_app_path(self, Logs)
   if self.create_logs_path {
     ensure_log_directory(log_directory)
   }
@@ -53,7 +53,7 @@ async fn App::run_with_destroy(
       []
     }
     let app_instance = match acquire_app_instance(resolved) {
-      Some(@native.AppInstanceAcquire::Forwarded) => {
+      Some(Forwarded) => {
         if @xlog.info(category="proton.runtime") is Some(w) {
           w
           ..write_object_begin()
@@ -64,7 +64,7 @@ async fn App::run_with_destroy(
         }
         return
       }
-      Some(@native.AppInstanceAcquire::Primary(instance)) => Some(instance)
+      Some(Primary(instance)) => Some(instance)
       None => None
     }
     errdefer (match app_instance {
@@ -220,9 +220,7 @@ async fn run_manifest(
     window.destroy()
   },
   app_instance~ : @native.AppInstance? = None,
-  failure_log~ : RuntimeFailureLog = RuntimeFailureLog::{
-    primary_logged: false,
-  },
+  failure_log~ : RuntimeFailureLog = { primary_logged: false, },
 ) -> ApplicationExit raise AppRunError {
   if config.headless {
     for _, window in config.window_configs {
@@ -670,10 +668,10 @@ fn native_window_config(
     height=window.height,
     initial_url="about:blank",
     size_hint=match window.size_hint {
-      @manifest.WindowSizeHint::None => @native.WindowSizeHint::Unconstrained
-      @manifest.WindowSizeHint::Fixed => @native.WindowSizeHint::Fixed
-      @manifest.WindowSizeHint::Min => @native.WindowSizeHint::Min
-      @manifest.WindowSizeHint::Max => @native.WindowSizeHint::Max
+      None => Unconstrained
+      Fixed => Fixed
+      Min => Min
+      Max => Max
     },
     titlebar_style=window.titlebar_style,
     theme=window.theme_preference,
@@ -694,7 +692,7 @@ fn native_window_config(
 fn native_bridge_config(
   grants : Array[@native.BridgeGrantConfig],
 ) -> @native.BridgeConfig {
-  @native.BridgeConfig(grants~)
+  BridgeConfig(grants~)
 }
 
 ///|
@@ -707,7 +705,7 @@ fn ensure_entry_bridge_grant(
     None => "app"
   }
   if !grants.any(grant => grant.source_origin == source_origin) {
-    grants.push(@native.BridgeGrantConfig(source_origin, ops=[]))
+    grants.push(BridgeGrantConfig(source_origin, ops=[]))
   }
 }
 
@@ -766,7 +764,7 @@ fn bridge_protocol_diagnostic(
   code : String,
   message : String,
 ) -> @native.BridgeDiagnostic {
-  @native.BridgeDiagnostic::{
+  {
     stage: "prepare",
     code,
     message,
@@ -926,11 +924,7 @@ async fn show_runtime_failure_dialog(
     (startup_failure_title(preferences), startup_failure_summary(preferences))
   }
   let message = framework_failure_message(summary, detail)
-  let dialog = runtime.begin_message_dialog(
-    Some(title),
-    message,
-    @native.DialogLevel::Error,
-  ) catch {
+  let dialog = runtime.begin_message_dialog(Some(title), message, Error) catch {
     _ => return
   }
   wait_for_failure_dialog(event_pump, wakeup, dialog) catch {
@@ -953,7 +947,7 @@ async fn show_window_failure_dialog(
   let dialog = window.begin_message_dialog(
     Some(application_error_title(preferences)),
     message,
-    @native.DialogLevel::Error,
+    Error,
   ) catch {
     _ => return false
   }
@@ -996,13 +990,13 @@ async fn show_app_run_failure(
 
 ///|
 fn WindowLifetime::WindowLifetime() -> WindowLifetime {
-  WindowLifetime::{
+  {
     task: None,
     ready: false,
     closed: false,
     startup_error: None,
-    ready_signal: @async.Cond(),
-    close_signal: @async.Cond(),
+    ready_signal: Cond(),
+    close_signal: Cond(),
   }
 }
 

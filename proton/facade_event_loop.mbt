@@ -20,8 +20,8 @@ priv struct ProtonEventLoop {
 /// allocate a notification target the first time `async` calls it: the
 /// scheduler is already running by then, and a waiter that missed the object it
 /// was supposed to wait on would never be woken.
-let host_event_loop : ProtonEventLoop = ProtonEventLoop::{
-  signal: @core.RuntimeWakeSignal(),
+let host_event_loop : ProtonEventLoop = {
+  signal: RuntimeWakeSignal(),
   installed: false,
   install_error: None,
 }

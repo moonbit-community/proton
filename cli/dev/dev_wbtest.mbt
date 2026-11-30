@@ -35,10 +35,7 @@ test "parse dev args package and frontend overrides" {
   @debug.assert_eq(raw.url, Some("http://localhost:3000"))
   @debug.assert_eq(
     raw.command,
-    Some(@proton_config.DevCommand::{
-      program: "warren",
-      args: ["dev", "--direct"],
-    }),
+    Some({ program: "warren", args: ["dev", "--direct"], }),
   )
   @debug.assert_eq(raw.frontend_path, Some("frontend"))
   @debug.assert_eq(raw.timeout_ms, 1200)
@@ -186,13 +183,13 @@ test "parse dev url endpoint accepts query without ready path" {
 ///|
 test "parse dev url endpoint rejects empty host" {
   try parse_dev_url_endpoint("http://:5173", None) catch {
-    DevServerError::EmptyHost => ()
+    EmptyHost => ()
     _ => abort("expected empty host error")
   } noraise {
     _ => abort("expected empty host to fail")
   }
   try parse_dev_url_endpoint("http://[]:5173", None) catch {
-    DevServerError::EmptyHost => ()
+    EmptyHost => ()
     _ => abort("expected empty ipv6 host error")
   } noraise {
     _ => abort("expected empty ipv6 host to fail")
@@ -202,15 +199,13 @@ test "parse dev url endpoint rejects empty host" {
 ///|
 test "parse dev url endpoint rejects origins facade would reject" {
   try parse_dev_url_endpoint("http://user@localhost:5173", None) catch {
-    DevServerError::InvalidOrigin(url~) =>
-      @debug.assert_eq(url, "http://user@localhost:5173")
+    InvalidOrigin(url~) => @debug.assert_eq(url, "http://user@localhost:5173")
     _ => abort("expected invalid origin")
   } noraise {
     _ => abort("expected user info to fail")
   }
   try parse_dev_url_endpoint("http://local host:5173", None) catch {
-    DevServerError::InvalidOrigin(url~) =>
-      @debug.assert_eq(url, "http://local host:5173")
+    InvalidOrigin(url~) => @debug.assert_eq(url, "http://local host:5173")
     _ => abort("expected invalid origin")
   } noraise {
     _ => abort("expected whitespace host to fail")
@@ -220,8 +215,7 @@ test "parse dev url endpoint rejects origins facade would reject" {
 ///|
 test "frontend dev url validation runs without server wait" {
   try validate_frontend_dev_url(Some("localhost:5173"), None) catch {
-    DevServerError::MissingScheme(url~) =>
-      @debug.assert_eq(url, "localhost:5173")
+    MissingScheme(url~) => @debug.assert_eq(url, "localhost:5173")
     _ => abort("expected missing URL scheme")
   } noraise {
     _ => abort("expected missing URL scheme to fail")
@@ -233,7 +227,7 @@ test "managed frontend URL requires a command" {
   try
     managed_frontend_command(Some("http://localhost:4300"), None, true)
   catch {
-    DevConfigError::FrontendCommandMissing => ()
+    FrontendCommandMissing => ()
     _ => abort("expected missing frontend command error")
   } noraise {
     _ => abort("expected managed frontend without a command to fail")
@@ -241,16 +235,10 @@ test "managed frontend URL requires a command" {
   @debug.assert_eq(
     managed_frontend_command(
       Some("http://localhost:4300"),
-      Some(@proton_config.DevCommand::{
-        program: "warren",
-        args: ["dev", "--direct"],
-      }),
+      Some({ program: "warren", args: ["dev", "--direct"], }),
       true,
     ),
-    Some(@proton_config.DevCommand::{
-      program: "warren",
-      args: ["dev", "--direct"],
-    }),
+    Some({ program: "warren", args: ["dev", "--direct"], }),
   )
   @debug.assert_eq(
     managed_frontend_command(Some("http://localhost:4300"), None, false),
@@ -291,7 +279,7 @@ test "dev passes the effective typed configuration without mutating the source" 
   assert_eq(delivered.frontend.unwrap().dev_url, Some("http://localhost:4300"))
   assert_eq(
     delivered.frontend.unwrap().before_dev,
-    Some(@proton_config.DevCommand::{ program: "warren", args: ["dev"], }),
+    Some({ program: "warren", args: ["dev"], }),
   )
   assert_eq(delivered.frontend.unwrap().path, Some("frontend"))
   assert_eq(delivered.frontend.unwrap().dist, Some("dist"))
@@ -303,7 +291,7 @@ test "dev passes the effective typed configuration without mutating the source" 
 test "native CLI path overrides survive the application snapshot" {
   for path in ["/tmp/frontend", "C:\\frontend"] {
     let config = effective_dev_config(
-      @proton_config.AppConfig("com.example.paths"),
+      AppConfig("com.example.paths"),
       parse_dev_args(["--frontend-path", path]),
     )
     let snapshot = @proton_config.AppConfig::decode(config.to_json())

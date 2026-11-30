@@ -205,7 +205,7 @@ async test "client uses typed JSON commands and live events" {
     "echo",
   )
   let response = invoke(echo, { value: "ping", })
-  assert_eq(response, EchoResponse::{ value: "pong", })
+  assert_eq(response, { value: "pong", })
   inspect(fake_route(), content="app:echo")
   inspect(fake_request_json(), content="{\"value\":\"ping\"}")
   let changed : @proton_contract.Event[CountChanged] = @proton_contract.event(
@@ -240,7 +240,7 @@ test "client preserves stable remote error codes" {
     decode_bridge_failure(
       "{\"code\":\"backend_failed\",\"message\":\"command failed\",\"detail\":\"validation\"}",
     ),
-    ClientFailure::RemoteFailure(
+    RemoteFailure(
       code="backend_failed",
       message="command failed",
       detail=Some("validation"),
@@ -327,7 +327,7 @@ async test "client reports response decoding failures through invoke" {
 ///|
 test "callback invocation serializes requests and decodes responses" {
   let outcome = invoke_callback_outcome("{\"value\":\"pong\"}")
-  assert_eq(outcome.response, Some(EchoResponse::{ value: "pong", }))
+  assert_eq(outcome.response, Some({ value: "pong", }))
   assert_eq(outcome.failure, None)
   assert_eq(outcome.route, "app:callback_echo")
   assert_eq(outcome.request_json, "{\"value\":\"ping\"}")
@@ -367,7 +367,7 @@ test "callback invocation reports synchronous preflight failures" {
   )
   assert_false(response_called.val)
   match failure.val {
-    Some(ClientFailure::InvalidContract(message~)) =>
+    Some(InvalidContract(message~)) =>
       assert_true(message.contains("must not be empty"))
     _ => fail("expected InvalidContract")
   }
@@ -386,7 +386,7 @@ test "callback invocation reports synchronous preflight failures" {
     ),
   )
   assert_false(response_called.val)
-  assert_eq(failure.val, Some(ClientFailure::BridgeUnavailable))
+  assert_eq(failure.val, Some(BridgeUnavailable))
 }
 
 ///|
@@ -399,7 +399,7 @@ test "callback invocation preserves structured bridge failures" {
   assert_eq(
     remote.failure,
     Some(
-      ClientFailure::RemoteFailure(
+      RemoteFailure(
         code="backend_failed",
         message="command failed",
         detail=Some("validation"),
@@ -412,7 +412,7 @@ test "callback invocation preserves structured bridge failures" {
     failure_json="{\"code\":\"request_cancelled\",\"message\":\"request cancelled\"}",
   )
   assert_eq(cancelled.response, None)
-  assert_eq(cancelled.failure, Some(ClientFailure::RequestCancelled))
+  assert_eq(cancelled.failure, Some(RequestCancelled))
 
   let transport = invoke_callback_outcome(
     "",
@@ -421,7 +421,7 @@ test "callback invocation preserves structured bridge failures" {
   assert_eq(transport.response, None)
   assert_eq(
     transport.failure,
-    Some(ClientFailure::TransportFailure(message="connection reset")),
+    Some(TransportFailure(message="connection reset")),
   )
 }
 
@@ -430,8 +430,7 @@ test "callback invocation reports response decoding failures" {
   let outcome = invoke_callback_outcome("{\"unexpected\":true}")
   assert_eq(outcome.response, None)
   match outcome.failure {
-    Some(ClientFailure::ResponseDecode(message~)) =>
-      assert_true(message.contains("value"))
+    Some(ResponseDecode(message~)) => assert_true(message.contains("value"))
     _ => fail("expected ResponseDecode")
   }
 }
@@ -462,8 +461,7 @@ test "client treats omitted and null remote detail as absent" {
         received.val = Some(error)
       }),
     )
-    guard received.val
-      is Some(ClientFailure::RemoteFailure(code~, message~, detail~) as error) else {
+    guard received.val is Some(RemoteFailure(code~, message~, detail~) as error) else {
       fail("expected remote failure")
     }
     assert_eq(code, "handler_failed")

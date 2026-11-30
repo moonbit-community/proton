@@ -22,7 +22,7 @@ pub fn generate_typed_commands_from_sources(
   }
   guard commands.length() > 0 else { raise CommandCodegenError::MissingCommand }
   validate_typed_contract_duplicates(commands)
-  render_typed_command_registrar(ParsedTypedModule::{ commands, })
+  render_typed_command_registrar({ commands, })
 }
 
 ///|
@@ -243,7 +243,7 @@ fn parse_typed_command_from_func(
       ignore(param_type)
     }
   }
-  ParsedTypedCommand::{
+  {
     function_name,
     receiver_type,
     contract_expression,

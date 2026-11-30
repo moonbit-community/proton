@@ -48,18 +48,8 @@ fn platform_label(platform : @sys_tray.Platform) -> String {
 fn tray_support() -> @proton_contract.SupportReply {
   let platform = platform_label(@sys_tray.current_platform())
   match @sys_tray.ensure_supported() {
-    Ok(_) =>
-      @proton_contract.SupportReply::{
-        supported: true,
-        platform,
-        reason: None,
-      }
-    Err(error) =>
-      @proton_contract.SupportReply::{
-        supported: false,
-        platform,
-        reason: Some(error),
-      }
+    Ok(_) => { supported: true, platform, reason: None, }
+    Err(error) => { supported: false, platform, reason: Some(error), }
   }
 }
 
@@ -178,7 +168,7 @@ async fn emit_command_activity(
   tooltip : String?,
   icon : String?,
 ) -> Unit {
-  context.emit(@tray_contract.activity, @tray_contract.TrayActivity::{
+  context.emit(@tray_contract.activity, {
     operation,
     visible: app_command_tray_visible.val,
     tooltip,
@@ -192,19 +182,19 @@ fn native_tray_event(
 ) -> @proton_extension.Event raise {
   match event {
     Click =>
-      @proton_extension.event(@tray_contract.click, @tray_contract.TrayClick::{
+      @proton_extension.event(@tray_contract.click, {
         visible: app_command_tray_visible.val,
       })
     RightClick =>
-      @proton_extension.event(@tray_contract.right_click, @tray_contract.TrayRightClick::{
+      @proton_extension.event(@tray_contract.right_click, {
         visible: app_command_tray_visible.val,
       })
     DoubleClick =>
-      @proton_extension.event(@tray_contract.double_click, @tray_contract.TrayDoubleClick::{
+      @proton_extension.event(@tray_contract.double_click, {
         visible: app_command_tray_visible.val,
       })
     MenuItemClick(item_id) =>
-      @proton_extension.event(@tray_contract.menu_item_click, @tray_contract.TrayMenuItemClick::{
+      @proton_extension.event(@tray_contract.menu_item_click, {
         item_id,
         visible: app_command_tray_visible.val,
       })
@@ -279,7 +269,7 @@ async fn show(
     Ok(visible) => {
       app_command_tray_visible.val = visible
       emit_command_activity(context, "show", request.tooltip, icon)
-      @tray_contract.TrayReply::{ visible, }
+      { visible, }
     }
     Err(error) => raise ShowFailed(detail=error)
   }
@@ -296,14 +286,14 @@ async fn hide(
     None => {
       app_command_tray_visible.val = false
       emit_command_activity(context, "hide", None, None)
-      @tray_contract.TrayReply::{ visible: false, }
+      { visible: false, }
     }
     Some(handle) =>
       match handle.hide() {
         Ok(visible) => {
           app_command_tray_visible.val = visible
           emit_command_activity(context, "hide", None, None)
-          @tray_contract.TrayReply::{ visible, }
+          { visible, }
         }
         Err(error) => raise HideFailed(detail=error)
       }
@@ -321,7 +311,7 @@ async fn set_icon(
   let visible = set_tray_icon(tray_handle(), icon)
   app_command_tray_visible.val = visible
   emit_command_activity(context, "setIcon", None, icon)
-  @tray_contract.TrayReply::{ visible, }
+  { visible, }
 }
 
 ///|
@@ -335,7 +325,7 @@ async fn set_tooltip(
     Ok(visible) => {
       app_command_tray_visible.val = visible
       emit_command_activity(context, "setTooltip", Some(request.tooltip), None)
-      @tray_contract.TrayReply::{ visible, }
+      { visible, }
     }
     Err(error) => raise SetTooltipFailed(detail=error)
   }
@@ -354,7 +344,7 @@ async fn set_menu(
   )
   app_command_tray_visible.val = visible
   emit_command_activity(context, "setMenu", None, None)
-  @tray_contract.TrayReply::{ visible, }
+  { visible, }
 }
 
 ///|
@@ -366,7 +356,7 @@ async fn destroy(
 ) -> @tray_contract.TrayReply {
   destroy_tray(app_command_tray_handle.val)
   emit_command_activity(context, "destroy", None, None)
-  @tray_contract.TrayReply::{ visible: false, }
+  { visible: false, }
 }
 
 ///|

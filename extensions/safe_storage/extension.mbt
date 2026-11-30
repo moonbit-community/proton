@@ -13,7 +13,7 @@ fn encrypt(
   request : @safe_storage_contract.EncryptRequest,
 ) -> @safe_storage_contract.EncryptReply raise SafeStorageError {
   match @sys_safe_storage.encrypt_string(request.value) {
-    Ok(encrypted) => @safe_storage_contract.EncryptReply::{ encrypted, }
+    Ok(encrypted) => { encrypted, }
     Err(detail) => raise OperationFailed(detail~)
   }
 }
@@ -24,7 +24,7 @@ fn decrypt(
   request : @safe_storage_contract.DecryptRequest,
 ) -> @safe_storage_contract.DecryptReply raise SafeStorageError {
   match @sys_safe_storage.decrypt_string(request.encrypted) {
-    Ok(value) => @safe_storage_contract.DecryptReply::{ value, }
+    Ok(value) => { value, }
     Err(detail) => raise OperationFailed(detail~)
   }
 }
@@ -34,9 +34,7 @@ fn decrypt(
 fn availability(
   _request : @proton_contract.EmptyRequest,
 ) -> @safe_storage_contract.AvailabilityReply {
-  @safe_storage_contract.AvailabilityReply::{
-    available: @sys_safe_storage.is_available(),
-  }
+  { available: @sys_safe_storage.is_available(), }
 }
 
 ///|

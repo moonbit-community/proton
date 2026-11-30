@@ -81,14 +81,14 @@ pub fn typed(
     _base_path,
   ) -> Json raise @proton_command.PermissionScopeValidationError {
     guard scope is Object(fields) else {
-      raise @proton_command.PermissionScopeValidationError::Invalid(
+      raise Invalid(
         detail="extension " +
           contract.id() +
           " permission scope must be an object",
       )
     }
     for _, _ in fields {
-      raise @proton_command.PermissionScopeValidationError::Invalid(
+      raise Invalid(
         detail="extension " +
           contract.id() +
           " does not accept a non-empty permission scope",
@@ -100,7 +100,7 @@ pub fn typed(
   on_start~ : (@async.TaskGroup) -> Unit raise = fn(_tasks) {  },
   on_destroy~ : () -> Unit raise = fn() {  },
 ) -> Extension {
-  Extension::{
+  {
     definition_id: allocate_extension_definition_id(),
     contract,
     register,
@@ -120,7 +120,7 @@ pub fn event_source(
   stop : () -> Unit,
   drain : () -> Array[Event] raise,
 ) -> EventSource {
-  EventSource::{ start, stop, drain, }
+  { start, stop, drain, }
 }
 
 ///|
@@ -133,11 +133,9 @@ pub fn[Payload : ToJson] event(
   let route = descriptor.contract_route()
   guard route.extension_id() is Some(extension_id) &&
     route.extension_namespace() is Some(extension_namespace) else {
-    raise @proton_contract.ContractDefinitionError::ExpectedExtensionEvent(
-      route=route.operation_name(),
-    )
+    raise ExpectedExtensionEvent(route=route.operation_name())
   }
-  Event::{
+  {
     extension_id,
     extension_namespace,
     name: descriptor.name(),
@@ -155,7 +153,7 @@ pub fn capability(
   extension : Extension,
   scope~ : Json = Json::empty_object(),
 ) -> RendererCapability {
-  RendererCapability::{ extension, scope: clone_capability_json(scope), }
+  { extension, scope: clone_capability_json(scope), }
 }
 
 ///|

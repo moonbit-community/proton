@@ -23,7 +23,7 @@ fn RuntimeSession::RuntimeSession(
   lifecycle_failures : Array[AppCleanupError],
   destroy_window : (@native.Window) -> Unit raise @native.NativeError,
 ) -> RuntimeSession {
-  RuntimeSession::{
+  {
     destroy_window,
     config,
     environment,
@@ -54,7 +54,7 @@ fn RuntimeSession::RuntimeSession(
 
 ///|
 fn CloseCoordinator::CloseCoordinator() -> CloseCoordinator {
-  CloseCoordinator::{
+  {
     state: CloseRunning,
     pending: [],
     pending_quit: None,
@@ -141,7 +141,7 @@ fn CloseCoordinator::cancel_all(self : CloseCoordinator) -> Unit {
 
 ///|
 fn RuntimeSession::window_manager(self : RuntimeSession) -> WindowManager {
-  WindowManager::{
+  {
     create_window: (id, config) => self.request_create_window(id, config),
     find_window: id => {
       self.find_active_window(id).map(window => self.window_handle(window))
@@ -265,7 +265,7 @@ fn add_view_to_running_window(
   if view_id.is_empty() {
     raise window_operation_failed(
       "add view to window " + running.id,
-      @native.NativeError::InvalidArgument(message="view id must not be empty"),
+      InvalidArgument(message="view id must not be empty"),
     )
   }
   for view in running.views {
@@ -395,10 +395,9 @@ fn PdfPrintOptions::to_native(
 ) -> @native.PdfPrintSettings {
   let (margin_type, margin_top, margin_right, margin_bottom, margin_left) = match
     self.margins {
-    PdfPrintMargins::Default => (0, 0.0, 0.0, 0.0, 0.0)
-    PdfPrintMargins::NoMargins => (1, 0.0, 0.0, 0.0, 0.0)
-    PdfPrintMargins::Custom(top~, right~, bottom~, left~) =>
-      (2, top, right, bottom, left)
+    Default => (0, 0.0, 0.0, 0.0, 0.0)
+    NoMargins => (1, 0.0, 0.0, 0.0, 0.0)
+    Custom(top~, right~, bottom~, left~) => (2, top, right, bottom, left)
   }
   {
     landscape: self.landscape,
@@ -425,7 +424,7 @@ fn PdfPrintOptions::to_native(
 fn RuntimeSession::session_handle(self : RuntimeSession) -> SessionHandle {
   let runtime = self.runtime
   let completions = self.event_pump.cookie_completions
-  SessionHandle::{
+  {
     read_cookies: (url, include_http_only) => {
       let request_id = runtime.cookie_begin_get(url, include_http_only) catch {
         error => raise session_operation_failed("read cookies", error)
@@ -587,9 +586,7 @@ fn RuntimeSession::load_window_html(
   guard resource_document_url_is_supported(base_url) else {
     raise window_operation_failed(
       "load HTML in window " + id,
-      @native.NativeError::InvalidArgument(
-        message="base_url must use a Proton application origin",
-      ),
+      InvalidArgument(message="base_url must use a Proton application origin"),
     )
   }
   let previous = running.document
@@ -618,9 +615,7 @@ fn RuntimeSession::load_view_html(
   guard resource_document_url_is_supported(base_url) else {
     raise window_operation_failed(
       "load HTML in view " + view_id + " in window " + window_id,
-      @native.NativeError::InvalidArgument(
-        message="base_url must use a Proton application origin",
-      ),
+      InvalidArgument(message="base_url must use a Proton application origin"),
     )
   }
   let previous = running.document
@@ -750,7 +745,7 @@ fn RuntimeSession::create_window(
     None
   }
   let browser_policy = config.web_contents_policy.to_native(
-    @native.BrowserPolicy(
+    BrowserPolicy(
       download=if self.config.download_handler is Some(_) { Ask } else { Deny },
       certificate=if self.config.certificate_handler is Some(_) {
         Ask
@@ -916,7 +911,7 @@ async fn RuntimeSession::request_create_window(
 
 ///|
 fn[T] WindowOpenCompletion::WindowOpenCompletion() -> WindowOpenCompletion[T] {
-  WindowOpenCompletion::{ state: WindowOpenPending, changed: @async.Cond(), }
+  { state: WindowOpenPending, changed: Cond(), }
 }
 
 ///|
@@ -986,7 +981,7 @@ fn RuntimeSession::process_window_commands(self : RuntimeSession) -> Bool {
       no_wait=true,
       allow_failure=true,
     )
-    self.pending_window_opens.push(PendingWindowOpen::{
+    self.pending_window_opens.push({
       id,
       running,
       completion,
@@ -1712,9 +1707,9 @@ pub fn WindowHandle::set_theme(
   self.with_window("set theme", window => {
     window.set_theme(
       match theme {
-        WindowThemePreference::System => @native.WindowThemePreference::System
-        WindowThemePreference::Light => @native.WindowThemePreference::Light
-        WindowThemePreference::Dark => @native.WindowThemePreference::Dark
+        System => System
+        Light => Light
+        Dark => Dark
       },
     )
   })
@@ -1753,7 +1748,7 @@ pub fn WindowHandle::set_menu(
   try {
     match menu {
       Some(menu) => self.session.runtime.set_menu(menu.to_native())
-      None => self.session.runtime.set_menu(@native.MenuBar(menus=[]))
+      None => self.session.runtime.set_menu(MenuBar(menus=[]))
     }
   } catch {
     error =>
@@ -1785,7 +1780,7 @@ pub fn WindowHandle::zoom_percent(
 pub fn WindowHandle::set_progress_bar(
   self : WindowHandle,
   progress : Double,
-  mode~ : ProgressBarMode = ProgressBarMode::Automatic,
+  mode~ : ProgressBarMode = Automatic,
 ) -> Unit raise WindowSessionError {
   self.with_window("set progress bar", window => {
     window.set_progress_bar(progress, mode)
@@ -1878,7 +1873,7 @@ fn WindowHandle::popup_menu(
   y : Int32,
 ) -> Unit raise WindowSessionError {
   self.with_window("popup menu in", window => {
-    window.popup_menu(@native.MenuBar(menus=[menu.to_native()]), x, y)
+    window.popup_menu(MenuBar(menus=[menu.to_native()]), x, y)
   })
 }
 
@@ -2031,10 +2026,7 @@ fn[T] WebContentsHandle::with_target(
         id,
         native_id,
       )
-      (
-        ResolvedWebContents::ChildView(view.view),
-        "view " + id + " in window " + self.id,
-      )
+      (ChildView(view.view), "view " + id + " in window " + self.id)
     }
   }
   operation(target) catch {
@@ -2198,18 +2190,14 @@ pub async fn WebContentsHandle::print_to_pdf(
 pub fn WebContentsHandle::back(
   self : WebContentsHandle,
 ) -> Unit raise WindowSessionError {
-  self.with_target("back in", target => {
-    target.perform(@native.BrowserOperation::Back)
-  })
+  self.with_target("back in", target => target.perform(Back))
 }
 
 ///|
 pub fn WebContentsHandle::forward(
   self : WebContentsHandle,
 ) -> Unit raise WindowSessionError {
-  self.with_target("forward in", target => {
-    target.perform(@native.BrowserOperation::Forward)
-  })
+  self.with_target("forward in", target => target.perform(Forward))
 }
 
 ///|
@@ -2369,9 +2357,9 @@ pub fn WebContentsHandle::reload(
 ) -> Unit raise WindowSessionError {
   self.with_target("reload in", target => {
     if ignore_cache {
-      target.perform(@native.BrowserOperation::ReloadIgnoreCache)
+      target.perform(ReloadIgnoreCache)
     } else {
-      target.perform(@native.BrowserOperation::Reload)
+      target.perform(Reload)
     }
   })
 }
@@ -2380,9 +2368,7 @@ pub fn WebContentsHandle::reload(
 pub fn WebContentsHandle::stop(
   self : WebContentsHandle,
 ) -> Unit raise WindowSessionError {
-  self.with_target("stop in", target => {
-    target.perform(@native.BrowserOperation::Stop)
-  })
+  self.with_target("stop in", target => target.perform(Stop))
 }
 
 ///|
@@ -2390,9 +2376,7 @@ pub fn WebContentsHandle::stop(
 pub fn WebContentsHandle::undo(
   self : WebContentsHandle,
 ) -> Unit raise WindowSessionError {
-  self.with_target("undo in", target => {
-    target.perform(@native.BrowserOperation::Undo)
-  })
+  self.with_target("undo in", target => target.perform(Undo))
 }
 
 ///|
@@ -2400,9 +2384,7 @@ pub fn WebContentsHandle::undo(
 pub fn WebContentsHandle::redo(
   self : WebContentsHandle,
 ) -> Unit raise WindowSessionError {
-  self.with_target("redo in", target => {
-    target.perform(@native.BrowserOperation::Redo)
-  })
+  self.with_target("redo in", target => target.perform(Redo))
 }
 
 ///|
@@ -2410,9 +2392,7 @@ pub fn WebContentsHandle::redo(
 pub fn WebContentsHandle::cut(
   self : WebContentsHandle,
 ) -> Unit raise WindowSessionError {
-  self.with_target("cut in", target => {
-    target.perform(@native.BrowserOperation::Cut)
-  })
+  self.with_target("cut in", target => target.perform(Cut))
 }
 
 ///|
@@ -2420,9 +2400,7 @@ pub fn WebContentsHandle::cut(
 pub fn WebContentsHandle::copy(
   self : WebContentsHandle,
 ) -> Unit raise WindowSessionError {
-  self.with_target("copy in", target => {
-    target.perform(@native.BrowserOperation::Copy)
-  })
+  self.with_target("copy in", target => target.perform(Copy))
 }
 
 ///|
@@ -2430,9 +2408,7 @@ pub fn WebContentsHandle::copy(
 pub fn WebContentsHandle::paste(
   self : WebContentsHandle,
 ) -> Unit raise WindowSessionError {
-  self.with_target("paste in", target => {
-    target.perform(@native.BrowserOperation::Paste)
-  })
+  self.with_target("paste in", target => target.perform(Paste))
 }
 
 ///|
@@ -2441,7 +2417,7 @@ pub fn WebContentsHandle::paste_and_match_style(
   self : WebContentsHandle,
 ) -> Unit raise WindowSessionError {
   self.with_target("paste_and_match_style in", target => {
-    target.perform(@native.BrowserOperation::PasteAndMatchStyle)
+    target.perform(PasteAndMatchStyle)
   })
 }
 
@@ -2450,9 +2426,7 @@ pub fn WebContentsHandle::paste_and_match_style(
 pub fn WebContentsHandle::delete(
   self : WebContentsHandle,
 ) -> Unit raise WindowSessionError {
-  self.with_target("delete in", target => {
-    target.perform(@native.BrowserOperation::Delete)
-  })
+  self.with_target("delete in", target => target.perform(Delete))
 }
 
 ///|
@@ -2460,9 +2434,7 @@ pub fn WebContentsHandle::delete(
 pub fn WebContentsHandle::select_all(
   self : WebContentsHandle,
 ) -> Unit raise WindowSessionError {
-  self.with_target("select_all in", target => {
-    target.perform(@native.BrowserOperation::SelectAll)
-  })
+  self.with_target("select_all in", target => target.perform(SelectAll))
 }
 
 ///|
@@ -2474,7 +2446,7 @@ pub fn WebContentsHandle::focus(
   self.with_target("focus browser in", target => {
     // Resolve both identities before focusing the containing window.
     parent.focus()
-    target.perform(@native.BrowserOperation::Focus)
+    target.perform(Focus)
   })
 }
 
@@ -2495,18 +2467,14 @@ pub fn WebContentsHandle::is_focused(
 pub fn WebContentsHandle::open_devtools(
   self : WebContentsHandle,
 ) -> Unit raise WindowSessionError {
-  self.with_target("open_devtools in", target => {
-    target.perform(@native.BrowserOperation::OpenDevtools)
-  })
+  self.with_target("open_devtools in", target => target.perform(OpenDevtools))
 }
 
 ///|
 pub fn WebContentsHandle::close_devtools(
   self : WebContentsHandle,
 ) -> Unit raise WindowSessionError {
-  self.with_target("close_devtools in", target => {
-    target.perform(@native.BrowserOperation::CloseDevtools)
-  })
+  self.with_target("close_devtools in", target => target.perform(CloseDevtools))
 }
 
 ///|
@@ -2515,7 +2483,7 @@ pub fn WebContentsHandle::toggle_devtools(
   self : WebContentsHandle,
 ) -> Unit raise WindowSessionError {
   self.with_target("toggle_devtools in", target => {
-    target.perform(@native.BrowserOperation::ToggleDevtools)
+    target.perform(ToggleDevtools)
   })
 }
 
@@ -2984,7 +2952,7 @@ fn RuntimeSession::dispatch_browser_event(
                   if !previous && is_loading {
                     [WebContentsEvent::DidStartLoading]
                   } else if previous && !is_loading {
-                    [WebContentsEvent::DidFinishLoad]
+                    [DidFinishLoad]
                   } else {
                     []
                   }
@@ -3006,31 +2974,29 @@ fn RuntimeSession::dispatch_browser_event(
               Some(WebContentsEvent::LoadingChanged(is_loading~))
             }
             ("browser_navigated", Some(info), _, _) =>
-              Some(WebContentsEvent::Navigated(url=info.url.unwrap_or("")))
+              Some(Navigated(url=info.url.unwrap_or("")))
             ("browser_title_updated", Some(info), _, _) =>
-              Some(
-                WebContentsEvent::TitleUpdated(title=info.title.unwrap_or("")),
-              )
+              Some(TitleUpdated(title=info.title.unwrap_or("")))
             ("browser_load_failed", Some(info), _, _) =>
               Some(
-                WebContentsEvent::LoadFailed(
+                LoadFailed(
                   url=info.url.unwrap_or(""),
                   error_code=info.error_code.unwrap_or(0),
                   error_text=info.error_text.unwrap_or(""),
                 ),
               )
             ("browser_found_in_page", _, _, Some(result)) =>
-              Some(WebContentsEvent::FoundInPage(result~))
+              Some(FoundInPage(result~))
             ("browser_resource_response", Some(info), _, _) =>
               Some(
-                WebContentsEvent::ResourceResponse(
+                ResourceResponse(
                   url=info.url.unwrap_or(""),
                   status_code=info.error_code.unwrap_or(0),
                 ),
               )
             ("browser_resource_requested", Some(info), _, _) =>
               Some(
-                WebContentsEvent::ResourceRequested(
+                ResourceRequested(
                   url=info.url.unwrap_or(""),
                   request_method=info.title.unwrap_or(""),
                   will_cancel=info.is_loading.unwrap_or(false),
@@ -3038,7 +3004,7 @@ fn RuntimeSession::dispatch_browser_event(
               )
             ("browser_resource_completed", Some(info), _, _) =>
               Some(
-                WebContentsEvent::ResourceCompleted(
+                ResourceCompleted(
                   url=info.url.unwrap_or(""),
                   status=info.error_code.unwrap_or(0),
                   received_bytes=info.received_bytes.unwrap_or(0L),
@@ -3046,7 +3012,7 @@ fn RuntimeSession::dispatch_browser_event(
               )
             ("browser_renderer_process_terminated", _, Some(details), _) =>
               Some(
-                WebContentsEvent::RendererProcessTerminated(
+                RendererProcessTerminated(
                   url=details.url,
                   status=details.status,
                   error_code=details.error_code,
@@ -3069,7 +3035,7 @@ fn RuntimeSession::dispatch_browser_event(
           }
           match observed {
             Some(RendererProcessTerminated(status~, error_code~, ..)) =>
-              self.emit_render_process_gone(browser, RenderProcessGoneDetails::{
+              self.emit_render_process_gone(browser, {
                 reason: render_process_gone_reason(status),
                 exit_code: error_code,
               })
@@ -3194,15 +3160,12 @@ fn RuntimeSession::start_browser_request(
                 user_gesture,
                 disposition: NewWindowDisposition::from_code(disposition),
               })
-            None => NewWindowDecision::Deny
+            None => Deny
           }
           match decision {
-            NewWindowDecision::Deny => ()
-            NewWindowDecision::OpenInCurrent =>
-              browser.load_url(url) catch {
-                _ => ()
-              }
-            NewWindowDecision::OpenInWindow(id) => {
+            Deny => ()
+            OpenInCurrent => browser.load_url(url) catch { _ => () }
+            OpenInWindow(id) => {
               let opened = self.window_manager().find(id)
               match opened {
                 Some(window) =>
@@ -3220,23 +3183,18 @@ fn RuntimeSession::start_browser_request(
             Some(handler) =>
               match
                 handler(browser, { id: download_id, url, suggested_name, }) {
-                DownloadDecision::Deny =>
-                  BrowserResponse::{ action: "deny", path: None, }
-                DownloadDecision::ShowSaveDialog =>
-                  BrowserResponse::{ action: "allow", path: None, }
-                DownloadDecision::SaveTo(path) =>
-                  BrowserResponse::{ action: "allow", path: Some(path), }
+                Deny => { action: "deny", path: None, }
+                ShowSaveDialog => { action: "allow", path: None, }
+                SaveTo(path) => { action: "allow", path: Some(path), }
               }
-            None => BrowserResponse::{ action: "deny", path: None, }
+            None => { action: "deny", path: None, }
           }
         Certificate(url~, error_code~, ..) =>
           match self.config.certificate_handler {
             Some(handler) =>
               match handler(browser, { url, error_code, }) {
-                BrowserPermissionDecision::Allow =>
-                  { action: "allow", path: None, }
-                BrowserPermissionDecision::Deny =>
-                  { action: "deny", path: None, }
+                Allow => { action: "allow", path: None, }
+                Deny => { action: "deny", path: None, }
               }
             None => { action: "deny", path: None, }
           }
@@ -3244,10 +3202,8 @@ fn RuntimeSession::start_browser_request(
           match self.config.media_handler {
             Some(handler) =>
               match handler(browser, { origin, permissions, }) {
-                BrowserPermissionDecision::Allow =>
-                  { action: "allow", path: None, }
-                BrowserPermissionDecision::Deny =>
-                  { action: "deny", path: None, }
+                Allow => { action: "allow", path: None, }
+                Deny => { action: "deny", path: None, }
               }
             None => { action: "deny", path: None, }
           }
@@ -3333,7 +3289,7 @@ fn RuntimeSession::complete_browser_requests(
   let mut did_work = false
   for pending in self.pending_browser_requests {
     let completed = pending.task.try_wait() catch {
-      _ => Some(BrowserResponse::{ action: "deny", path: None, })
+      _ => Some({ action: "deny", path: None, })
     }
     match completed {
       None => remaining.push(pending)
@@ -3568,7 +3524,7 @@ fn RuntimeSession::start_window_close_request(
     },
     no_wait=true,
   )
-  self.close_coordinator.pending.push(PendingCloseDecision::{
+  self.close_coordinator.pending.push({
     window: window_id,
     task,
     decision: None,
@@ -3647,14 +3603,14 @@ fn RuntimeSession::dispatch_launch_input_event(
       }
       let urls = activation.urls()
       if !urls.is_empty() {
-        self.dispatch_launch_input(RuntimeLaunchInput::OpenUrls(urls))
+        self.dispatch_launch_input(OpenUrls(urls))
       }
       let files = activation.files()
       if !files.is_empty() {
-        self.dispatch_launch_input(RuntimeLaunchInput::OpenFiles(files))
+        self.dispatch_launch_input(OpenFiles(files))
       }
       if activation.reopen() {
-        self.dispatch_launch_input(RuntimeLaunchInput::Reopen)
+        self.dispatch_launch_input(Reopen)
       }
     }
     None =>
@@ -3900,7 +3856,7 @@ fn RuntimeSession::start_bridge_request(
     Some(window) if window.is_active() => window
     _ => {
       self.respond_bridge_request(
-        @native.BridgeResponse::Err(
+        Err(
           detail=None,
           request_id~,
           code="window_closed",
@@ -3914,7 +3870,7 @@ fn RuntimeSession::start_bridge_request(
   match self.command_host() {
     None =>
       self.respond_bridge_request(
-        @native.BridgeResponse::Err(
+        Err(
           detail=None,
           request_id~,
           code="command_host_unavailable",
@@ -3941,7 +3897,7 @@ fn RuntimeSession::start_bridge_request(
         no_wait=true,
         allow_failure=true,
       )
-      self.pending_bridge.push(BridgeDispatchTask::{
+      self.pending_bridge.push({
         request_id,
         window: target.native_id,
         task,
@@ -4077,20 +4033,20 @@ fn should_quit_after_last_window(
   has_windows : Bool,
   all_windows_closed : Bool,
 ) -> Bool {
-  policy == LastWindowClosedPolicy::Quit && has_windows && all_windows_closed
+  policy == Quit && has_windows && all_windows_closed
 }
 
 ///|
 fn should_commit_application_close(
   decisions : Array[WindowCloseDecision],
 ) -> Bool {
-  decisions.all(fn(decision) { decision == WindowCloseDecision::Allow })
+  decisions.all(fn(decision) { decision == Allow })
 }
 
 ///|
 /// Whether an application quit step keeps the quit chain running.
 fn should_continue_quit(decision : ApplicationQuitDecision) -> Bool {
-  decision == ApplicationQuitDecision::Allow
+  decision == Allow
 }
 
 ///|
@@ -4327,9 +4283,7 @@ fn RuntimeSession::advance_quit_decision(
       self.application_tasks.spawn(
         () => {
           defer self.wakeup.signal.notify()
-          @async.handle_cancellation(() => handler(context)).unwrap_or(
-            ApplicationQuitDecision::Allow,
-          )
+          @async.handle_cancellation(() => handler(context)).unwrap_or(Allow)
         },
         no_wait=true,
       ),
@@ -4338,9 +4292,7 @@ fn RuntimeSession::advance_quit_decision(
   match self.close_coordinator.pending_quit {
     None => None
     Some(task) => {
-      let completed = task.try_wait() catch {
-        _ => Some(ApplicationQuitDecision::Allow)
-      }
+      let completed = task.try_wait() catch { _ => Some(Allow) }
       match completed {
         None => None
         Some(decision) => {
@@ -4405,9 +4357,7 @@ fn RuntimeSession::advance_close_completion(
 ) -> Bool raise AppRunError {
   guard self.windows_fully_closed() else { return false }
   if self.close_coordinator.pending_quit is Some(task) {
-    let completed = task.try_wait() catch {
-      _ => Some(ApplicationQuitDecision::Allow)
-    }
+    let completed = task.try_wait() catch { _ => Some(Allow) }
     guard completed is Some(_) else { return false }
     self.close_coordinator.pending_quit = None
   }
@@ -4443,7 +4393,7 @@ fn RuntimeSession::begin_application_close_decisions(
       },
       no_wait=true,
     )
-    self.close_coordinator.pending.push(PendingCloseDecision::{
+    self.close_coordinator.pending.push({
       window: window_id,
       task,
       decision: None,
@@ -4466,9 +4416,7 @@ fn RuntimeSession::advance_application_close_decisions(
   let decisions : Array[WindowCloseDecision] = []
   for pending in self.close_coordinator.pending {
     if pending.decision is None {
-      let completed = pending.task.try_wait() catch {
-        _ => Some(WindowCloseDecision::Allow)
-      }
+      let completed = pending.task.try_wait() catch { _ => Some(Allow) }
       match completed {
         Some(decision) => {
           pending.decision = Some(decision)
@@ -4510,10 +4458,7 @@ fn RuntimeSession::respond_close_decision(
     Some(window) if !window.is_closed() => {
       match pending.native_request {
         Some(request_id) =>
-          window.window.respond_close_request(
-            request_id,
-            decision == WindowCloseDecision::Allow,
-          ) catch {
+          window.window.respond_close_request(request_id, decision == Allow) catch {
             error =>
               if !error.is_stale_window_request() {
                 raise native_run_error("respond to window close request", error)
@@ -4521,7 +4466,7 @@ fn RuntimeSession::respond_close_decision(
           }
         None => ()
       }
-      window.state = if decision == WindowCloseDecision::Allow {
+      window.state = if decision == Allow {
         WindowCloseRequested
       } else {
         WindowOpen
@@ -4634,13 +4579,13 @@ fn runtime_session_cancel_bridge_request(
 /// Electron's `clean-exit` and `memory-eviction` never appear here.
 fn render_process_gone_reason(status : Int32) -> RenderProcessGoneReason {
   match status {
-    0 => RenderProcessGoneReason::AbnormalExit
-    1 => RenderProcessGoneReason::Killed
-    2 => RenderProcessGoneReason::Crashed
-    3 => RenderProcessGoneReason::OutOfMemory
-    4 => RenderProcessGoneReason::LaunchFailed
-    5 => RenderProcessGoneReason::IntegrityFailure
-    _ => RenderProcessGoneReason::Unknown
+    0 => AbnormalExit
+    1 => Killed
+    2 => Crashed
+    3 => OutOfMemory
+    4 => LaunchFailed
+    5 => IntegrityFailure
+    _ => Unknown
   }
 }
 
@@ -4740,7 +4685,7 @@ pub fn WindowHandle::window_button_position(
   let position = running.window.button_position() catch {
     error => raise window_operation_failed("read window button position", error)
   }
-  position.map(p => WindowButtonPosition::{ x: p.0, y: p.1, })
+  position.map(p => { x: p.0, y: p.1, })
 }
 
 ///|

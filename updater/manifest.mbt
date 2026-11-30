@@ -141,7 +141,7 @@ pub fn Manifest::parse(text : String) -> Manifest raise ManifestError {
         expectation="must be a string",
       )
   }
-  Manifest::{
+  {
     version,
     published_at,
     notes_url,
@@ -219,7 +219,7 @@ fn parse_platform(
       expectation="must be an even number of hexadecimal characters",
     )
   }
-  PlatformUpdate::{ url, size, sha256_hex, signature_hex, }
+  { url, size, sha256_hex, signature_hex, }
 }
 
 ///|

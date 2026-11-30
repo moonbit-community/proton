@@ -62,38 +62,28 @@ let pdf_path : String = {
 fn pdf_options(profile : String) -> @proton.PdfPrintOptions {
   match profile {
     "landscape" =>
-      @proton.PdfPrintOptions(
+      PdfPrintOptions(
         landscape=true,
         print_background=true,
         scale=0.9,
         paper_width=8.5,
         paper_height=11.0,
-        margins=@proton.PdfPrintMargins::Custom(
-          top=0.35,
-          right=0.35,
-          bottom=0.35,
-          left=0.35,
-        ),
+        margins=Custom(top=0.35, right=0.35, bottom=0.35, left=0.35),
         generate_tagged_pdf=true,
         generate_document_outline=true,
       )
     "css" =>
-      @proton.PdfPrintOptions(
+      PdfPrintOptions(
         print_background=true,
         prefer_css_page_size=true,
-        margins=@proton.PdfPrintMargins::NoMargins,
+        margins=NoMargins,
         generate_tagged_pdf=true,
         generate_document_outline=true,
       )
     _ =>
-      @proton.PdfPrintOptions(
+      PdfPrintOptions(
         print_background=true,
-        margins=@proton.PdfPrintMargins::Custom(
-          top=0.5,
-          right=0.5,
-          bottom=0.55,
-          left=0.5,
-        ),
+        margins=Custom(top=0.5, right=0.5, bottom=0.55, left=0.5),
         display_header_footer=true,
         header_template="<div style='font-size:8px;width:100%;text-align:center;color:#53616a'><span class='title'></span></div>",
         footer_template="<div style='font-size:8px;width:100%;text-align:center;color:#53616a'><span class='pageNumber'></span> / <span class='totalPages'></span></div>",

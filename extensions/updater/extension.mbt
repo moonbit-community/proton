@@ -37,25 +37,15 @@ async fn check_for_page(
   match @proton.check_for_update() {
     NotConfigured => {
       ignore(offered.val.remove(window))
-      @updater_contract.UpdateStatus::{
-        state: "not_configured",
-        version: None,
-        notes_url: None,
-        size: None,
-      }
+      { state: "not_configured", version: None, notes_url: None, size: None, }
     }
     UpToDate => {
       ignore(offered.val.remove(window))
-      @updater_contract.UpdateStatus::{
-        state: "up_to_date",
-        version: None,
-        notes_url: None,
-        size: None,
-      }
+      { state: "up_to_date", version: None, notes_url: None, size: None, }
     }
     Available(update) => {
-      offered.val[window] = RendererOffer::{ page_instance, update, }
-      @updater_contract.UpdateStatus::{
+      offered.val[window] = { page_instance, update, }
+      {
         state: "available",
         version: Some(update.version()),
         notes_url: update.notes_url(),
@@ -92,15 +82,12 @@ async fn download(
   let update = take_offered(window, context.page_instance())
   let total = update.size()
   let report : async (Int64) -> Unit noraise = async fn(received) noraise {
-    context.emit(@updater_contract.progress, @updater_contract.UpdateProgress::{
-      received,
-      total,
-    }) catch {
+    context.emit(@updater_contract.progress, { received, total, }) catch {
       _ => ()
     }
   }
   update.download(on_progress=report)
-  @updater_contract.UpdateDownloaded::{ version: update.version(), }
+  { version: update.version(), }
 }
 
 ///|

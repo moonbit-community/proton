@@ -51,11 +51,11 @@ async fn ProcessOwner::spawn(
   self.next_id = id + 1
   self.processes[id] = process
   let pid = process.pid
-  context.emit(@process_contract.activity, @process_contract.ProcessActivity::{
+  context.emit(@process_contract.activity, {
     operation: "spawn",
     process_id: id,
   })
-  @process_contract.SpawnReply::{ process_id: id, pid, }
+  { process_id: id, pid, }
 }
 
 ///|
@@ -70,11 +70,11 @@ async fn ProcessOwner::wait(
     error => raise WaitFailed(detail=@debug.render(Repr(error)))
   }
   self.processes.remove(request.process_id)
-  context.emit(@process_contract.activity, @process_contract.ProcessActivity::{
+  context.emit(@process_contract.activity, {
     operation: "wait",
     process_id: request.process_id,
   })
-  @process_contract.WaitReply::{ exit_code, }
+  { exit_code, }
 }
 
 ///|
@@ -89,11 +89,11 @@ async fn ProcessOwner::kill(
   ignore(process.wait()) catch {
     error => raise KillFailed(detail=@debug.render(Repr(error)))
   }
-  context.emit(@process_contract.activity, @process_contract.ProcessActivity::{
+  context.emit(@process_contract.activity, {
     operation: "kill",
     process_id: request.process_id,
   })
-  @process_contract.KillReply::{ killed: true, }
+  { killed: true, }
 }
 
 ///|

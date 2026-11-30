@@ -9,6 +9,6 @@ async fn main {
     )
     ..capability(@dialog.capability())
     ..capability(@clipboard.capability())
-    ..capability(@fs.capability([@fs.PermissionRoot(".", ["write_file"])]))
+    ..capability(@fs.capability([PermissionRoot(".", ["write_file"])]))
   app..identifier("dev.proton.20-app-desktop").run_or_abort()
 }

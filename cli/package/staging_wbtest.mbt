@@ -10,12 +10,7 @@ async test "Proton packaging rejects a missing application executable" {
 
 ///|
 async test "staging preserves package metadata and icons" {
-  for
-    mode in [
-      @packager.NsisInstallMode::CurrentUser,
-      @packager.NsisInstallMode::PerMachine,
-      @packager.NsisInstallMode::Both,
-    ] {
+  for mode in [@packager.NsisInstallMode::CurrentUser, PerMachine, Both] {
     let plan = PackagePlan::{
       ..test_staging_plan("."),
       macos_minimum_system_version: Some("15.0"),

@@ -40,7 +40,7 @@ test "error responses require a structured body" {
     body: {},
   }
   let error = expect_ipc_error(() => invalid.validate())
-  assert_eq(error, IpcError::InvalidErrorResponseBody)
+  assert_eq(error, InvalidErrorResponseBody)
 }
 
 ///|
@@ -54,7 +54,7 @@ test "decoded requests expose reusable validation" {
   let error = expect_ipc_error(() => invalid.validate())
   assert_eq(
     error,
-    IpcError::UnsupportedVersion(
+    UnsupportedVersion(
       scope="protocol",
       actual=protocol_version() + 1,
       supported=protocol_version(),
@@ -99,7 +99,7 @@ test "structured command failures round trip without losing classification" {
     }
     assert_eq(
       expect_ipc_error(() => invalid.validate()),
-      IpcError::InvalidErrorResponseBody,
+      InvalidErrorResponseBody,
     )
   }
   let legacy = IpcOpResponse::{
@@ -110,10 +110,6 @@ test "structured command failures round trip without losing classification" {
   }
   assert_eq(
     expect_ipc_error(() => legacy.validate()),
-    IpcError::UnsupportedVersion(
-      scope="protocol",
-      actual=1,
-      supported=protocol_version(),
-    ),
+    UnsupportedVersion(scope="protocol", actual=1, supported=protocol_version()),
   )
 }

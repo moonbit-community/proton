@@ -49,7 +49,7 @@ fn set_skip_taskbar(request : SkipTaskbarRequest) -> SkipTaskbarReply {
       try {
         window.set_skip_taskbar(request.skip)
         skip_state.val = request.skip
-        SkipTaskbarReply::{
+        {
           applied: true,
           skip: request.skip,
           message: if request.skip {
@@ -60,18 +60,14 @@ fn set_skip_taskbar(request : SkipTaskbarRequest) -> SkipTaskbarReply {
         }
       } catch {
         error =>
-          SkipTaskbarReply::{
+          {
             applied: false,
             skip: skip_state.val,
             message: "native call failed: " + error.to_string(),
           }
       }
     None =>
-      SkipTaskbarReply::{
-        applied: false,
-        skip: skip_state.val,
-        message: "window is not ready",
-      }
+      { applied: false, skip: skip_state.val, message: "window is not ready", }
   }
 }
 

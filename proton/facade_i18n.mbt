@@ -51,7 +51,7 @@ fn framework_catalog(
 ) -> FrameworkCatalog {
   match framework_language(preferences.locale()) {
     English =>
-      FrameworkCatalog::{
+      {
         startup_failure_title: "Application Startup Failed",
         startup_failure_summary: "The application could not start.",
         application_error_title: "Application Error",
@@ -82,7 +82,7 @@ fn framework_catalog(
         titlebar_close: "Close",
       }
     SimplifiedChinese =>
-      FrameworkCatalog::{
+      {
         startup_failure_title: "应用启动失败",
         startup_failure_summary: "应用无法启动。",
         application_error_title: "应用错误",

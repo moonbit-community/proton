@@ -2,13 +2,10 @@
 fn command() -> @argparse.Command {
   let options = [
     @argparse.OptionArg("config", about="JSON package specification"),
-    @argparse.OptionArg(
-      "executable",
-      about="Already-built application executable",
-    ),
+    OptionArg("executable", about="Already-built application executable"),
   ]
   options.append(@package_args.options())
-  @argparse.Command(
+  Command(
     "proton_package",
     about="Package an already-built desktop executable",
     flags=@package_args.flags(),

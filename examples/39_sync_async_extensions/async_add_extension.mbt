@@ -41,7 +41,7 @@ let slow_add_command : @proton_contract.Command[SlowAddPayload, SlowAddReply] = 
 async fn slow_add(payload : SlowAddPayload) -> SlowAddReply {
   let delay_ms = payload.delay_ms.unwrap_or(800)
   @async.sleep(delay_ms)
-  SlowAddReply::{
+  {
     total: payload.left + payload.right,
     waited_ms: delay_ms,
     source: "async command extension",

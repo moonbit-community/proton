@@ -21,7 +21,7 @@ let page =
 async fn main {
   let main_config = @proton.WindowConfig(
     "Application Activation",
-    @proton.AppEntry::Html(page),
+    Html(page),
     width=760,
     height=480,
   )
@@ -30,7 +30,7 @@ async fn main {
   ..single_instance()
   ..url_scheme("proton-example")
   ..document_extension("proton-example")
-  ..last_window_closed_policy(@proton.LastWindowClosedPolicy::KeepRunning)
+  ..last_window_closed_policy(KeepRunning)
   ..on_launch_input(async fn(context, input) noraise {
     println("activation: " + @debug.render(Repr(input)))
     if input is Reopen && context.windows().find("main") is None {

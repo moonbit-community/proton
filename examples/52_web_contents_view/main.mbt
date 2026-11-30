@@ -153,11 +153,11 @@ fn navigate(payload : NavigatePayload) -> NavigateReply {
   match panel_slot.val {
     Some(view) => {
       view.web_contents().load_url(url) catch {
-        _ => return NavigateReply::{ ok: false, url, }
+        _ => return { ok: false, url, }
       }
-      NavigateReply::{ ok: true, url, }
+      { ok: true, url, }
     }
-    None => NavigateReply::{ ok: false, url, }
+    None => { ok: false, url, }
   }
 }
 
@@ -166,11 +166,11 @@ fn panel_command(action : (@proton.ViewHandle) -> Unit raise) -> SimpleReply {
   match panel_slot.val {
     Some(view) => {
       action(view) catch {
-        _ => return SimpleReply::{ ok: false, }
+        _ => return { ok: false, }
       }
-      SimpleReply::{ ok: true, }
+      { ok: true, }
     }
-    None => SimpleReply::{ ok: false, }
+    None => { ok: false, }
   }
 }
 
@@ -179,14 +179,14 @@ fn set_panel_zoom(payload : ZoomPayload) -> ZoomReply {
   match panel_slot.val {
     Some(view) => {
       view.web_contents().set_zoom_percent(payload.percent) catch {
-        _ => return ZoomReply::{ ok: false, percent: payload.percent, }
+        _ => return { ok: false, percent: payload.percent, }
       }
       let percent = view.web_contents().zoom_percent() catch {
-          _ => return ZoomReply::{ ok: false, percent: payload.percent, }
+          _ => return { ok: false, percent: payload.percent, }
         }
-      ZoomReply::{ ok: true, percent, }
+      { ok: true, percent, }
     }
-    None => ZoomReply::{ ok: false, percent: payload.percent, }
+    None => { ok: false, percent: payload.percent, }
   }
 }
 
@@ -199,7 +199,7 @@ fn set_audio_muted(payload : AudioPayload) -> AudioReply {
           let browser = window.web_contents()
           browser.set_audio_muted(payload.muted) catch {
             _ =>
-              return AudioReply::{
+              return {
                 ok: false,
                 target: payload.target,
                 muted: payload.muted,
@@ -207,22 +207,22 @@ fn set_audio_muted(payload : AudioPayload) -> AudioReply {
           }
           let muted = browser.is_audio_muted() catch {
             _ =>
-              return AudioReply::{
+              return {
                 ok: false,
                 target: payload.target,
                 muted: payload.muted,
               }
           }
-          AudioReply::{ ok: true, target: payload.target, muted, }
+          { ok: true, target: payload.target, muted, }
         }
-        None => AudioReply::{ ok: false, target: payload.target, muted: false, }
+        None => { ok: false, target: payload.target, muted: false, }
       }
     "view" =>
       match panel_slot.val {
         Some(view) => {
           view.web_contents().set_audio_muted(payload.muted) catch {
             _ =>
-              return AudioReply::{
+              return {
                 ok: false,
                 target: payload.target,
                 muted: payload.muted,
@@ -230,17 +230,17 @@ fn set_audio_muted(payload : AudioPayload) -> AudioReply {
           }
           let muted = view.web_contents().is_audio_muted() catch {
               _ =>
-                return AudioReply::{
+                return {
                   ok: false,
                   target: payload.target,
                   muted: payload.muted,
                 }
             }
-          AudioReply::{ ok: true, target: payload.target, muted, }
+          { ok: true, target: payload.target, muted, }
         }
-        None => AudioReply::{ ok: false, target: payload.target, muted: false, }
+        None => { ok: false, target: payload.target, muted: false, }
       }
-    _ => AudioReply::{ ok: false, target: payload.target, muted: false, }
+    _ => { ok: false, target: payload.target, muted: false, }
   }
 }
 
@@ -301,14 +301,11 @@ fn open_panel(window : @proton.WindowHandle) -> Unit {
   let (width, height) = window.content_size() catch { _ => return }
   let view = window.add_view(
     "browser",
-    @proton.ViewConfig(
+    ViewConfig(
       initial_url=start_page_url,
-      web_contents_policy=@proton.WebContentsPolicy(new_window_handler=fn(
-        _,
-        request,
-      ) {
+      web_contents_policy=WebContentsPolicy(new_window_handler=fn(_, request) {
         println("view popup opened in current view: " + request.url)
-        @proton.NewWindowDecision::OpenInCurrent
+        OpenInCurrent
       }),
       width=if width > sidebar_width { width - sidebar_width } else { 1 },
       height=if height > 0 { height } else { 1 },
@@ -327,18 +324,15 @@ fn open_panel(window : @proton.WindowHandle) -> Unit {
 ///|
 async fn main {
   @proton.App(
-    @proton.WindowConfig(
+    WindowConfig(
       "Web Contents View Browser",
-      @proton.AppEntry::Asset("52_web_contents_view/app/index.html"),
-      titlebar_style=@proton.TitlebarStyle::Overlay,
+      Asset("52_web_contents_view/app/index.html"),
+      titlebar_style=Overlay,
       width=1120,
       height=720,
-      web_contents_policy=@proton.WebContentsPolicy(new_window_handler=fn(
-        _,
-        request,
-      ) {
+      web_contents_policy=WebContentsPolicy(new_window_handler=fn(_, request) {
         println("host popup denied: " + request.url)
-        @proton.NewWindowDecision::Deny
+        Deny
       }),
     ),
   )

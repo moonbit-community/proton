@@ -14,10 +14,7 @@ test "shared package arguments parse metadata and repeated values" {
   assert_eq(arguments.product_name, Some("Demo"))
   assert_eq(arguments.identifier, Some("com.example.demo"))
   assert_eq(arguments.version, Some("1.2.3"))
-  assert_eq(arguments.formats, [
-    @package.PackageFormat::App,
-    @package.PackageFormat::Zip,
-  ])
+  assert_eq(arguments.formats, [App, Zip])
   assert_eq(arguments.output, Some("dist"))
   assert_eq(arguments.icons, ["app.icns"])
   assert_eq(arguments.url_schemes, ["demo"])
@@ -31,8 +28,8 @@ test "NSIS install mode arguments are optional and validated" {
   for
     entry in [
       ("currentUser", @package.NsisInstallMode::CurrentUser),
-      ("perMachine", @package.NsisInstallMode::PerMachine),
-      ("both", @package.NsisInstallMode::Both),
+      ("perMachine", PerMachine),
+      ("both", Both),
     ] {
     let (name, mode) = entry
     assert_eq(

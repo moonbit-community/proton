@@ -204,7 +204,7 @@ fn packaged_application_manifest_path() -> String? {
 /// Resolves the stable directory for this application's persistent native data.
 /// This function resolves the path but does not create the directory.
 pub fn App::data_dir(self : App) -> String raise AppPathError {
-  self.path(AppPathKind::UserData)
+  self.path(UserData)
 }
 
 ///|
@@ -222,7 +222,7 @@ pub fn App::set_path(
   ensure_path_available(kind, platform)
   let normalized = normalize_path_override(kind, path, true)
   self.path_overrides[kind.electron_name()] = normalized
-  if kind == AppPathKind::Logs {
+  if kind == Logs {
     self.electron_default_logs_path = false
     self.create_logs_path = false
   }
@@ -241,7 +241,7 @@ pub fn App::set_app_logs_path(
   match path {
     Some(path) => {
       self.path_overrides[AppPathKind::Logs.electron_name()] = normalize_path_override(
-        AppPathKind::Logs,
+        Logs,
         path,
         false,
       )
@@ -261,7 +261,7 @@ pub fn App::set_app_logs_path(
 pub fn App::path(self : App, kind : AppPathKind) -> String raise AppPathError {
   let platform = runtime_platform()
   ensure_path_available(kind, platform)
-  if kind == AppPathKind::Logs && self.electron_default_logs_path {
+  if kind == Logs && self.electron_default_logs_path {
     return self.electron_default_log_dir(platform)
   }
   match self.path_overrides.get(kind.electron_name()) {
@@ -309,16 +309,13 @@ pub fn App::path(self : App, kind : AppPathKind) -> String raise AppPathError {
       )
     Assets => executable_dir()
     Module => executable_path()
-    Desktop => resolve_system_path(@native.SystemPathKind::Desktop, "desktop")
-    Documents =>
-      resolve_system_path(@native.SystemPathKind::Documents, "documents")
-    Downloads =>
-      resolve_system_path(@native.SystemPathKind::Downloads, "downloads")
-    Music => resolve_system_path(@native.SystemPathKind::Music, "music")
-    Pictures =>
-      resolve_system_path(@native.SystemPathKind::Pictures, "pictures")
-    Videos => resolve_system_path(@native.SystemPathKind::Videos, "videos")
-    Recent => resolve_system_path(@native.SystemPathKind::Recent, "recent")
+    Desktop => resolve_system_path(Desktop, "desktop")
+    Documents => resolve_system_path(Documents, "documents")
+    Downloads => resolve_system_path(Downloads, "downloads")
+    Music => resolve_system_path(Music, "music")
+    Pictures => resolve_system_path(Pictures, "pictures")
+    Videos => resolve_system_path(Videos, "videos")
+    Recent => resolve_system_path(Recent, "recent")
   }
 }
 
@@ -445,10 +442,7 @@ fn App::electron_default_log_dir(
       @env.get_env_var("XDG_STATE_HOME"),
     )
   } else {
-    @mbpath.Path(self.path(AppPathKind::UserData))
-    .join("logs")
-    .normalize()
-    .to_string()
+    @mbpath.Path(self.path(UserData)).join("logs").normalize().to_string()
   }
 }
 
@@ -512,12 +506,10 @@ fn application_data_root_for_platform(
         "Library/Application Support",
       )
     "windows" =>
-      @mbpath.Path(
-        require_environment_path(app_data, "application data", platform),
-      )
+      Path(require_environment_path(app_data, "application data", platform))
     "linux" =>
       match non_empty_path(xdg_config_home) {
-        Some(path) => @mbpath.Path(path)
+        Some(path) => Path(path)
         None => @mbpath.Path(require_path_base(home, platform)).join(".config")
       }
     _ => raise MissingEnvironmentPath(name="application data", platform~)
@@ -593,10 +585,10 @@ fn app_data_dir_for_platform(
       @mbpath.Path(require_path_base(home, platform)).join(
         "Library/Application Support",
       )
-    "windows" => @mbpath.Path(require_path_base(local_app_data, platform))
+    "windows" => Path(require_path_base(local_app_data, platform))
     "linux" =>
       match non_empty_path(xdg_data_home) {
-        Some(path) => @mbpath.Path(path)
+        Some(path) => Path(path)
         None =>
           @mbpath.Path(require_path_base(home, platform)).join(".local/share")
       }

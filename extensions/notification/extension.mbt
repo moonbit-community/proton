@@ -31,7 +31,7 @@ async fn show_notification(
   let body = ensure_body(payload.body)
   notification_native_ensure_supported()
   notification_native_show(payload.title.unwrap_or(""), body, payload.payload)
-  @notification_contract.NotificationReply::{ shown: true, }
+  { shown: true, }
 }
 
 ///|
@@ -47,7 +47,7 @@ async fn show(
   request : @notification_contract.NotificationRequest,
 ) -> @notification_contract.NotificationReply {
   let reply = show_notification(request)
-  context.emit(@notification_contract.activity, @notification_contract.NotificationActivity::{
+  context.emit(@notification_contract.activity, {
     operation: "show",
     title: request.title,
     level: request.level,
@@ -65,7 +65,7 @@ fn set_badge(
 ) -> @notification_contract.NotificationBadgeReply raise NotificationError {
   let count = ensure_badge_count(request.count)
   notification_native_set_badge_count(count)
-  @notification_contract.NotificationBadgeReply::{ count, }
+  { count, }
 }
 
 ///|

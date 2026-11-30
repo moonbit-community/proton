@@ -7,7 +7,7 @@ async fn resolved_package_spec(
   host : StagingHost,
 ) -> @packager.PackageSpec {
   let payloads = package_payloads(spec, runtime, cef_process, host)
-  @packager.PackageSpec(
+  PackageSpec(
     executable,
     spec.product_name,
     spec.identifier,
@@ -18,7 +18,7 @@ async fn resolved_package_spec(
     icons=spec.icons,
     url_schemes=spec.url_schemes,
     document_types=spec.document_types.map(document_type => {
-      @packager.DocumentType(
+      DocumentType(
         document_type.name,
         document_type.extensions.copy(),
         role=document_type.role,
@@ -72,56 +72,36 @@ async fn package_payloads(
   let payloads : Array[@packager.Payload] = []
   match host {
     Macos | Linux => {
-      payloads.push(
-        @packager.Payload(
-          runtime,
-          "proton",
-          location=@packager.PayloadLocation::Resources,
-        ),
-      )
+      payloads.push(Payload(runtime, "proton", location=Resources))
       if host == Linux {
-        payloads.push(
-          @packager.Payload(
-            cef_process,
-            "cef_process",
-            location=@packager.PayloadLocation::Executables,
-          ),
-        )
+        payloads.push(Payload(cef_process, "cef_process", location=Executables))
       }
     }
     Windows => {
       require_windows_runtime_layout(runtime)
       for name in windows_runtime_binary_files() {
         payloads.push(
-          @packager.Payload(
+          Payload(
             resolve_path(runtime, "bin/" + name),
             name,
-            location=@packager.PayloadLocation::Executables,
+            location=Executables,
           ),
         )
       }
       for name in windows_runtime_root_data_files() {
         payloads.push(
-          @packager.Payload(
+          Payload(
             resolve_path(runtime, "bin/" + name),
             name,
-            location=@packager.PayloadLocation::Executables,
+            location=Executables,
           ),
         )
       }
       payloads.push(
-        @packager.Payload(
-          resolve_path(runtime, "Resources"),
-          ".",
-          location=@packager.PayloadLocation::Resources,
-        ),
+        Payload(resolve_path(runtime, "Resources"), ".", location=Resources),
       )
       payloads.push(
-        @packager.Payload(
-          cef_process,
-          "cef_process.exe",
-          location=@packager.PayloadLocation::Executables,
-        ),
+        Payload(cef_process, "cef_process.exe", location=Executables),
       )
     }
   }
@@ -161,7 +141,7 @@ async fn project_payloads(
       Some(relative) => relative
       None => raise StagingPlanError::InputOutsideBase(path=input)
     }
-    payloads.push(@packager.Payload(source, relative, location~))
+    payloads.push(Payload(source, relative, location~))
   }
   payloads
 }
@@ -170,7 +150,7 @@ async fn project_payloads(
 fn package_customization(
   spec : PackagePlan,
 ) -> @packager.PackageCustomization raise StagingPlanError {
-  @packager.PackageCustomization(
+  PackageCustomization(
     windows_icon_embedded=true,
     macos_sign_targets=macos_package_sign_targets(spec),
     windows_sign_targets=windows_package_sign_targets(spec),
@@ -187,13 +167,13 @@ fn macos_package_sign_targets(
   let framework = prefix + "/Frameworks/Chromium Embedded Framework.framework"
   let targets = [
     @packager.MacosSignTarget(framework + "/Libraries/libEGL.dylib"),
-    @packager.MacosSignTarget(framework + "/Libraries/libGLESv2.dylib"),
-    @packager.MacosSignTarget(framework + "/Libraries/libcef_sandbox.dylib"),
-    @packager.MacosSignTarget(framework + "/Libraries/libvk_swiftshader.dylib"),
-    @packager.MacosSignTarget(framework),
-    @packager.MacosSignTarget(prefix + "/bin/libEGL.dylib"),
-    @packager.MacosSignTarget(prefix + "/bin/libGLESv2.dylib"),
-    @packager.MacosSignTarget(prefix + "/bin/libvk_swiftshader.dylib"),
+    MacosSignTarget(framework + "/Libraries/libGLESv2.dylib"),
+    MacosSignTarget(framework + "/Libraries/libcef_sandbox.dylib"),
+    MacosSignTarget(framework + "/Libraries/libvk_swiftshader.dylib"),
+    MacosSignTarget(framework),
+    MacosSignTarget(prefix + "/bin/libEGL.dylib"),
+    MacosSignTarget(prefix + "/bin/libGLESv2.dylib"),
+    MacosSignTarget(prefix + "/bin/libvk_swiftshader.dylib"),
   ]
   for binary in spec.sign_binaries {
     // Project configuration admits no other glob than a `dir/**` tree.
@@ -201,18 +181,18 @@ fn macos_package_sign_targets(
     match relative_to_base(spec.base_dir, tree.unwrap_or(binary)) {
       Some(relative) =>
         targets.push(
-          @packager.MacosSignTarget(
+          MacosSignTarget(
             "Contents/Resources/" + relative,
             entitlements=true,
             tree=tree is Some(_),
           ),
         )
-      None => raise StagingPlanError::InputOutsideBase(path=binary)
+      None => raise InputOutsideBase(path=binary)
     }
   }
   for helper in macos_helper_specs(spec.product_name, spec.identifier) {
     targets.push(
-      @packager.MacosSignTarget(
+      MacosSignTarget(
         "Contents/Frameworks/" + helper.bundle_name + ".app",
         entitlements=true,
       ),
@@ -234,7 +214,7 @@ fn windows_package_sign_targets(
           targets.push(target)
         }
       }
-      None => raise StagingPlanError::InputOutsideBase(path=binary)
+      None => raise InputOutsideBase(path=binary)
     }
   }
   targets

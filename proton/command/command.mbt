@@ -33,7 +33,7 @@ pub struct AppCommandExtensionSpec {
 pub fn AppCommandApiDescriptor::AppCommandApiDescriptor(
   api_name : String,
 ) -> AppCommandApiDescriptor {
-  AppCommandApiDescriptor::{ api_name, }
+  { api_name, }
 }
 
 ///|
@@ -43,7 +43,7 @@ pub fn AppCommandExtensionDescriptor::AppCommandExtensionDescriptor(
   apis : Array[AppCommandApiDescriptor],
   scripts~ : Array[String] = [],
 ) -> AppCommandExtensionDescriptor {
-  AppCommandExtensionDescriptor::{
+  {
     id,
     js_namespace,
     apis: copy_command_api_descriptors(apis),
@@ -74,12 +74,12 @@ pub fn AppCommandExtensionSpec::typed(
     None =>
       fn(scope, _base_path) -> Json raise PermissionScopeValidationError {
         guard scope is Object(fields) else {
-          raise PermissionScopeValidationError::Invalid(
+          raise Invalid(
             detail="extension " + id + " permission scope must be an object",
           )
         }
         for _, _ in fields {
-          raise PermissionScopeValidationError::Invalid(
+          raise Invalid(
             detail="extension " +
               id +
               " does not accept a non-empty permission scope",
@@ -88,7 +88,7 @@ pub fn AppCommandExtensionSpec::typed(
         scope
       }
   }
-  AppCommandExtensionSpec::{
+  {
     id,
     js_namespace,
     scripts: copy_strings(scripts),

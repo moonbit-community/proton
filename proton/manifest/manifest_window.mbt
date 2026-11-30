@@ -110,12 +110,12 @@ pub fn WindowManifest::WindowManifest(
   title : String,
   width : Int32,
   height : Int32,
-  size_hint~ : WindowSizeHint = WindowSizeHint::None,
-  titlebar_style~ : TitlebarStyle = TitlebarStyle::Default,
-  theme~ : WindowThemePreference = WindowThemePreference::System,
+  size_hint~ : WindowSizeHint = None,
+  titlebar_style~ : TitlebarStyle = Default,
+  theme~ : WindowThemePreference = System,
   traffic_light_position? : (Int32, Int32),
 ) -> WindowManifest {
-  WindowManifest::{
+  {
     title,
     width,
     height,
@@ -135,7 +135,7 @@ pub fn AppWindowManifest::AppWindowManifest(
   window : WindowManifest,
   entry : AppEntry,
 ) -> AppWindowManifest {
-  AppWindowManifest::{ id, window, entry, }
+  { id, window, entry, }
 }
 
 ///|

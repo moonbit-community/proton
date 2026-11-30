@@ -72,7 +72,7 @@ pub fn options(include_identifier~ : Bool = true) -> Array[@argparse.OptionArg] 
 pub fn from_matches(
   matches : @argparse.Matches,
 ) -> PackageArguments raise @package.PackagePlanError {
-  PackageArguments::{
+  {
     product_name: first(matches.values, "product-name"),
     identifier: first(matches.values, "identifier"),
     version: first(matches.values, "version"),

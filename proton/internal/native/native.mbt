@@ -15,7 +15,7 @@ pub fn runtime_info() -> RuntimeInfo raise NativeError {
   } else {
     "linux"
   }
-  RuntimeInfo::{
+  {
     platform,
     platform_id,
     features: [
@@ -135,12 +135,7 @@ pub fn AppActivation::AppActivation(
   files~ : Array[String] = [],
   reopen~ : Bool = false,
 ) -> AppActivation {
-  AppActivation::{
-    abi_version: 1,
-    urls: urls.copy(),
-    files: files.copy(),
-    reopen,
-  }
+  { abi_version: 1, urls: urls.copy(), files: files.copy(), reopen, }
 }
 
 ///|
@@ -164,17 +159,14 @@ pub fn AppInstance::acquire(
   if status < 0 {
     raise native_error(status)
   } else if out_primary.val == 0 {
-    AppInstanceAcquire::Forwarded
+    Forwarded
   } else if out_instance.val == proton_invalid_handle {
     raise InvalidPayload(
       context="app instance",
       message="primary acquisition returned an invalid handle",
     )
   } else {
-    AppInstanceAcquire::Primary(AppInstance::{
-      handle: out_instance.val,
-      destroyed: false,
-    })
+    Primary({ handle: out_instance.val, destroyed: false, })
   }
 }
 
@@ -295,9 +287,9 @@ fn validate_window_config(config : WindowConfig) -> Unit raise NativeError {
   if config.width <= 0 || config.height <= 0 {
     raise invalid_argument("width and height must be positive")
   }
-  if config.browser.new_window is BrowserPolicyMode::Allow ||
-    config.browser.certificate is BrowserPolicyMode::Allow ||
-    config.browser.media is BrowserPolicyMode::Allow {
+  if config.browser.new_window is Allow ||
+    config.browser.certificate is Allow ||
+    config.browser.media is Allow {
     raise invalid_argument(
       "new-window, certificate, and media policies cannot allow without review",
     )
@@ -404,7 +396,7 @@ fn decode_bridge_request(
       message="expected four transport fields",
     )
   }
-  BridgeRequest::{
+  {
     request_id,
     window,
     op: items[0],
@@ -432,7 +424,7 @@ fn decode_app_activation(
       activation.urls.is_empty() &&
       activation.files.is_empty()
     )
-  AppActivation::{
+  {
     abi_version: activation.abi_version,
     urls: activation.urls,
     files: activation.files,
@@ -530,9 +522,9 @@ pub fn execute_process(
   if status < 0 {
     raise native_error(status)
   } else if status == proton_process_handled {
-    ProcessResult::SubprocessHandled(out_exit_code.val)
+    SubprocessHandled(out_exit_code.val)
   } else {
-    ProcessResult::MainProcess
+    MainProcess
   }
 }
 
@@ -579,7 +571,7 @@ pub fn Runtime::Runtime(
   if status < 0 {
     raise native_error(status)
   } else {
-    Runtime::{ handle: out_runtime.val, lifecycle: RuntimeActive, }
+    { handle: out_runtime.val, lifecycle: RuntimeActive, }
   }
 }
 
@@ -680,7 +672,7 @@ pub fn host_loop_poll(
   if status < 0 {
     raise native_error(status)
   } else {
-    RuntimeWaitReady::{ mask: ready_mask.val, }
+    { mask: ready_mask.val, }
   }
 }
 
@@ -918,10 +910,10 @@ fn native_cookie_snapshot_expires(
 ///|
 fn native_cookie_same_site(value : Int32) -> CookieSameSite raise NativeError {
   match value {
-    0 => CookieSameSite::Unspecified
-    1 => CookieSameSite::NoRestriction
-    2 => CookieSameSite::Lax
-    3 => CookieSameSite::Strict
+    0 => Unspecified
+    1 => NoRestriction
+    2 => Lax
+    3 => Strict
     _ =>
       raise InvalidPayload(
         context="cookie same_site",
@@ -958,7 +950,7 @@ fn decode_native_cookie_snapshot(
 fn window_state_from_fields(field : (Int32) -> Int32) -> WindowState {
   let theme = match field(20) {
     2 => WindowTheme::Dark
-    _ => WindowTheme::Light
+    _ => Light
   }
   {
     x: field(0),
@@ -1513,7 +1505,7 @@ pub fn Window::Window(
     config.height,
     @ffi.to_cstr(config.initial_url),
     window_size_hint_code(config.size_hint),
-    runtime_config_bool(config.titlebar_style is TitlebarStyle::Overlay),
+    runtime_config_bool(config.titlebar_style is Overlay),
     config.theme_preference.native_value(),
     runtime_config_bool(config.traffic_light_position is Some(_)),
     config.traffic_light_position.map(p => p.0).unwrap_or(0),
@@ -1535,7 +1527,7 @@ pub fn Window::Window(
   if status < 0 {
     raise native_error(status)
   } else {
-    Window::{
+    {
       runtime,
       handle: out_window.val,
       id: @native_ffi.window_logical_id(out_window.val),
@@ -1595,7 +1587,7 @@ pub fn Window::show_inactive(self : Window) -> Unit raise NativeError {
 ///|
 /// Borrows this owning window handle for APIs that must not destroy it.
 pub fn Window::as_ref(self : Window) -> WindowRef {
-  WindowRef::{ window: Some(self), id: self.id, }
+  { window: Some(self), id: self.id, }
 }
 
 ///|
@@ -1768,7 +1760,7 @@ pub fn WindowRef::titlebar_area(
   } else {
     1.0
   }
-  Some(TitlebarArea::{
+  Some({
     x: x.val.to_double() / zoom,
     y: y.val.to_double() / zoom,
     width: width.val.to_double() / zoom,
@@ -2855,7 +2847,7 @@ pub fn Window::bridge_lifecycle_state(
       failure_pending,
     ),
   )
-  Some(BridgeLifecycleState::{
+  Some({
     revision: revision.val.to_string(),
     outcome,
     page_instance,
@@ -3107,7 +3099,7 @@ pub fn Runtime::close_all_connections(self : Runtime) -> Unit raise NativeError 
 pub fn NativeImage::create_empty() -> NativeImage raise NativeError {
   let out_image = Ref(@native_ffi.image_null())
   check_status(@native_ffi.proton_image_create_empty_ffi(out_image))
-  NativeImage::{ handle: out_image.val, lifecycle: ImageLive, }
+  { handle: out_image.val, lifecycle: ImageLive, }
 }
 
 ///|
@@ -3495,7 +3487,7 @@ pub fn View::View(
   if status < 0 {
     raise native_error(status)
   } else {
-    View::{
+    {
       window,
       handle: out_view.val,
       id: @native_ffi.view_logical_id(out_view.val),

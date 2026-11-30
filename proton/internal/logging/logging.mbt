@@ -58,7 +58,7 @@ priv struct FileHandler {
 fn FileHandler::FileHandler(path : String) -> FileHandler raise LoggingError {
   let file = open_file(@utf8.encode(path))
   guard file_is_open(file) else { raise OpenFile(path~) }
-  FileHandler::{ file, failed: false, }
+  { file, failed: false, }
 }
 
 ///|

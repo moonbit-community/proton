@@ -26,14 +26,14 @@ async test "typed registrar binds descriptor identity and codecs" {
   )
   registrar.bind(add, (context, request) => {
     assert_true(context.window() is None)
-    AddResponse::{ total: request.left + request.right, }
+    { total: request.left + request.right, }
   })
   host.seal_registrations()
   assert_eq(host.registered_ops(), ["app:add"])
   @async.with_task_group(group => {
     let response = host.dispatch_ipc_with_context(
       @core.AppCommandRequestContext::detached(group),
-      @ipc.IpcOpRequest("request-1", "app:add", { "left": 20, "right": 22 }),
+      IpcOpRequest("request-1", "app:add", { "left": 20, "right": 22 }),
     )
     assert_true(response.is_ok())
     inspect(response.body.stringify(), content="{\"total\":42}")
@@ -77,7 +77,7 @@ async test "typed extension specs derive APIs from actual bindings" {
     "add",
   )
   let spec = AppCommandExtensionSpec::typed(contract, fn(registrar) raise {
-    registrar.bind(add, (_context, request) => AddResponse::{
+    registrar.bind(add, (_context, request) => {
       total: request.left + request.right,
     })
   })
@@ -89,10 +89,7 @@ async test "typed extension specs derive APIs from actual bindings" {
   @async.with_task_group(group => {
     let response = host.dispatch_ipc_with_context(
       @core.AppCommandRequestContext::detached(group),
-      @ipc.IpcOpRequest("request-1", "ext:typed/add", {
-        "left": 20,
-        "right": 22,
-      }),
+      IpcOpRequest("request-1", "ext:typed/add", { "left": 20, "right": 22 }),
     )
     assert_true(response.is_ok())
     inspect(response.body.stringify(), content="{\"total\":42}")

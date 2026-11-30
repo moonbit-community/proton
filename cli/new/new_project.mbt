@@ -11,7 +11,7 @@ pub async fn run(cwd : String, matches : @argparse.Matches) -> Unit {
 ///|
 /// Returns the declarative `proton_cli new` command specification.
 pub fn command() -> @argparse.Command {
-  @argparse.Command(
+  Command(
     "new",
     about="Create a Proton project using moon-new",
     options=[

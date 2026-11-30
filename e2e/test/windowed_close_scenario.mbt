@@ -18,7 +18,7 @@ async fn spawn_windowed_close_probe(
     stdout=ToFile(output_path),
     stderr=DuplicateStdout,
   )
-  SpawnedScenarioApp::{ process, output_path, }
+  { process, output_path, }
 }
 
 ///|

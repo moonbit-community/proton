@@ -128,7 +128,7 @@ async fn package_linux(
   let apprun = path_join(appdir, "AppRun")
   write_text(apprun, linux_apprun(name, linux_desktop_name(spec)))
   @async_fs.chmod(apprun, 0o755)
-  prepare(PackageLayout::{
+  prepare({
     root: appdir,
     executable: staged_executable,
     resources,

@@ -1,6 +1,6 @@
 ///|
 fn AppLifecycle::AppLifecycle() -> AppLifecycle {
-  AppLifecycle::{ state: Constructing, }
+  { state: Constructing, }
 }
 
 ///|

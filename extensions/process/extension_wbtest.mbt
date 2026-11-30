@@ -9,7 +9,7 @@ async fn process_request(
     response.val = Some(
       host.dispatch_ipc_with_context(
         @core.AppCommandRequestContext::detached(request_tasks),
-        @ipc.IpcOpRequest("test", "ext:process/" + name, body),
+        IpcOpRequest("test", "ext:process/" + name, body),
       ),
     )
     request_tasks.return_immediately()

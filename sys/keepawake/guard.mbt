@@ -27,7 +27,7 @@ pub struct Guard {
 pub async fn acquire(
   group : @async.TaskGroup,
   reason~ : String = default_reason,
-  scope~ : Scope = Scope::PreventSystemSleep,
+  scope~ : Scope = PreventSystemSleep,
 ) -> Guard raise KeepAwakeError {
   if @async.platform is Linux {
     return acquire_linux(
@@ -116,7 +116,7 @@ async fn acquire_linux(
 pub async fn[T] with_keepawake(
   action : async () -> T,
   reason~ : String = default_reason,
-  scope~ : Scope = Scope::PreventSystemSleep,
+  scope~ : Scope = PreventSystemSleep,
 ) -> T {
   let mut result = None
   @async.with_task_group(group => {

@@ -200,27 +200,27 @@ fn macos_helper_specs(
   let base_name = product_name + " Helper"
   let base_identifier = identifier + ".helper"
   [
-    MacosHelperSpec::{
+    {
       bundle_name: base_name,
       executable_name: base_name,
       bundle_identifier: base_identifier,
     },
-    MacosHelperSpec::{
+    {
       bundle_name: base_name + " (Alerts)",
       executable_name: base_name + " (Alerts)",
       bundle_identifier: base_identifier + ".alerts",
     },
-    MacosHelperSpec::{
+    {
       bundle_name: base_name + " (GPU)",
       executable_name: base_name + " (GPU)",
       bundle_identifier: base_identifier + ".gpu",
     },
-    MacosHelperSpec::{
+    {
       bundle_name: base_name + " (Plugin)",
       executable_name: base_name + " (Plugin)",
       bundle_identifier: base_identifier + ".plugin",
     },
-    MacosHelperSpec::{
+    {
       bundle_name: base_name + " (Renderer)",
       executable_name: base_name + " (Renderer)",
       bundle_identifier: base_identifier + ".renderer",

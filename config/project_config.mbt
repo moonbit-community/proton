@@ -17,7 +17,7 @@ pub fn BackendConfig::BackendConfig(
   path : String,
   app_package : String,
 ) -> BackendConfig {
-  BackendConfig::{ path, app_package, }
+  { path, app_package, }
 }
 
 ///|
@@ -65,7 +65,7 @@ pub fn FrontendConfig::FrontendConfig(
   before_build~ : String? = None,
   path~ : String? = None,
 ) -> FrontendConfig {
-  FrontendConfig::{ dev_url, dist, before_dev, before_build, path, }
+  { dev_url, dist, before_dev, before_build, path, }
 }
 
 ///|
@@ -82,7 +82,7 @@ pub extend SignConfig with Debug::{to_repr}
 
 ///|
 pub fn SignConfig::SignConfig(binaries~ : Array[String] = []) -> SignConfig {
-  SignConfig::{ binaries: binaries.copy(), }
+  { binaries: binaries.copy(), }
 }
 
 ///|
@@ -105,7 +105,7 @@ pub fn DocumentType::DocumentType(
   extensions : Array[String],
   role~ : String = "Viewer",
 ) -> DocumentType {
-  DocumentType::{ name, extensions: extensions.copy(), role, }
+  { name, extensions: extensions.copy(), role, }
 }
 
 ///|
@@ -148,7 +148,7 @@ pub fn PackageConfig::PackageConfig(
   minimum_system_version~ : String? = None,
   nsis_install_mode~ : String? = None,
 ) -> PackageConfig {
-  PackageConfig::{
+  {
     product_name,
     version,
     formats: formats.copy(),
@@ -188,7 +188,7 @@ pub fn AppConfig::AppConfig(
   frontend~ : FrontendConfig? = None,
   package_config~ : PackageConfig? = None,
 ) -> AppConfig {
-  AppConfig::{ identifier, backend, frontend, package_config, }
+  { identifier, backend, frontend, package_config, }
 }
 
 ///|

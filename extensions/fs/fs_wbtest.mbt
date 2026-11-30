@@ -125,7 +125,7 @@ async test "file creation rejects dangling symlinks without blocking ordinary cr
         _ => fail("creation followed an unresolved symbolic link")
       }
       assert_false(@async_fs.exists(target))
-      assert_eq(@async_fs.kind(link, follow_symlink=false), @async_fs.SymLink)
+      assert_eq(@async_fs.kind(link, follow_symlink=false), SymLink)
     }
     let inside_link = allowed + "/working-link"
     @async_fs.symlink(inside_link, target=allowed + "/ordinary.txt")
@@ -183,7 +183,7 @@ async test "rename preserves source and destination symbolic link entry semantic
     @async_fs.write_text(target, "keep")
     @async_fs.symlink(link, target~)
     ignore(rename(context, { old_path: link, new_path: moved, replace: None, }))
-    assert_eq(@async_fs.kind(moved, follow_symlink=false), @async_fs.SymLink)
+    assert_eq(@async_fs.kind(moved, follow_symlink=false), SymLink)
     assert_false(@async_fs.exists(link))
     assert_eq(@async_fs.read_text(target), "keep")
     @async_fs.write_text(outside + "/target.txt", "outside")
@@ -191,7 +191,7 @@ async test "rename preserves source and destination symbolic link entry semantic
     ignore(
       rename(context, { old_path: target, new_path: link, replace: Some(true), }),
     )
-    assert_eq(@async_fs.kind(link, follow_symlink=false), @async_fs.Regular)
+    assert_eq(@async_fs.kind(link, follow_symlink=false), Regular)
     assert_eq(@async_fs.read_text(link), "keep")
     assert_eq(@async_fs.read_text(outside + "/target.txt"), "outside")
     let parent_link = allowed + "/parent-link"
@@ -230,12 +230,9 @@ async test "rename moves an outside directory link without moving its target" {
     // privileges. Exercise the same authorized command on every platform.
     @async_fs.symlink(link, target=outside)
     ignore(rename(context, { old_path: link, new_path: moved, replace: None, }))
-    assert_eq(
-      @async_fs.kind(outside, follow_symlink=false),
-      @async_fs.Directory,
-    )
+    assert_eq(@async_fs.kind(outside, follow_symlink=false), Directory)
     assert_eq(@async_fs.read_text(outside + "/keep.txt"), "keep")
-    assert_eq(@async_fs.kind(moved, follow_symlink=false), @async_fs.SymLink)
+    assert_eq(@async_fs.kind(moved, follow_symlink=false), SymLink)
     assert_eq(@async_fs.realpath(moved), @async_fs.realpath(outside))
     assert_false(@async_fs.exists(link))
     @async_fs.remove(moved)
@@ -258,7 +255,7 @@ async test "recursive rmdir rejects a linked directory without touching its targ
         _ => fail("rmdir followed a linked directory")
       }
       assert_eq(@async_fs.read_text(target + "/keep.txt"), "keep")
-      assert_eq(@async_fs.kind(link, follow_symlink=false), @async_fs.SymLink)
+      assert_eq(@async_fs.kind(link, follow_symlink=false), SymLink)
       @async_fs.remove(link)
     }
     @async_fs.symlink(directory + "/nested-link", target=outside)

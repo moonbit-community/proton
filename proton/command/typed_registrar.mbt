@@ -23,12 +23,7 @@ pub struct CommandRegistrar {
 pub fn CommandRegistrar::CommandRegistrar(
   host : @core.AppCommandHost,
 ) -> CommandRegistrar {
-  CommandRegistrar::{
-    host,
-    owner: None,
-    routes: [],
-    registration_closed: false,
-  }
+  { host, owner: None, routes: [], registration_closed: false, }
 }
 
 ///|

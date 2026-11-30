@@ -48,11 +48,11 @@ async fn enable(
   request : @auto_launch_contract.AutoLaunchRequest,
 ) -> @auto_launch_contract.MutationReply {
   let identifier = enable_auto_launch(request)
-  context.emit(@auto_launch_contract.activity, @auto_launch_contract.AutoLaunchActivity::{
+  context.emit(@auto_launch_contract.activity, {
     operation: "enable",
     identifier: Some(identifier),
   })
-  @auto_launch_contract.MutationReply::{ changed: true, }
+  { changed: true, }
 }
 
 ///|
@@ -63,11 +63,11 @@ async fn disable(
   request : @auto_launch_contract.AutoLaunchRequest,
 ) -> @auto_launch_contract.MutationReply {
   let identifier = disable_auto_launch(request)
-  context.emit(@auto_launch_contract.activity, @auto_launch_contract.AutoLaunchActivity::{
+  context.emit(@auto_launch_contract.activity, {
     operation: "disable",
     identifier: Some(identifier),
   })
-  @auto_launch_contract.MutationReply::{ changed: true, }
+  { changed: true, }
 }
 
 ///|

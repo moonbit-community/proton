@@ -5,7 +5,7 @@ struct TestScheduler {
 
 ///|
 fn TestScheduler::TestScheduler() -> TestScheduler {
-  TestScheduler::{ queued_commands: Ref(0), }
+  { queued_commands: Ref(0), }
 }
 
 ///|
@@ -137,7 +137,7 @@ test "installation failure reports once and a new installation can retry" {
     _,
   ) => {
     attempts.val += 1
-    guard available.val else { raise @proton_client.BridgeUnavailable }
+    guard available.val else { raise BridgeUnavailable }
     () => ()
   })
   let payload = test_event_payload(client, _ => @cmd.none, failure=_ => {

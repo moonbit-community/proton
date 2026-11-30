@@ -136,7 +136,7 @@ let report_probe_command : @proton_contract.Command[
 ///|
 fn ping(payload : PingPayload) -> PingReply {
   let name = payload.name.unwrap_or("app")
-  PingReply::{
+  {
     message: "Hello " + name + " from the app command layer",
     source: "commands",
   }
@@ -146,7 +146,7 @@ fn ping(payload : PingPayload) -> PingReply {
 async fn slow_add(payload : SlowAddPayload) -> SlowAddReply {
   let delay_ms = payload.delay_ms.unwrap_or(500)
   @async.sleep(delay_ms)
-  SlowAddReply::{
+  {
     total: payload.left + payload.right,
     waited_ms: delay_ms,
     source: "commands",
@@ -167,7 +167,7 @@ fn string_result(_payload : PingPayload) -> String {
 ///|
 fn report_probe(payload : ReportProbePayload) -> ReportProbeReply {
   println("[app-commands] " + payload.report)
-  ReportProbeReply::{ ok: true, }
+  { ok: true, }
 }
 
 ///|

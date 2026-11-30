@@ -108,7 +108,7 @@ async fn wait_for_scenario_app_shutdown(
     cdp_http_endpoint_from(target),
     process_shutdown_timeout_ms,
   )
-  ShutdownProbeResult::{ subprocess_count: snapshot.subprocess_pids.length(), }
+  { subprocess_count: snapshot.subprocess_pids.length(), }
 }
 
 ///|
@@ -164,7 +164,7 @@ async fn snapshot_process_tree(root_pid : Int32) -> ProcessSnapshot {
       subprocess_pids.push(row.pid)
     }
   }
-  ProcessSnapshot::{ pids, subprocess_pids, commands, parents, created_at, }
+  { pids, subprocess_pids, commands, parents, created_at, }
 }
 
 ///|
@@ -236,12 +236,7 @@ fn parse_unix_process_row(raw_line : StringView) -> ProcessRow? {
     Some(parent_pid) => parent_pid
     None => return None
   }
-  Some(ProcessRow::{
-    pid,
-    parent_pid,
-    created_at: 0,
-    command: parts[2:].join(" "),
-  })
+  Some({ pid, parent_pid, created_at: 0, command: parts[2:].join(" "), })
 }
 
 ///|
@@ -293,7 +288,7 @@ async fn list_windows_processes() -> Array[ProcessRow] {
 ///|
 fn process_row_from_json(json : Json) -> ProcessRow raise {
   let row : ProcessRowJson = decode_probe(json, "Windows process row")
-  ProcessRow::{
+  {
     pid: row.pid,
     parent_pid: row.parent_pid,
     created_at: row.created_at,

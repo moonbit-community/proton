@@ -35,7 +35,7 @@ fn ApplicationUpdates::ApplicationUpdates(
     prepared: None,
     prepared_version: None,
     can_download,
-    download_mutex: @async.Mutex::Mutex(),
+    download_mutex: Mutex(),
   }
 }
 
@@ -204,12 +204,7 @@ fn ResolvedUpdateChannel::open(
 ) -> @updater.UpdateChannel raise {
   let platform = @native.runtime_info().platform_id
   let current_version = @updater.current_version()
-  @updater.UpdateChannel(
-    self.endpoint,
-    self.public_keys,
-    platform,
-    current_version,
-  )
+  UpdateChannel(self.endpoint, self.public_keys, platform, current_version)
 }
 
 ///|
@@ -225,7 +220,7 @@ async fn ResolvedUpdateChannel::poll(
   match channel.check(@updater.http_fetch, bound) {
     UpToDate => None
     Available(offer) =>
-      Some(PendingUpdate::{
+      Some({
         version: offer.version().to_string(),
         notes_url: offer.notes_url(),
         size: offer.size(),

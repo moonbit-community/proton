@@ -121,11 +121,11 @@ test "common system paths are absolute" {
   for
     kind in [
       SystemPathKind::Desktop,
-      SystemPathKind::Documents,
-      SystemPathKind::Downloads,
-      SystemPathKind::Music,
-      SystemPathKind::Pictures,
-      SystemPathKind::Videos,
+      Documents,
+      Downloads,
+      Music,
+      Pictures,
+      Videos,
     ] {
     let value : @path.Path = system_path(kind)
     assert_true(value.is_absolute())
@@ -190,9 +190,7 @@ test "browser page events preserve window ids and payloads" {
   let event = RuntimeEvent::BrowserEvent(
     7L,
     None,
-    NativeBrowserEvent::LoadFailed(
-      "https://example.test/failed", -105, "name not resolved",
-    ),
+    LoadFailed("https://example.test/failed", -105, "name not resolved"),
   )
   assert_eq(event.event_type(), "browser_load_failed")
   assert_eq(event.window_id(), Some(7L))
@@ -209,7 +207,7 @@ test "renderer termination events preserve status and error code separately" {
   let event = RuntimeEvent::BrowserEvent(
     7L,
     None,
-    NativeBrowserEvent::RendererProcessTerminated(
+    RendererProcessTerminated(
       "https://example.test/app", 2, -7, "render process crashed",
     ),
   )
@@ -228,7 +226,7 @@ test "view renderer termination events preserve view identity and details" {
   let event = RuntimeEvent::BrowserEvent(
     7L,
     Some(11L),
-    NativeBrowserEvent::RendererProcessTerminated(
+    RendererProcessTerminated(
       "https://example.test/view", 1, -9, "view renderer stopped",
     ),
   )
@@ -282,10 +280,7 @@ test "PDF print events preserve window and completion details" {
 ///|
 test "find rejects empty text before native dispatch" {
   let window = Window::{
-    runtime: Runtime::{
-      handle: @native_ffi.runtime_null(),
-      lifecycle: RuntimeActive,
-    },
+    runtime: { handle: @native_ffi.runtime_null(), lifecycle: RuntimeActive, },
     handle: @native_ffi.window_null(),
     id: 0L,
     lifecycle: WindowLive,
@@ -304,10 +299,7 @@ test "find rejects empty text before native dispatch" {
 ///|
 test "programmatic download rejects an empty URL before native dispatch" {
   let window = Window::{
-    runtime: Runtime::{
-      handle: @native_ffi.runtime_null(),
-      lifecycle: RuntimeActive,
-    },
+    runtime: { handle: @native_ffi.runtime_null(), lifecycle: RuntimeActive, },
     handle: @native_ffi.window_null(),
     id: 0L,
     lifecycle: WindowLive,
@@ -347,10 +339,7 @@ fn default_pdf_settings() -> PdfPrintSettings {
 ///|
 test "PDF printing validates path and scale before native dispatch" {
   let window = Window::{
-    runtime: Runtime::{
-      handle: @native_ffi.runtime_null(),
-      lifecycle: RuntimeActive,
-    },
+    runtime: { handle: @native_ffi.runtime_null(), lifecycle: RuntimeActive, },
     handle: @native_ffi.window_null(),
     id: 0L,
     lifecycle: WindowLive,
@@ -362,7 +351,7 @@ test "PDF printing validates path and scale before native dispatch" {
     id: 0L,
     lifecycle: ViewLive,
   }
-  for contents in [Contents::PrimaryPage(window), Contents::ChildView(view)] {
+  for contents in [Contents::PrimaryPage(window), ChildView(view)] {
     let empty_path = expect_native_error(() => {
       ignore(contents.print_to_pdf("", default_pdf_settings()))
     })
@@ -430,22 +419,19 @@ test "typed window state fields map to a snapshot" {
   inspect(state.zoom_percent, content="125")
   inspect(state.focused, content="true")
   inspect(state.always_on_top, content="true")
-  assert_eq(state.theme, WindowTheme::Dark)
+  assert_eq(state.theme, Dark)
 }
 
 ///|
 test "window progress rejects NaN before native handle access" {
   let window = Window::{
-    runtime: Runtime::{
-      handle: @native_ffi.runtime_null(),
-      lifecycle: RuntimeActive,
-    },
+    runtime: { handle: @native_ffi.runtime_null(), lifecycle: RuntimeActive, },
     handle: @native_ffi.window_null(),
     id: 0L,
     lifecycle: WindowLive,
     close_interception_enabled: false,
   }
-  try window.set_progress_bar(0.0 / 0.0, ProgressBarMode::Automatic) catch {
+  try window.set_progress_bar(0.0 / 0.0, Automatic) catch {
     InvalidArgument(message~) =>
       inspect(message, content="progress must not be NaN")
     _ => fail("expected invalid progress")
@@ -467,10 +453,7 @@ test "progress modes keep the native state codes" {
 ///|
 test "window overlay icon rejects a destroyed image before native access" {
   let window = Window::{
-    runtime: Runtime::{
-      handle: @native_ffi.runtime_null(),
-      lifecycle: RuntimeActive,
-    },
+    runtime: { handle: @native_ffi.runtime_null(), lifecycle: RuntimeActive, },
     handle: @native_ffi.window_null(),
     id: 0L,
     lifecycle: WindowLive,
@@ -504,10 +487,7 @@ test "thumbar button flags keep the native bit values" {
 ///|
 test "thumbar buttons reject more than seven buttons" {
   let window = Window::{
-    runtime: Runtime::{
-      handle: @native_ffi.runtime_null(),
-      lifecycle: RuntimeActive,
-    },
+    runtime: { handle: @native_ffi.runtime_null(), lifecycle: RuntimeActive, },
     handle: @native_ffi.window_null(),
     id: 0L,
     lifecycle: WindowLive,
@@ -545,27 +525,19 @@ test "taskbar button clicks carry the window and button id" {
 
 ///|
 test "jump list result codes keep the Electron meanings" {
-  assert_eq(jump_list_result_from_code(0), JumpListResult::Ok)
-  assert_eq(jump_list_result_from_code(1), JumpListResult::Error)
-  assert_eq(jump_list_result_from_code(2), JumpListResult::InvalidSeparator)
-  assert_eq(
-    jump_list_result_from_code(3),
-    JumpListResult::FileTypeRegistrationError,
-  )
-  assert_eq(
-    jump_list_result_from_code(4),
-    JumpListResult::CustomCategoryAccessDenied,
-  )
-  assert_eq(jump_list_result_from_code(5), JumpListResult::Unsupported)
-  assert_eq(jump_list_result_from_code(9), JumpListResult::Error)
+  assert_eq(jump_list_result_from_code(0), Ok)
+  assert_eq(jump_list_result_from_code(1), Error)
+  assert_eq(jump_list_result_from_code(2), InvalidSeparator)
+  assert_eq(jump_list_result_from_code(3), FileTypeRegistrationError)
+  assert_eq(jump_list_result_from_code(4), CustomCategoryAccessDenied)
+  assert_eq(jump_list_result_from_code(5), Unsupported)
+  assert_eq(jump_list_result_from_code(9), Error)
 }
 
 ///|
 test "custom jump list categories require a name" {
   let error = expect_native_error(() => {
-    jump_list_apply(
-      Some([{ kind: JumpListCategoryKind::Custom, name: "", items: [], }]),
-    )
+    jump_list_apply(Some([{ kind: Custom, name: "", items: [], }]))
   })
   match error {
     InvalidArgument(message~) =>
@@ -580,11 +552,11 @@ test "jump list items require a path" {
     jump_list_apply(
       Some([
         {
-          kind: JumpListCategoryKind::Tasks,
+          kind: Tasks,
           name: "",
           items: [
             {
-              kind: JumpListItemKind::Task,
+              kind: Task,
               path: "",
               arguments: "",
               title: "Play",
@@ -608,10 +580,7 @@ test "jump list items require a path" {
 ///|
 test "window opacity rejects NaN before native handle access" {
   let window = Window::{
-    runtime: Runtime::{
-      handle: @native_ffi.runtime_null(),
-      lifecycle: RuntimeActive,
-    },
+    runtime: { handle: @native_ffi.runtime_null(), lifecycle: RuntimeActive, },
     handle: @native_ffi.window_null(),
     id: 0L,
     lifecycle: WindowLive,
@@ -637,9 +606,9 @@ test "runtime config preserves typed native ABI values" {
       @locale.Locale::parse("zh-CN"),
       @locale.Locale::parse("en-US"),
     ],
-    remote_debugging=RemoteDebugging::Ephemeral,
+    remote_debugging=Ephemeral,
     headless=true,
-    accessibility_mode=AccessibilityMode::AlwaysEnabled,
+    accessibility_mode=AlwaysEnabled,
     macos_render_when_occluded=true,
   )
   assert_eq(runtime_config.subprocess_path, Some("cef_process.exe"))
@@ -649,13 +618,13 @@ test "runtime config preserves typed native ABI values" {
   assert_true(
     runtime_config.with_framework_dialog_labels("Yes", "No").macos_render_when_occluded,
   )
-  assert_eq(runtime_config.accessibility_mode, AccessibilityMode::AlwaysEnabled)
+  assert_eq(runtime_config.accessibility_mode, AlwaysEnabled)
   assert_true(runtime_config.persist_session_cookies)
   assert_eq(runtime_config.locale, Some("zh-CN"))
   assert_eq(runtime_config.accept_languages, ["zh-CN", "en-US"])
   assert_eq(runtime_config.framework_dialog_ok_label, Some("OK"))
   assert_eq(runtime_config.framework_dialog_cancel_label, Some("Cancel"))
-  assert_eq(runtime_config.remote_debugging, RemoteDebugging::Ephemeral)
+  assert_eq(runtime_config.remote_debugging, Ephemeral)
   let bundled = RuntimeConfig::bundled(cache_dir~)
   assert_true(bundled.use_bundled)
   assert_eq(bundled.runtime_root, None)
@@ -665,7 +634,7 @@ test "runtime config preserves typed native ABI values" {
   assert_true(
     RuntimeConfig::bundled(macos_render_when_occluded=true).macos_render_when_occluded,
   )
-  assert_eq(bundled.accessibility_mode, AccessibilityMode::Automatic)
+  assert_eq(bundled.accessibility_mode, Automatic)
   assert_true(bundled.persist_session_cookies)
   assert_true(RuntimeConfig::bundled(headless=true).headless)
   assert_false(
@@ -675,12 +644,12 @@ test "runtime config preserves typed native ABI values" {
 
 ///|
 test "remote debugging modes have distinct native encodings" {
-  assert_eq(runtime_config_remote_debugging(RemoteDebugging::Disabled), 0)
-  assert_eq(runtime_config_remote_debugging(RemoteDebugging::Ephemeral), -1)
-  assert_eq(runtime_config_remote_debugging(RemoteDebugging::Fixed(9333)), 9333)
+  assert_eq(runtime_config_remote_debugging(Disabled), 0)
+  assert_eq(runtime_config_remote_debugging(Ephemeral), -1)
+  assert_eq(runtime_config_remote_debugging(Fixed(9333)), 9333)
   let error = expect_native_error(() => {
     validate_runtime_config(
-      RuntimeConfig::bundled(remote_debugging=RemoteDebugging::Fixed(1023)),
+      RuntimeConfig::bundled(remote_debugging=Fixed(1023)),
     )
   })
   assert_true(error.message().contains("between 1024 and 65535"))
@@ -692,13 +661,13 @@ test "window config preserves typed native ABI values" {
     title="Typed",
     width=320,
     height=240,
-    theme=WindowThemePreference::Dark,
+    theme=Dark,
     browser=BrowserPolicy(
-      navigation=BrowserPolicyMode::Ask,
-      new_window=BrowserPolicyMode::Ask,
-      download=BrowserPolicyMode::Ask,
-      certificate=BrowserPolicyMode::Ask,
-      media=BrowserPolicyMode::Ask,
+      navigation=Ask,
+      new_window=Ask,
+      download=Ask,
+      certificate=Ask,
+      media=Ask,
       devtools=true,
     ),
     bridge=BridgeConfig(grants=[BridgeGrantConfig("app", ops=["ext:app/ping"])]),
@@ -706,9 +675,9 @@ test "window config preserves typed native ABI values" {
   assert_eq(window_config.title, "Typed")
   assert_eq(window_config.width, 320)
   assert_eq(window_config.height, 240)
-  assert_eq(window_config.theme_preference, WindowThemePreference::Dark)
-  assert_eq(window_config.browser.navigation, BrowserPolicyMode::Ask)
-  assert_eq(window_config.browser.new_window, BrowserPolicyMode::Ask)
+  assert_eq(window_config.theme_preference, Dark)
+  assert_eq(window_config.browser.navigation, Ask)
+  assert_eq(window_config.browser.new_window, Ask)
   assert_true(window_config.browser.devtools)
   assert_true(window_config.bridge is Some(_))
   assert_eq(window_config.framework_titlebar_minimize_label, Some("Minimize"))
@@ -785,12 +754,12 @@ async test "runtime probe rejects legacy CEF library layouts" {
       )
   }
   for dir in legacy_dirs {
-    let path = @path.Path(root).join(@path.Path(dir)).to_string()
+    let path = @path.Path(root).join(Path(dir)).to_string()
     if dir != "" {
       @async_fs.mkdir(path)
     }
     @async_fs.write_text(
-      @path.Path(path).join(@path.Path(library)).to_string(),
+      @path.Path(path).join(Path(library)).to_string(),
       "legacy library placeholder",
       create_mode=CreateOrTruncate,
     )
@@ -805,10 +774,7 @@ async test "runtime probe rejects legacy CEF library layouts" {
     error
     .message()
     .contains(
-      @path.Path(root)
-      .join(@path.Path(installed_dir))
-      .join(@path.Path(library))
-      .to_string(),
+      @path.Path(root).join(Path(installed_dir)).join(Path(library)).to_string(),
     ),
   )
 }
@@ -821,19 +787,19 @@ async test "runtime probe accepts Windows store and packaged library layouts" {
   for dir in ["bin", ""] {
     let root = @async_fs.tmpdir(prefix="proton-runtime-layout-")
     defer (@async_fs.remove(root, recursive=true) catch { _ => () })
-    let library_dir = @path.Path(root).join(@path.Path(dir)).to_string()
+    let library_dir = @path.Path(root).join(Path(dir)).to_string()
     if dir != "" {
       @async_fs.mkdir(library_dir)
     }
     @async_fs.write_text(
-      @path.Path(library_dir).join(@path.Path("libcef.dll")).to_string(),
+      @path.Path(library_dir).join(Path("libcef.dll")).to_string(),
       "library placeholder",
       create_mode=CreateOrTruncate,
     )
     let config = RuntimeConfig(
       runtime_root=root,
       subprocess_path=@path.Path(root)
-        .join(@path.Path("missing-helper.exe"))
+        .join(Path("missing-helper.exe"))
         .to_string(),
     )
     // Stop at the next probe check, without initializing CEF or opening windows.
@@ -865,10 +831,7 @@ test "execute_process does not ignore engine configs" {
 ///|
 test "invalid handle returns structured native error" {
   let window = Window::{
-    runtime: Runtime::{
-      handle: @native_ffi.runtime_null(),
-      lifecycle: RuntimeActive,
-    },
+    runtime: { handle: @native_ffi.runtime_null(), lifecycle: RuntimeActive, },
     handle: @native_ffi.window_null(),
     id: proton_invalid_handle,
     lifecycle: WindowLive,
@@ -882,11 +845,8 @@ test "invalid handle returns structured native error" {
 ///|
 test "view zoom rejects percentages outside the supported range" {
   let view = View::{
-    window: Window::{
-      runtime: Runtime::{
-        handle: @native_ffi.runtime_null(),
-        lifecycle: RuntimeActive,
-      },
+    window: {
+      runtime: { handle: @native_ffi.runtime_null(), lifecycle: RuntimeActive, },
       handle: @native_ffi.window_null(),
       id: 1L,
       lifecycle: WindowLive,
@@ -990,10 +950,7 @@ test "menu construction errors and inactive owners preserve diagnostics" {
     lifecycle: RuntimeDestroyed,
   }
   let window = Window::{
-    runtime: Runtime::{
-      handle: @native_ffi.runtime_null(),
-      lifecycle: RuntimeActive,
-    },
+    runtime: { handle: @native_ffi.runtime_null(), lifecycle: RuntimeActive, },
     handle: @native_ffi.window_null(),
     id: 0L,
     lifecycle: WindowDestroyed,

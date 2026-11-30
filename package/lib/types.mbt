@@ -88,7 +88,7 @@ pub fn Payload::Payload(
   destination : String,
   location~ : PayloadLocation = Resources,
 ) -> Payload {
-  Payload::{ source, destination, location, }
+  { source, destination, location, }
 }
 
 ///|
@@ -112,7 +112,7 @@ pub fn DocumentType::DocumentType(
   extensions : Array[String],
   role~ : String = "Viewer",
 ) -> DocumentType {
-  DocumentType::{ name, extensions, role, }
+  { name, extensions, role, }
 }
 
 ///|
@@ -181,7 +181,7 @@ pub fn MacosPlistString::MacosPlistString(
   key : String,
   value : String,
 ) -> MacosPlistString {
-  MacosPlistString::{ key, value, }
+  { key, value, }
 }
 
 ///|
@@ -209,7 +209,7 @@ pub fn MacosSignTarget::MacosSignTarget(
   identifier? : String,
   tree~ : Bool = false,
 ) -> MacosSignTarget {
-  MacosSignTarget::{ path, runtime_options, entitlements, identifier, tree, }
+  { path, runtime_options, entitlements, identifier, tree, }
 }
 
 ///|
@@ -234,7 +234,7 @@ pub fn PackageCustomization::PackageCustomization(
   windows_verify_targets~ : Array[String] = [],
   linux_resources_path? : String,
 ) -> PackageCustomization {
-  PackageCustomization::{
+  {
     windows_icon_embedded,
     macos_plist_strings,
     macos_sign_targets,
@@ -326,7 +326,7 @@ pub fn PackageSpec::PackageSpec(
   sign~ : Bool = false,
   notarize~ : Bool = false,
 ) -> PackageSpec {
-  PackageSpec::{
+  {
     executable,
     product_name,
     identifier,

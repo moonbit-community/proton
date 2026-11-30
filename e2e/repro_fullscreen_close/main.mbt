@@ -12,9 +12,9 @@ async fn main {
   let runtime = @cef_store.resolve_default()
   @env.set_env_var("PROTON_RUNTIME_ROOT", runtime.runtime_root())
   @proton.App(
-    @proton.WindowConfig(
+    WindowConfig(
       "Fullscreen Close Reproduction",
-      @proton.AppEntry::Html(
+      Html(
         "<h1>Fullscreen close reproduction</h1><p>This window will enter fullscreen, exit fullscreen, then call window.close(). See the terminal for the result.</p>",
       ),
       titlebar_style=Overlay,

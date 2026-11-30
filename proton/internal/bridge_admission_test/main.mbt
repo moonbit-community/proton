@@ -31,16 +31,14 @@ async fn main {
   let runtime = @native.Runtime::Runtime(
     config=@native.RuntimeConfig::bundled(
       headless=true,
-      remote_debugging=@native.RemoteDebugging::Ephemeral,
+      remote_debugging=Ephemeral,
     ),
   )
   let window = @native.Window::Window(
     runtime,
-    config=@native.WindowConfig(
+    config=WindowConfig(
       initial_url="https://proton.localhost/",
-      bridge=@native.BridgeConfig(grants=[
-        @native.BridgeGrantConfig("app", ops=["app:probe"]),
-      ]),
+      bridge=BridgeConfig(grants=[BridgeGrantConfig("app", ops=["app:probe"])]),
     ),
   )
   while window.bridge_lifecycle_state() is Some(state) &&

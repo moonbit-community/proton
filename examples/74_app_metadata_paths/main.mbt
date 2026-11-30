@@ -19,7 +19,7 @@ fn path_row(label : String, value : String) -> String {
 ///|
 fn display_path(app : @proton.App, kind : @proton.AppPathKind) -> String {
   app.path(kind) catch {
-    @proton.UnsupportedPath(..) => "Not available on this platform"
+    UnsupportedPath(..) => "Not available on this platform"
     error => abort(error.message())
   }
 }
@@ -31,8 +31,8 @@ fn apply_path_overrides(
 ) -> @proton.App raise @proton.AppPathError {
   let logs = @mbpath.Path(root).join("logs").normalize().to_string()
   app
-  ..set_path(@proton.AppPathKind::UserData, root)
-  ..set_path(@proton.AppPathKind::Downloads, root)
+  ..set_path(UserData, root)
+  ..set_path(Downloads, root)
   ..set_app_logs_path(path=logs)
 }
 
@@ -68,7 +68,7 @@ fn review_page(
 async fn main {
   let window = @proton.WindowConfig(
     "Application Metadata And Paths",
-    @proton.AppEntry::Html("<main>Loading application metadata...</main>"),
+    Html("<main>Loading application metadata...</main>"),
     width=980,
     height=720,
   )
@@ -83,28 +83,28 @@ async fn main {
   let name = app.name() catch { error => abort(error.message()) }
   let version = app.version() catch { error => abort(error.message()) }
   let kinds : Array[(@proton.AppPathKind, String)] = [
-    (@proton.AppPathKind::Home, "Home"),
-    (@proton.AppPathKind::AppData, "App data"),
-    (@proton.AppPathKind::UserData, "User data"),
-    (@proton.AppPathKind::SessionData, "Session data"),
-    (@proton.AppPathKind::Temp, "Temp"),
-    (@proton.AppPathKind::Executable, "Executable"),
-    (@proton.AppPathKind::Logs, "Logs"),
-    (@proton.AppPathKind::Assets, "Assets"),
-    (@proton.AppPathKind::Module, "Module"),
-    (@proton.AppPathKind::Desktop, "Desktop"),
-    (@proton.AppPathKind::Documents, "Documents"),
-    (@proton.AppPathKind::Downloads, "Downloads"),
-    (@proton.AppPathKind::Music, "Music"),
-    (@proton.AppPathKind::Pictures, "Pictures"),
-    (@proton.AppPathKind::Videos, "Videos"),
-    (@proton.AppPathKind::Recent, "Recent"),
+    (Home, "Home"),
+    (AppData, "App data"),
+    (UserData, "User data"),
+    (SessionData, "Session data"),
+    (Temp, "Temp"),
+    (Executable, "Executable"),
+    (Logs, "Logs"),
+    (Assets, "Assets"),
+    (Module, "Module"),
+    (Desktop, "Desktop"),
+    (Documents, "Documents"),
+    (Downloads, "Downloads"),
+    (Music, "Music"),
+    (Pictures, "Pictures"),
+    (Videos, "Videos"),
+    (Recent, "Recent"),
   ]
   let paths = kinds.map(entry => (entry.1, display_path(app, entry.0)))
   app
   ..main_window({
     ..window,
-    entry: @proton.AppEntry::Html(
+    entry: Html(
       review_page(
         name,
         version,

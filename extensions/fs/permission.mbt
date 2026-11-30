@@ -36,7 +36,7 @@ pub fn PermissionRoot::PermissionRoot(
     seen[command] = ()
     copied.push(command)
   }
-  PermissionRoot::{ path, commands: copied, }
+  { path, commands: copied, }
 }
 
 ///|
@@ -72,7 +72,7 @@ priv struct ResolvedPermissionScope {
 }
 
 ///|
-let fs_operation_lock : @async.Semaphore = @async.Semaphore(1)
+let fs_operation_lock : @async.Semaphore = Semaphore(1)
 
 ///|
 fn resolved_permission_scope(
@@ -100,10 +100,7 @@ fn resolved_permission_scope(
   guard @mbpath.Path(path_for_platform(base_path)).is_absolute() else {
     raise InvalidPermissionScope("resolved scope.base_path must be absolute")
   }
-  ResolvedPermissionScope::{
-    base_path,
-    roots: permission_roots_from_json(roots),
-  }
+  { base_path, roots: permission_roots_from_json(roots), }
 }
 
 ///|
@@ -163,10 +160,7 @@ fn resolve_fs_permission_scope(
   base_path : String,
 ) -> Json raise @proton.PermissionScopeValidationError {
   let roots = permission_scope_roots_from_json(scope) catch {
-    error =>
-      raise @proton.PermissionScopeValidationError::Invalid(
-        detail=error.message(),
-      )
+    error => raise Invalid(detail=error.message())
   }
   let resolved_base_path = @mbpath.Path(path_for_platform(base_path))
     .resolve()
@@ -251,7 +245,7 @@ async fn canonical_candidate(
   }
   let canonical_parent = canonical_candidate(parent)
   @mbpath.Path(canonical_parent)
-  .join(@mbpath.Path(normalized.basename().to_owned()))
+  .join(Path(normalized.basename().to_owned()))
   .normalize()
   .to_string()
 }
@@ -277,10 +271,7 @@ async fn resolved_permission_roots(
     guard kind is Directory else {
       raise InvalidPermissionScope("root is not a directory: " + root.path)
     }
-    roots.push(ResolvedPermissionRoot::{
-      path: canonical,
-      commands: root.commands,
-    })
+    roots.push({ path: canonical, commands: root.commands, })
   }
   roots
 }

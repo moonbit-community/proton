@@ -52,7 +52,7 @@ fn snapshot(
   message : String,
 ) -> MovableReply raise {
   let state = window.state()
-  MovableReply::{
+  {
     applied,
     movable: movable_state.val,
     x: state.x,
@@ -65,7 +65,7 @@ fn snapshot(
 
 ///|
 fn failed_reply(message : String) -> MovableReply {
-  MovableReply::{
+  {
     applied: false,
     movable: movable_state.val,
     x: 0,

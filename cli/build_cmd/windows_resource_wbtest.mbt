@@ -4,7 +4,7 @@ test "Windows resources use the first ICO and resolve paths from the config" {
   let config = @proton_config.AppConfig(
     "dev.proton.icon-test",
     package_config=Some(
-      @proton_config.PackageConfig("Icon Test", "1.0.0", icons=[
+      PackageConfig("Icon Test", "1.0.0", icons=[
         "icons/app.png", "icons/app.ICO", "icons/other.ico",
       ]),
     ),

@@ -48,14 +48,14 @@ fn set_resizable(request : SetResizableRequest) -> SetResizableReply {
     Some(window) => {
       window.set_resizable(request.resizable) catch {
         error =>
-          return SetResizableReply::{
+          return {
             applied: false,
             resizable: resizable_state.val,
             message: "native call failed: " + error.message(),
           }
       }
       resizable_state.val = request.resizable
-      SetResizableReply::{
+      {
         applied: true,
         resizable: request.resizable,
         message: if request.resizable {
@@ -66,7 +66,7 @@ fn set_resizable(request : SetResizableRequest) -> SetResizableReply {
       }
     }
     None =>
-      SetResizableReply::{
+      {
         applied: false,
         resizable: resizable_state.val,
         message: "window is not ready",

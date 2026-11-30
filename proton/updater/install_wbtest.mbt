@@ -18,7 +18,7 @@ extern "C" fn install_test_current(path : Bytes) = "proton_update_set_current_bu
 extern "C" fn install_test_medium(medium : Bytes) = "proton_update_set_medium_for_testing"
 
 ///|
-let update_stage_test_mutex : @async.Mutex = @async.Mutex::Mutex()
+let update_stage_test_mutex : @async.Mutex = Mutex()
 
 ///|
 async fn with_update_stage_test(action : async (String) -> Unit) -> Unit {
@@ -38,7 +38,7 @@ async fn with_update_stage_test(action : async (String) -> Unit) -> Unit {
 
 ///|
 fn install_test_path(root : String, name : String) -> String {
-  @path.Path(root).join(@path.Path(name)).to_string()
+  @path.Path(root).join(Path(name)).to_string()
 }
 
 ///|

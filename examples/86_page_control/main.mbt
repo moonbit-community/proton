@@ -71,18 +71,18 @@ fn log_page_step(step : String) -> Unit {
 /// Names the page transition of one history entry for the review output.
 fn transition_name(transition : @proton.NavigationTransition) -> String {
   match transition {
-    @proton.NavigationTransition::Link => "link"
-    @proton.NavigationTransition::Typed => "typed"
-    @proton.NavigationTransition::AutoBookmark => "auto-bookmark"
-    @proton.NavigationTransition::AutoSubframe => "auto-subframe"
-    @proton.NavigationTransition::ManualSubframe => "manual-subframe"
-    @proton.NavigationTransition::Generated => "generated"
-    @proton.NavigationTransition::AutoToplevel => "auto-toplevel"
-    @proton.NavigationTransition::FormSubmit => "form-submit"
-    @proton.NavigationTransition::Reload => "reload"
-    @proton.NavigationTransition::Keyword => "keyword"
-    @proton.NavigationTransition::KeywordGenerated => "keyword-generated"
-    @proton.NavigationTransition::Other(code) => "other:" + code.to_string()
+    Link => "link"
+    Typed => "typed"
+    AutoBookmark => "auto-bookmark"
+    AutoSubframe => "auto-subframe"
+    ManualSubframe => "manual-subframe"
+    Generated => "generated"
+    AutoToplevel => "auto-toplevel"
+    FormSubmit => "form-submit"
+    Reload => "reload"
+    Keyword => "keyword"
+    KeywordGenerated => "keyword-generated"
+    Other(code) => "other:" + code.to_string()
   }
 }
 

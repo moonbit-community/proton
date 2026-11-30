@@ -47,10 +47,10 @@ fn register_overlay_commands(
 ///|
 async fn main {
   @proton.App(
-    @proton.WindowConfig(
+    WindowConfig(
       "Proton Overlay",
-      @proton.AppEntry::Html(resource),
-      titlebar_style=@proton.TitlebarStyle::Overlay,
+      Html(resource),
+      titlebar_style=Overlay,
       width=800,
       height=520,
     ),

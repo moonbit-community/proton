@@ -7,7 +7,7 @@ test "clients are isolated and request completion is delivered once" {
     invoke=(_, _, success, failure) => {
       success("\"one\"")
       success("\"duplicate\"")
-      failure(@proton_client.TransportFailure(message="late"))
+      failure(TransportFailure(message="late"))
       () => ()
     },
     subscribe=(_, _) => () => (),
@@ -59,7 +59,7 @@ test "cancellation suppresses both success and failure even if transport ignores
   cancel()
   cancel()
   (success.val)("\"late\"")
-  (failure.val)(@proton_client.TransportFailure(message="late"))
+  (failure.val)(TransportFailure(message="late"))
   assert_eq(deliveries.val, 0)
   assert_eq(cancels.val, 1)
 }

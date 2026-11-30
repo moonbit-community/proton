@@ -44,15 +44,14 @@ fn set_progress(request : SetProgressRequest) -> SetProgressReply {
     Some(window) => {
       window.set_progress_bar(request.progress) catch {
         error =>
-          return SetProgressReply::{
+          return {
             applied: false,
             message: "native call failed: " + error.message(),
           }
       }
-      SetProgressReply::{ applied: true, message: "progress updated", }
+      { applied: true, message: "progress updated", }
     }
-    None =>
-      SetProgressReply::{ applied: false, message: "window is not ready", }
+    None => { applied: false, message: "window is not ready", }
   }
 }
 

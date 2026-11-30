@@ -21,11 +21,7 @@ async fn[Reply] emit_command_result(
   path~ : String? = None,
   level~ : String? = None,
 ) -> Reply {
-  context.emit(@dialog_contract.activity, @dialog_contract.DialogActivity::{
-    operation,
-    path,
-    level,
-  })
+  context.emit(@dialog_contract.activity, { operation, path, level, })
   reply
 }
 
@@ -66,7 +62,7 @@ async fn error_box(
   context : @proton.CommandContext,
   request : @dialog_contract.ErrorBoxRequest,
 ) -> @dialog_contract.MessageReply {
-  let reply = show_message_dialog(context, @dialog_contract.MessageRequest::{
+  let reply = show_message_dialog(context, {
     message: request.content,
     title: Some(request.title),
     level: Some("error"),

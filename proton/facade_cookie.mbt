@@ -34,12 +34,7 @@ fn CookieCompletionStore::CookieCompletionStore() -> CookieCompletionStore {
 fn CookieCompletionStore::close(self : CookieCompletionStore) -> Unit {
   for pending in self.pending {
     pending.completion.finish(
-      Err(
-        @native.NativeError::Status(
-          status=-3,
-          message="application session has ended",
-        ),
-      ),
+      Err(Status(status=-3, message="application session has ended")),
     )
   }
 }

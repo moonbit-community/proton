@@ -187,7 +187,7 @@ async fn capture_headless_screenshot(
       height.to_string(),
     )
   }
-  ScreenshotProbeResult::{ bytes: png.length(), width, height, }
+  { bytes: png.length(), width, height, }
 }
 
 ///|

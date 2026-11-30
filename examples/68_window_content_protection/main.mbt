@@ -50,7 +50,7 @@ fn set_protection(request : ProtectionRequest) -> ProtectionReply {
         window.set_content_protection(request.enabled)
         protection_state.val = request.enabled
         let state = window.state()
-        ProtectionReply::{
+        {
           enabled: request.enabled,
           width: state.width,
           height: state.height,
@@ -62,7 +62,7 @@ fn set_protection(request : ProtectionRequest) -> ProtectionReply {
         }
       } catch {
         error =>
-          ProtectionReply::{
+          {
             enabled: protection_state.val,
             width: 0,
             height: 0,
@@ -70,7 +70,7 @@ fn set_protection(request : ProtectionRequest) -> ProtectionReply {
           }
       }
     None =>
-      ProtectionReply::{
+      {
         enabled: protection_state.val,
         width: 0,
         height: 0,

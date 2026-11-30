@@ -12,7 +12,7 @@ extern "C" fn update_test_discard_pending_ffi() = "proton_update_discard_pending
 
 ///|
 fn update_test_path(root : String, name : String) -> String {
-  @path.Path(root).join(@path.Path(name)).to_string()
+  @path.Path(root).join(Path(name)).to_string()
 }
 
 ///|

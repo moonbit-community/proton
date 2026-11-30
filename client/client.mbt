@@ -162,7 +162,7 @@ pub fn Client::listen_json(
       received(value)
     }
   })
-  Subscription::{
+  {
     closed: false,
     close_listener: () => {
       active.val = false

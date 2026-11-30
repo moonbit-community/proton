@@ -51,9 +51,7 @@ test "monitor creation failures retain their reason and cleanup clears status" {
   try
     ignore(
       ensure_monitor(create=() => {
-        raise @sys_power_monitor.PowerMonitorError::BackendUnavailable(
-          detail="creation fixture unavailable",
-        )
+        raise BackendUnavailable(detail="creation fixture unavailable")
       }),
     )
   catch {
