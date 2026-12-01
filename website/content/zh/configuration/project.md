@@ -44,7 +44,7 @@
 | --- | --- | --- |
 | `path` | string | 省略时为配置文件目录；前端命令的工作目录 |
 | `dev_url` | string | 无默认值；开发页面 URL |
-| `before_dev` | object | `program` 指定前端可执行程序，`args` 是字符串参数数组（未发布） |
+| `before_dev` | object | `program` 指定前端可执行程序，`args` 是字符串参数数组（0.11.0 起） |
 | `before_build` | string | 无默认值；前端构建命令 |
 | `dist` | string | 无默认值；指定 `frontend.path` 时，相对于该目录解析的输出目录 |
 
@@ -124,7 +124,7 @@
 ## 命令工作目录
 
 `frontend.path` 是两条前端命令共用的工作目录；省略时使用配置文件目录。
-`package.prepare` 始终在配置文件目录执行。未发布的 CLI 直接启动 `frontend.before_dev.program`。可以使用 PATH 中的程序名或相对于前端工作目录的路径。
+`package.prepare` 始终在配置文件目录执行。从 0.11.0 起，CLI 直接启动 `frontend.before_dev.program`。可以使用 PATH 中的程序名或相对于前端工作目录的路径。
 每个参数在 `args` 数组中占一项，无参数时使用空数组。写入 `"&&"` 时，程序收到的参数就是 `&&`。
 在 macOS/Linux 上需要串联命令时，直接指定 shell，例如
 `{ "program": "sh", "args": ["-c", "npm run prepare && npm run dev"] }`。

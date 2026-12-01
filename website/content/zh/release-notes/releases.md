@@ -1,6 +1,6 @@
 # Release Notes
 
-## 未发布
+## 0.11.0
 
 `frontend.before_dev` 现在使用可执行程序和参数数组。请同时升级 CLI 和应用的 Proton 依赖，
 将 `"warren dev"` 迁移为 `{ "program": "warren", "args": ["dev"] }`。

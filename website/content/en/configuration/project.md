@@ -45,7 +45,7 @@ All frontend fields are optional at decoding. Individual CLI commands impose add
 | --- | --- | --- |
 | `path` | string | Configuration directory if omitted; command working directory |
 | `dev_url` | string | No default; development page URL |
-| `before_dev` | object | Frontend executable in `program` and literal string arguments in `args` (unreleased) |
+| `before_dev` | object | Frontend executable in `program` and literal string arguments in `args` (0.11.0+) |
 | `before_build` | string | No default; frontend build command |
 | `dist` | string | No default; output directory, relative to `frontend.path` when specified |
 
@@ -131,7 +131,7 @@ See [packaging behavior](../command-line-interface/packaging.md).
 
 `frontend.path` is the working directory of both frontend commands. If omitted,
 they run from the configuration directory. `package.prepare` always runs from
-the configuration directory. The unreleased CLI launches `frontend.before_dev.program` directly.
+the configuration directory. CLI versions 0.11.0 and later launch `frontend.before_dev.program` directly.
 Use a name on PATH or a path relative to the frontend working directory. Supply each
 argument as a separate string in `args` and use an empty array for a program with no arguments.
 An `"&&"` entry in `args` passes the literal argument `&&` to the program.
