@@ -1,11 +1,11 @@
 name = "moonbit-community/proton_codegen"
 
-version = "0.10.1"
+version = "0.11.0"
 
 import {
   "moonbitlang/lexer@0.4.4",
   "moonbitlang/parser@0.4.4",
-  "moonbitlang/x@0.5.7",
+  "moonbitlang/x@0.5.9",
 }
 
 readme = "README.md"

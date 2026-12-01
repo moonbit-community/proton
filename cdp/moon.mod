@@ -1,11 +1,11 @@
 name = "moonbit-community/proton_cdp"
 
-version = "0.10.1"
+version = "0.11.0"
 
 readme = "README.mbt.md"
 
 import {
-  "moonbitlang/x@0.5.7",
+  "moonbitlang/x@0.5.9",
 }
 
 repository = "https://github.com/moonbit-community/proton"

@@ -1,6 +1,6 @@
 # Release Notes
 
-## Unreleased
+## 0.11.0
 
 `frontend.before_dev` now takes an executable and literal arguments. Migrate
 from `"warren dev"` to `{ "program": "warren", "args": ["dev"] }` and update
