@@ -6,8 +6,8 @@ import {
   "{{username}}/{{module}}_shared@0.1.0",
   // Keep standalone async dependencies on the core/async compatibility bridge.
   "moonbitlang/async@0.22.7",
-  "moonbit-community/proton@0.9.1",
-  "moonbit-community/proton_contract@0.9.1",
+  "moonbit-community/proton@0.11.0",
+  "moonbit-community/proton_contract@0.11.0",
 }
 
 license = "Apache-2.0"
