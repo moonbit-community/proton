@@ -26,10 +26,7 @@ update frontend titles where applicable. The initial values are `Proton App`,
 
 ## Setup
 
-The structured `frontend.before_dev` command requires a CLI and application
-runtime that support `program` and `args`. With the published 0.10.1 or
-earlier tools, use `"before_dev": "warren dev --browser-entry main --direct --port 4300"`.
-`dev`, `build`,
+This template uses Proton 0.11.0. Use the matching CLI version. `dev`, `build`,
 and `package` prepare the runtime and subprocess executable automatically.
 Use optional `proton_cli setup` to prepare them in advance, including before
 direct `moon` builds.
