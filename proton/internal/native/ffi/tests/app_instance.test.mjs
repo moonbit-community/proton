@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir, homedir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { once } from 'node:events';
 import net from 'node:net';
 import test, { after } from 'node:test';
-import { cefApiVersion, runtimeLayoutVersion, runtimeRequirements } from '../../../../cef_requirements.generated.mjs';
+const { cef_api_version: cefApiVersion, layout_version: runtimeLayoutVersion, platforms: runtimeRequirements } =
+  JSON.parse(readFileSync(new URL('../../../../cef_requirements.generated.json', import.meta.url), 'utf8'));
 const here = path.dirname(fileURLToPath(import.meta.url));
 const ffi = path.resolve(here, '..');
 const identifiers = new Set();

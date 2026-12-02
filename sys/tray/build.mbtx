@@ -1,0 +1,49 @@
+---
+import {
+  "moonbitlang/core/env",
+  "moonbitlang/core/async/process",
+}
+---
+
+///|
+async fn pkg_config(option : String) -> String {
+  @process.run("pkg-config", [option, "gtk+-3.0"], stdout=Collect, accepted_exit_code=code => {
+    code == 0
+  })
+  .stdout_text()
+  .trim()
+  .to_owned()
+}
+
+///|
+async fn main {
+  let os = @env.get_env_var("MOON_HOST_OS")
+  let links : Array[Json] = match os {
+    Some("macos") =>
+      [
+        {
+          "package": "moonbit-community/proton_tray",
+          "link_flags": "-Wl,-needed_framework,AppKit",
+        },
+      ]
+    Some("linux") =>
+      [
+        {
+          "package": "moonbit-community/proton_tray",
+          "link_flags": pkg_config("--libs") + " -ldl",
+        },
+      ]
+    _ => []
+  }
+  let output : Json = {
+    "link_configs": links,
+    "vars": {
+      "LINUX_STUB_FLAGS": if os == Some("linux") {
+        pkg_config("--cflags")
+      } else {
+        ""
+      },
+    },
+  }
+  println(output.stringify())
+}

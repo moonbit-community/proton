@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "cef_api_version": 15000,
+  "layout_version": 1,
+  "base_url": "https://cef-builds.spotifycdn.com",
+  "platforms": {
+    "win32-x64": {
+      "archive": "cef_binary_150.0.19+gcf60f42+chromium-150.0.7871.252_windows64_minimal",
+      "sha256": "169847f3d000ded924c619e4d2d042ca3c44d2a5a0398dfdf521c70d34739761",
+      "supported": true
+    },
+    "darwin-arm64": {
+      "archive": "cef_binary_150.0.19+gcf60f42+chromium-150.0.7871.252_macosarm64_minimal",
+      "sha256": "61c92f95b4eb75e124be27021033201635dc84573e3aa2ada5ecdcd405c21a44",
+      "supported": true
+    },
+    "darwin-x64": {
+      "archive": "cef_binary_150.0.19+gcf60f42+chromium-150.0.7871.252_macosx64_minimal",
+      "sha256": "",
+      "supported": false
+    },
+    "linux-x64": {
+      "archive": "cef_binary_150.0.19+gcf60f42+chromium-150.0.7871.252_linux64_minimal",
+      "sha256": "40297c49123deb48c26b254863d284df53800913dab1826950320c05a6e1aaf2",
+      "supported": true
+    }
+  }
+}

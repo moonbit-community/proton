@@ -219,7 +219,7 @@ native checks before handing off larger refactors.
   helpers. Platform ids should stay predictable: `win32-x64`, `darwin-arm64`,
   and `linux-x64`; add `darwin-x64` only when it is supported.
 - CEF is a native implementation detail. Do not expose CEF in public facade names.
-- `proton/build.mjs` is the CEF runtime's MoonBit native-link integration point. It
+- `proton/build.mbtx` is the CEF runtime's MoonBit native-link integration point. It
   resolves the release's generated CEF requirement in the immutable store and
   supplies compiler and linker configuration to the private source packages.
 - System capability modules declare their own platform link flags in module

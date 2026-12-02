@@ -1,0 +1,22 @@
+---
+import {
+  "moonbitlang/core/env",
+}
+---
+
+///|
+fn main {
+  let os = @env.get_env_var("MOON_HOST_OS")
+  let links : Array[Json] = match os {
+    Some("macos") =>
+      [
+        {
+          "package": "moonbit-community/proton_microphone",
+          "link_flags": "-framework CoreAudio -framework CoreFoundation",
+        },
+      ]
+    _ => []
+  }
+  let output : Json = { "link_configs": links }
+  println(output.stringify())
+}

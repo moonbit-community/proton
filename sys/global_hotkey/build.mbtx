@@ -1,0 +1,49 @@
+---
+import {
+  "moonbitlang/core/env",
+  "moonbitlang/core/async/process",
+}
+---
+
+///|
+async fn pkg_config(option : String) -> String {
+  @process.run("pkg-config", [option, "x11 >= 1.7"], stdout=Collect, accepted_exit_code=code => {
+    code == 0
+  })
+  .stdout_text()
+  .trim()
+  .to_owned()
+}
+
+///|
+async fn main {
+  let os = @env.get_env_var("MOON_HOST_OS")
+  let links : Array[Json] = match os {
+    Some("macos") =>
+      [
+        {
+          "package": "moonbit-community/proton_global_hotkey",
+          "link_flags": "-framework ApplicationServices -framework CoreFoundation",
+        },
+      ]
+    Some("linux") =>
+      [
+        {
+          "package": "moonbit-community/proton_global_hotkey",
+          "link_flags": pkg_config("--libs"),
+        },
+      ]
+    _ => []
+  }
+  let output : Json = {
+    "link_configs": links,
+    "vars": {
+      "LINUX_STUB_FLAGS": if os == Some("linux") {
+        pkg_config("--cflags")
+      } else {
+        ""
+      },
+    },
+  }
+  println(output.stringify())
+}

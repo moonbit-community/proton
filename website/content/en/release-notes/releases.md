@@ -4,6 +4,8 @@
 
 Rebuilt Windows desktop applications open without a separate console window.
 
+Native builds of Proton and its system-capability modules now run their build scripts with MoonBit. Node.js is only needed when the frontend tooling requires it.
+
 ## 0.11.0
 
 `frontend.before_dev` now takes an executable and literal arguments. Migrate
