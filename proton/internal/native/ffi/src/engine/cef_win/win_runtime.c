@@ -630,6 +630,30 @@ int32_t proton_engine_runtime_destroy(proton_engine_runtime_t *runtime,
   return PROTON_OK;
 }
 
+static void proton_engine_run_cef_message_loop_work(void) {
+  if (!g_proton_cef_initialized || g_proton_engine_multi_threaded_message_loop ||
+      InterlockedCompareExchange(&g_proton_engine_message_pump_active, 0, 0) !=
+          0) {
+    return;
+  }
+  InterlockedExchange(&g_proton_engine_message_pump_active, 1);
+  cef_do_message_loop_work();
+  InterlockedExchange(&g_proton_engine_message_pump_active, 0);
+}
+
+/* Win32's native sizing loop dispatches messages without returning to the host
+ * loop. Pump CEF from that loop so Chromium can reflow and present each new
+ * browser size before the pointer is released. */
+void proton_engine_pump_cef_message_loop(void) {
+  if (!g_proton_cef_initialized || g_proton_engine_multi_threaded_message_loop ||
+      InterlockedCompareExchange(&g_proton_engine_message_pump_active, 0, 0) !=
+          0) {
+    return;
+  }
+  proton_engine_reset_scheduled_pump();
+  proton_engine_run_cef_message_loop_work();
+}
+
 int32_t proton_engine_runtime_do_message_loop_work(
     proton_engine_runtime_t *runtime,
     char *error,
@@ -638,17 +662,13 @@ int32_t proton_engine_runtime_do_message_loop_work(
     proton_engine_set_message(error, error_len, "runtime is not initialized");
     return PROTON_ERR_NOT_INITIALIZED;
   }
-  InterlockedExchange(&g_proton_engine_message_pump_active, 1);
   proton_engine_reset_scheduled_pump();
   MSG msg;
   while (PeekMessageW(&msg, NULL, 0, 0, PM_REMOVE)) {
     TranslateMessage(&msg);
     DispatchMessageW(&msg);
   }
-  if (!g_proton_engine_multi_threaded_message_loop) {
-    cef_do_message_loop_work();
-  }
-  InterlockedExchange(&g_proton_engine_message_pump_active, 0);
+  proton_engine_run_cef_message_loop_work();
   return PROTON_OK;
 }
 
@@ -684,18 +704,13 @@ int32_t proton_engine_host_loop_poll(int32_t timeout_ms,
      The reset comes before the CEF check because the pump event is
      manual-reset: a wakeup that arrived before the first runtime existed would
      otherwise leave every later wait returning immediately. */
-  InterlockedExchange(&g_proton_engine_message_pump_active, 1);
   proton_engine_reset_scheduled_pump();
   MSG msg;
   while (PeekMessageW(&msg, NULL, 0, 0, PM_REMOVE)) {
     TranslateMessage(&msg);
     DispatchMessageW(&msg);
   }
-  if (g_proton_cef_initialized &&
-      !g_proton_engine_multi_threaded_message_loop) {
-    cef_do_message_loop_work();
-  }
-  InterlockedExchange(&g_proton_engine_message_pump_active, 0);
+  proton_engine_run_cef_message_loop_work();
   return PROTON_OK;
 }
 

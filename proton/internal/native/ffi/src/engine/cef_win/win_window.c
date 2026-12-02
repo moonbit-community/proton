@@ -438,6 +438,16 @@ static LRESULT CALLBACK proton_engine_window_proc(HWND hwnd,
       }
     }
     break;
+  case WM_ENTERSIZEMODAL:
+    if (window != NULL) {
+      window->sizing_modal_loop = 1;
+    }
+    return 0;
+  case WM_EXITSIZEMODAL:
+    if (window != NULL) {
+      window->sizing_modal_loop = 0;
+    }
+    return 0;
   case WM_SIZE:
     if (window != NULL) {
       proton_engine_resize_browser(window, LOWORD(lparam), HIWORD(lparam));
@@ -447,6 +457,9 @@ static LRESULT CALLBACK proton_engine_window_proc(HWND hwnd,
       }
       proton_engine_signal_wait_source(window->runtime,
                                        PROTON_WAIT_PLATFORM);
+      if (window->sizing_modal_loop) {
+        proton_engine_pump_cef_message_loop();
+      }
     }
     return 0;
   case WM_SIZING:
@@ -659,6 +672,7 @@ static LRESULT CALLBACK proton_engine_window_proc(HWND hwnd,
         EnableWindow(window->parent_hwnd, TRUE);
       }
       window->closed = 1;
+      window->sizing_modal_loop = 0;
       window->hwnd = NULL;
     }
     return 0;

@@ -148,3 +148,13 @@ extern "C" fn browser_focus_test() -> Int32 = "proton_test_window_browser_focus"
 test "frame focus reaches CEF and restores the previously focused view" {
   assert_eq(browser_focus_test(), 0)
 }
+
+///|
+#cfg(platform="windows")
+extern "C" fn modal_resize_test() -> Int32 = "proton_test_window_modal_resize"
+
+///|
+#cfg(platform="windows")
+test "native sizing keeps the browser child resized throughout the modal loop" {
+  assert_eq(modal_resize_test(), 0)
+}
