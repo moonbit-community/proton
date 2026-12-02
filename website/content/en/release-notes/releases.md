@@ -1,5 +1,9 @@
 # Release Notes
 
+## Unreleased
+
+Rebuilt Windows desktop applications open without a separate console window.
+
 ## 0.11.0
 
 `frontend.before_dev` now takes an executable and literal arguments. Migrate

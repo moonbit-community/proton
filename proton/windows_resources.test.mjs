@@ -75,10 +75,11 @@ test("real SDK compiles Unicode paths and changing content changes linker input"
 
   const config = createNativeLinkConfig({ PROTON_WINDOWS_APP_RESOURCE: request });
   const app = config.link_configs.find(entry => entry.package === "moonbit-community/proton");
-  assert.equal(app.link_flags, `"${second.replace(/\\/g, "/")}"`);
+  assert.equal(app.link_flags, `/SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup "${second.replace(/\\/g, "/")}"`);
   const ffi = config.link_configs.find(entry => entry.package.endsWith("/internal/native/ffi"));
   assert.ok(!ffi.link_flags.includes(second.replace(/\\/g, "/")));
   const removed = createNativeLinkConfig({ PROTON_WINDOWS_APP_RESOURCE: "null" });
-  assert.ok(!removed.link_configs.some(entry => entry.package === "moonbit-community/proton"));
+  assert.equal(removed.link_configs.find(entry => entry.package === "moonbit-community/proton").link_flags,
+    "/SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup");
   assert.deepEqual(fs.readdirSync(path.join(root, "resources")).sort(), [path.basename(first), path.basename(second)].sort());
 });

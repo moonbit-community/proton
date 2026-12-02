@@ -29,7 +29,7 @@ function run(command, args, cwd = root) {
   });
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(`${command} ${args.join(" ")} failed (${result.status}):\n${result.stdout}\n${result.stderr}`);
-  return result.stdout;
+  return result;
 }
 
 function cli(...args) {
@@ -43,6 +43,7 @@ function resources(executable) {
   const pe = bytes.readUInt32LE(0x3c);
   assert.equal(bytes.toString("ascii", pe, pe + 4), "PE\0\0");
   const optional = pe + 24;
+  assert.equal(bytes.readUInt16LE(optional + 68), 2, `${executable} must use the Windows GUI subsystem`);
   const magic = bytes.readUInt16LE(optional);
   assert.ok(magic === 0x20b || magic === 0x10b);
   const directories = optional + (magic === 0x20b ? 112 : 96);
@@ -101,7 +102,7 @@ try {
   run(findResourceCompiler(env), ["/nologo", "/fo", "fixture.res", "fixture.rc"], app);
   const fixtureLink = JSON.stringify(`"${path.join(app, "fixture.res").replace(/\\/g, "/")}"`);
   fs.writeFileSync(path.join(app, "moon.pkg"), `import { "moonbit-community/proton" }\npkgtype(kind: "executable")\nsupported_targets = "native"\noptions(link: { "native": { "cc-link-flags": ${fixtureLink} } })\n`);
-  fs.writeFileSync(path.join(app, "main.mbt"), '///|\nfn main {\n  println(@proton.resource_dir())\n}\n');
+  fs.writeFileSync(path.join(app, "main.mbt"), '///|\nfn main {\n  println("proton-smoke-stdout " + @proton.resource_dir())\n  eprintln("proton-smoke-stderr")\n}\n');
   const config = { identifier: "dev.proton.icon-smoke", backend: { path: ".", package: "." }, package: { product_name: "Icon Smoke", version: "1.0.0", icons: ["application icon.ico"], formats: ["app"], output: "dist" } };
   const writeConfig = () => fs.writeFileSync(path.join(app, "proton.project.json"), JSON.stringify(config));
   const icon = path.join(app, "application icon.ico");
@@ -124,12 +125,15 @@ try {
   writeConfig();
   cli("build");
   assert.deepEqual(iconResources(exe), []);
+  const dev = cli("dev");
+  assert.match(dev.stdout, /proton-smoke-stdout /);
+  assert.match(dev.stderr, /proton-smoke-stderr/);
   console.log("Packaging with an --icon override through the Wasm CLI...");
   cli("package", "--format", "app", "--icon", icon);
   const packaged = path.join(app, "dist/icon-smoke/icon-smoke.exe");
   assert.equal(iconResources(packaged).filter(entry => entry.ids[0] === 3).length, 2);
   assert.deepEqual(iconResources(path.join(app, "dist/icon-smoke/cef_process.exe")), []);
-  assert.ok(run(packaged, [], app).trim().length > 0);
+  assert.match(run(packaged, [], app).stdout, /proton-smoke-stdout /);
   const inspect = path.join(root, "read-icon.ps1");
   fs.writeFileSync(inspect, `param([string]$Executable)
 $ErrorActionPreference = 'Stop'

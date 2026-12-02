@@ -146,10 +146,11 @@ export function createNativeLinkConfig(env = process.env) {
       env.PROTON_WINDOWS_APP_RESOURCE ?? process.env.PROTON_WINDOWS_APP_RESOURCE,
       { ...process.env, ...env },
     );
-    if (resource !== undefined) {
-      // The public app facade is not imported by the CEF subprocess executable.
-      linkConfigs.push({ package: "moonbit-community/proton", link_flags: quote(resource) });
-    }
+    // Use MoonBit's main entry point for GUI applications launched from Explorer.
+    linkConfigs.push({
+      package: "moonbit-community/proton",
+      link_flags: appendFlags("/SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup", resource ? quote(resource) : ""),
+    });
   }
   return {
     vars: {
