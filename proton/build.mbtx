@@ -2,6 +2,7 @@
 import {
   "moonbitlang/core/async/fs" @async_fs,
   "moonbitlang/core/async/process",
+  "moonbitlang/core/async/os_error",
   "moonbitlang/core/env",
   "moonbitlang/core/json",
   "moonbitlang/core/path",
@@ -119,52 +120,36 @@ async fn resource_compiler(arch : String) -> String {
 }
 
 ///|
-fn valid_icon(bytes : Bytes) -> Bool {
-  guard bytes.length() >= 6 &&
-    bytes.unsafe_read_uint16_le(0) == 0 &&
-    bytes.unsafe_read_uint16_le(2) == 1 else {
-    return false
-  }
-  let count = bytes.unsafe_read_uint16_le(4).to_int()
-  let directory_end = 6 + count * 16
-  guard count > 0 && bytes.length() >= directory_end else { return false }
-  for i in 0..<count {
-    let entry = 6 + i * 16
-    let size = bytes.unsafe_read_uint32_le(entry + 8).to_int64()
-    let offset = bytes.unsafe_read_uint32_le(entry + 12).to_int64()
-    if size == 0 ||
-      offset < directory_end.to_int64() ||
-      offset + size > bytes.length().to_int64() {
-      return false
-    }
-  }
-  true
+#derive(FromJson)
+struct WindowsAppResource {
+  icon : String
+  output_dir : String
 }
 
 ///|
-async fn compile_icon(arch : String) -> String? {
-  guard @env.get_env_var("PROTON_WINDOWS_APP_RESOURCE") is Some(request) else {
-    return None
+async fn windows_app_flags(arch : String) -> String {
+  let gui = "/SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup"
+  let request = @env.get_env_var("PROTON_WINDOWS_APP_RESOURCE").unwrap_or(
+    "null",
+  )
+  match @json.parse(request) {
+    Null => gui
+    json => {
+      let { icon, output_dir, } : WindowsAppResource = @json.from_json(json)
+      gui + " " + quote(compile_icon(arch, icon, output_dir))
+    }
   }
-  let resource = @json.parse(request)
-  if resource is Null {
-    return None
-  }
-  guard resource is { "icon": String(icon), "output_dir": String(dir), .. } &&
-    @path.Path(icon).is_absolute() &&
-    @path.Path(dir).is_absolute() else {
-    fail(
-      "PROTON_WINDOWS_APP_RESOURCE requires absolute icon and output_dir paths",
-    )
-  }
+}
+
+///|
+async fn compile_icon(arch : String, icon : String, dir : String) -> String {
   let bytes = @async_fs.read_binary(icon)
-  guard valid_icon(bytes) else { fail("Invalid Windows ICO: \{icon}") }
   let hash = @crypto.SHA256::new()
   hash.update(b"proton-windows-icon-v1\x00")
   hash.update(bytes)
   let output = "\{dir}/\{@crypto.bytes_to_hex_string(hash.finalize())}.res"
   if regular_file(output) {
-    return Some(output)
+    return output
   }
   let rc = resource_compiler(arch)
   @async_fs.mkdir(dir, recursive=true, allow_existing=true)
@@ -183,24 +168,20 @@ async fn compile_icon(arch : String) -> String? {
     rc,
     ["/nologo", "/fo", "app.res", "app.rc"],
     cwd=stage,
-    stdout=Collect,
-    stderr=DuplicateStdout,
+    stdout=Stderr,
     no_console_window=true,
   )
   guard result.exit_code == 0 else {
     fail(
-      "Windows icon compilation failed (\{result.exit_code}): \{result.stdout_text()}",
+      "Windows icon compilation failed for \{icon} (rc.exe exited with \{result.exit_code})",
     )
   }
-  let compiled = "\{stage}/app.res"
-  @async_fs.rename(compiled, output, replace=false) catch {
-    err =>
-      if !regular_file(output) ||
-        @async_fs.read_binary(output) != @async_fs.read_binary(compiled) {
-        raise err
-      }
+  // A concurrent build of the same icon can publish this cache entry first.
+  @async_fs.rename("\{stage}/app.res", output, replace=false) catch {
+    @os_error.OsError(AlreadyExists, ..) => ()
+    err => raise err
   }
-  Some(output)
+  output
 }
 
 ///|
@@ -255,12 +236,10 @@ async fn main {
         "-framework Cocoa -framework AppKit -framework Foundation -framework UserNotifications -framework AVFoundation -framework ApplicationServices -framework CoreFoundation -framework Security -lc++",
       )
     "windows" => {
-      let gui = "/SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup"
-      let flags = match compile_icon(arch) {
-        Some(path) => gui + " " + quote(path)
-        None => gui
-      }
-      links.push({ "package": "moonbit-community/proton", "link_flags": flags })
+      links.push({
+        "package": "moonbit-community/proton",
+        "link_flags": windows_app_flags(arch),
+      })
       (
         common,
         "",

@@ -54,16 +54,11 @@ test("bootstrap reads the environment without parsing stdin", () => {
 test("no icon needs no SDK and keeps the GUI subsystem", () => {
   assert.equal(appFlags(undefined), gui);
   assert.equal(appFlags(null), gui);
-  assert.throws(() => config({ icon: "relative.ico", output_dir: "relative" }), /absolute/);
 });
 
-test("missing and malformed icons fail before invoking the compiler", t => {
+test("missing icon and missing SDK report the unavailable input", t => {
   const request = fixture(t);
   assert.throws(() => config(request), /application icon\.ico/);
-  for (const bytes of [Buffer.from("not an ICO"), iconBytes(255).subarray(0, 100)]) {
-    fs.writeFileSync(request.icon, bytes);
-    assert.throws(() => config(request), /Invalid Windows ICO/);
-  }
   fs.writeFileSync(request.icon, iconBytes(255));
   assert.throws(() => config(request, { PATH: "", WindowsSdkDir: "", "ProgramFiles(x86)": "" }), /rc.exe from the Windows SDK/);
 });
@@ -95,6 +90,9 @@ function cachedResource(request) {
 
 test("real SDK embeds Unicode icon paths and reuses content-keyed resources", { skip: process.platform !== "win32" }, t => {
   const request = fixture(t);
+  fs.writeFileSync(request.icon, "not an ICO");
+  assert.throws(() => config(request), /Windows icon compilation failed for .*application icon\.ico/);
+  assert.deepEqual(fs.readdirSync(request.output_dir), []);
   const outputs = [];
   for (const color of [255, 128]) {
     fs.writeFileSync(request.icon, iconBytes(color));
