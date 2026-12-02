@@ -27,19 +27,17 @@ struct Requirements {
 }
 
 ///|
-fn env(name : String) -> String {
-  @env.get_env_var(name).unwrap_or("")
-}
-
-///|
 fn quote(path : String) -> String {
   "\"" + path.replace_all(old="\\", new="/") + "\""
 }
 
 ///|
 fn store_root(windows : Bool) -> String raise {
-  let configured = env("PROTON_RUNTIME_STORE").trim().to_owned()
-  if configured != "" {
+  if @env.get_env_var("PROTON_RUNTIME_STORE").map(value => {
+      value.trim().to_owned()
+    })
+    is Some(configured) &&
+    configured != "" {
     guard @path.Path(configured).is_absolute() else {
       fail("PROTON_RUNTIME_STORE must be an absolute path")
     }
@@ -51,8 +49,8 @@ fn store_root(windows : Bool) -> String raise {
     ["HOME", "USERPROFILE"]
   }
   for name in homes {
-    let home = env(name).trim()
-    if home != "" {
+    if @env.get_env_var(name).map(value => value.trim()) is Some(home) &&
+      home != "" {
       return @path.Path("\{home}/.proton/store").resolve().to_string()
     }
   }
@@ -68,19 +66,24 @@ async fn regular_file(path : String) -> Bool {
 
 ///|
 async fn resource_compiler(arch : String) -> String {
-  for directory in env("PATH").split(@path.delimiter.to_string()) {
-    let dir = directory.trim(chars="\"")
-    if dir != "" && regular_file("\{dir}/rc.exe") {
-      return "\{dir}/rc.exe"
+  if @env.get_env_var("PATH") is Some(path) {
+    for directory in path.split(@path.delimiter.to_string()) {
+      let dir = directory.trim(chars="\"")
+      if dir != "" && regular_file("\{dir}/rc.exe") {
+        return "\{dir}/rc.exe"
+      }
     }
   }
   let roots = []
-  if env("WindowsSdkDir") != "" {
-    roots.push(env("WindowsSdkDir"))
+  if @env.get_env_var("WindowsSdkDir") is Some(dir) && dir != "" {
+    roots.push(dir)
   }
-  if env("ProgramFiles(x86)") != "" {
-    roots.push(env("ProgramFiles(x86)") + "/Windows Kits/10")
+  if @env.get_env_var("ProgramFiles(x86)") is Some(dir) && dir != "" {
+    roots.push(dir + "/Windows Kits/10")
   }
+  let sdk_version = @env.get_env_var("WindowsSDKVersion").map(value => {
+    value.trim_end(chars="/\\")
+  })
   for root in roots {
     let bin = "\{root}/bin"
     if !@async_fs.exists(bin) {
@@ -101,9 +104,8 @@ async fn resource_compiler(arch : String) -> String {
     }
     versions.sort_by((a, b) => b.0.compare(a.0))
     let names = versions.map(v => v.1)
-    let configured = env("WindowsSDKVersion").trim_end(chars="/\\").to_owned()
-    if configured != "" {
-      names.insert(0, configured)
+    if sdk_version is Some(version) && version != "" {
+      names.insert(0, version.to_owned())
     }
     for name in names {
       for tool_arch in [arch, "x86"] {
@@ -129,9 +131,9 @@ struct WindowsAppResource {
 ///|
 async fn windows_app_flags(arch : String) -> String {
   let gui = "/SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup"
-  let request = @env.get_env_var("PROTON_WINDOWS_APP_RESOURCE").unwrap_or(
-    "null",
-  )
+  guard @env.get_env_var("PROTON_WINDOWS_APP_RESOURCE") is Some(request) else {
+    return gui
+  }
   match @json.parse(request) {
     Null => gui
     json => {
@@ -196,12 +198,12 @@ async fn pkg_config(option : String) -> String {
 
 ///|
 async fn main {
-  if env("PROTON_CEF_SETUP_BOOTSTRAP") == "1" {
+  if @env.get_env_var("PROTON_CEF_SETUP_BOOTSTRAP") == Some("1") {
     println(({ "vars": {}, "link_configs": [] } : Json).stringify())
     return
   }
-  let os = env("MOON_HOST_OS")
-  let arch = match env("MOON_HOST_ARCH") {
+  let os = @env.get_env_var("MOON_HOST_OS").unwrap()
+  let arch = match @env.get_env_var("MOON_HOST_ARCH").unwrap() {
     "aarch64" => "arm64"
     "x86_64" => "x64"
     other => other
@@ -212,7 +214,9 @@ async fn main {
     other => other
   }
   let platform = "\{platform_os}-\{arch}"
-  let module_dir = @path.Path(env("MOON_MOD")).dirname().to_string()
+  let module_dir = @path.Path(@env.get_env_var("MOON_MOD").unwrap())
+    .dirname()
+    .to_string()
   let requirements : Requirements = @json.from_json(
     @json.parse(
       @async_fs.read_text("\{module_dir}/cef_requirements.generated.json"),
