@@ -4,6 +4,8 @@ The Proton CLI packages a project into a distributable containing its executable
 
 Field types and defaults are defined in [Configuration](../configuration/project.md).
 
+**Unreleased.** Windows executables built with Proton use the GUI subsystem. After upgrading the Proton dependency, rebuild and repackage the application to pick up this behavior.
+
 ## Platform overrides
 
 Each platform object accepts `formats`, `resources` and `sign`. Windows additionally accepts `nsis_install_mode`; macOS accepts `minimum_system_version`. A platform format list replaces the shared list. Platform resources are combined with shared resources. Path values use the project configuration directory as their base.
