@@ -90,17 +90,18 @@ async fn resource_compiler(arch : String) -> String {
       continue
     }
     // Prefer the selected SDK, then try installed SDKs in numeric version order.
-    let versions : Array[(Array[Int32], String)] = []
+    let versions = []
     for name in @async_fs.readdir(bin) {
-      if !name.iter().all(c => c == '.' || (c >= '0' && c <= '9')) {
+      guard name =~ re"^[0-9]+(\.[0-9]+)+$" &&
+        @async_fs.kind("\{bin}/\{name}") is Directory else {
         continue
       }
-      let parts = name.split(".").collect().map(x => @string.parse_int(x)) catch {
-          _ => continue
-        }
-      if parts.length() >= 2 && @async_fs.kind("\{bin}/\{name}") is Directory {
-        versions.push((parts, name))
+      let parts = [
+        for part in name.split(".") => @string.parse_int(part)
+      ] catch {
+        _ => continue
       }
+      versions.push((parts, name))
     }
     versions.sort_by((a, b) => b.0.compare(a.0))
     let names = versions.map(v => v.1)
