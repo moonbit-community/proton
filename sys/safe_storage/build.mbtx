@@ -6,16 +6,13 @@ import {
 
 ///|
 fn main {
-  let os = @env.get_env_var("MOON_HOST_OS")
-  let links : Array[Json] = match os {
-    Some("macos") =>
-      [
-        {
-          "package": "moonbit-community/proton_safe_storage",
-          "link_flags": "-framework Security -framework CoreFoundation",
-        },
-      ]
-    _ => []
+  let links : Array[Json] = []
+  if @env.get_env_var("MOON_HOST_OS") == Some("macos") {
+    let flags = "-framework Security -framework CoreFoundation"
+    links.push({
+      "package": "moonbit-community/proton_safe_storage",
+      "link_flags": flags,
+    })
   }
   let output : Json = { "link_configs": links }
   println(output.stringify())

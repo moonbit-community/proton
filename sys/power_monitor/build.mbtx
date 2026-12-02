@@ -6,42 +6,29 @@ import {
 ---
 
 ///|
-async fn pkg_config(option : String) -> String {
-  @process.run("pkg-config", [option, "gio-2.0"], stdout=Collect, accepted_exit_code=code => {
-    code == 0
-  })
-  .stdout_text()
-  .trim()
-  .to_owned()
-}
-
-///|
 async fn main {
-  let os = @env.get_env_var("MOON_HOST_OS")
-  let links : Array[Json] = match os {
-    Some("macos") =>
-      [
-        {
-          "package": "moonbit-community/proton_power_monitor",
-          "link_flags": "-framework CoreGraphics -framework IOKit -framework CoreFoundation",
-        },
-      ]
-    _ => []
+  let pkg = "moonbit-community/proton_power_monitor"
+  let links : Array[Json] = []
+  let (mac, linux) = match @env.get_env_var("MOON_HOST_OS") {
+    Some("macos") => {
+      links.push({
+        "package": pkg,
+        "link_flags": "-framework CoreGraphics -framework IOKit -framework CoreFoundation",
+      })
+      ("-fblocks", "")
+    }
+    Some("linux") => {
+      let result = @process.run(
+        "pkg-config",
+        ["--cflags", "gio-2.0"],
+        stdout=Collect,
+        accepted_exit_code=code => code == 0,
+      )
+      ("", result.stdout_text().trim().to_owned())
+    }
+    _ => ("", "")
   }
-  let output : Json = {
-    "link_configs": links,
-    "vars": {
-      "MACOS_STUB_FLAGS": if os == Some("macos") {
-        "-fblocks"
-      } else {
-        ""
-      },
-      "LINUX_STUB_FLAGS": if os == Some("linux") {
-        pkg_config("--cflags")
-      } else {
-        ""
-      },
-    },
-  }
+  let vars : Json = { "MACOS_STUB_FLAGS": mac, "LINUX_STUB_FLAGS": linux }
+  let output : Json = { "link_configs": links, "vars": vars }
   println(output.stringify())
 }

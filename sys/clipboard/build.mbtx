@@ -6,26 +6,19 @@ import {
 
 ///|
 fn main {
-  let os = @env.get_env_var("MOON_HOST_OS")
-  let links : Array[Json] = match os {
-    Some("macos") =>
-      [
-        {
-          "package": "moonbit-community/proton_clipboard",
-          "link_flags": "-framework AppKit",
-        },
-      ]
-    _ => []
+  let links : Array[Json] = []
+  let mac = @env.get_env_var("MOON_HOST_OS") == Some("macos")
+  if mac {
+    let flags = "-framework AppKit"
+    links.push({
+      "package": "moonbit-community/proton_clipboard",
+      "link_flags": flags,
+    })
   }
+  let stub = if mac { "-ObjC" } else { "" }
   let output : Json = {
     "link_configs": links,
-    "vars": {
-      "MACOS_STUB_FLAGS": if os == Some("macos") {
-        "-ObjC"
-      } else {
-        ""
-      },
-    },
+    "vars": { "MACOS_STUB_FLAGS": stub },
   }
   println(output.stringify())
 }

@@ -7,43 +7,29 @@ import {
 
 ///|
 async fn pkg_config(option : String) -> String {
-  @process.run("pkg-config", [option, "gtk+-3.0"], stdout=Collect, accepted_exit_code=code => {
+  let args = [option, "gtk+-3.0"]
+  let result = @process.run("pkg-config", args, stdout=Collect, accepted_exit_code=code => {
     code == 0
   })
-  .stdout_text()
-  .trim()
-  .to_owned()
+  result.stdout_text().trim().to_owned()
 }
 
 ///|
 async fn main {
-  let os = @env.get_env_var("MOON_HOST_OS")
-  let links : Array[Json] = match os {
-    Some("macos") =>
-      [
-        {
-          "package": "moonbit-community/proton_tray",
-          "link_flags": "-Wl,-needed_framework,AppKit",
-        },
-      ]
+  let pkg = "moonbit-community/proton_tray"
+  let (flags, stub) = match @env.get_env_var("MOON_HOST_OS") {
+    Some("macos") => (Some("-Wl,-needed_framework,AppKit"), "")
     Some("linux") =>
-      [
-        {
-          "package": "moonbit-community/proton_tray",
-          "link_flags": pkg_config("--libs") + " -ldl",
-        },
-      ]
-    _ => []
+      (Some(pkg_config("--libs") + " -ldl"), pkg_config("--cflags"))
+    _ => (None, "")
+  }
+  let links : Array[Json] = []
+  if flags is Some(link_flags) {
+    links.push({ "package": pkg, "link_flags": link_flags })
   }
   let output : Json = {
     "link_configs": links,
-    "vars": {
-      "LINUX_STUB_FLAGS": if os == Some("linux") {
-        pkg_config("--cflags")
-      } else {
-        ""
-      },
-    },
+    "vars": { "LINUX_STUB_FLAGS": stub },
   }
   println(output.stringify())
 }

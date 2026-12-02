@@ -7,50 +7,30 @@ import {
 
 ///|
 async fn pkg_config(option : String) -> String {
-  @process.run("pkg-config", [option, "x11", "xrandr >= 1.5"], stdout=Collect, accepted_exit_code=code => {
+  let args = [option, "x11", "xrandr >= 1.5"]
+  let result = @process.run("pkg-config", args, stdout=Collect, accepted_exit_code=code => {
     code == 0
   })
-  .stdout_text()
-  .trim()
-  .to_owned()
+  result.stdout_text().trim().to_owned()
 }
 
 ///|
 async fn main {
-  let os = @env.get_env_var("MOON_HOST_OS")
-  let links : Array[Json] = match os {
+  let pkg = "moonbit-community/proton_screen_monitor"
+  let (flags, stub) = match @env.get_env_var("MOON_HOST_OS") {
     Some("macos") =>
-      [
-        {
-          "package": "moonbit-community/proton_screen_monitor",
-          "link_flags": "-framework CoreGraphics -framework CoreFoundation",
-        },
-      ]
-    Some("windows") =>
-      [
-        {
-          "package": "moonbit-community/proton_screen_monitor",
-          "link_flags": "shcore.lib user32.lib gdi32.lib",
-        },
-      ]
-    Some("linux") =>
-      [
-        {
-          "package": "moonbit-community/proton_screen_monitor",
-          "link_flags": pkg_config("--libs"),
-        },
-      ]
-    _ => []
+      (Some("-framework CoreGraphics -framework CoreFoundation"), "")
+    Some("windows") => (Some("shcore.lib user32.lib gdi32.lib"), "")
+    Some("linux") => (Some(pkg_config("--libs")), pkg_config("--cflags"))
+    _ => (None, "")
+  }
+  let links : Array[Json] = []
+  if flags is Some(link_flags) {
+    links.push({ "package": pkg, "link_flags": link_flags })
   }
   let output : Json = {
     "link_configs": links,
-    "vars": {
-      "LINUX_STUB_FLAGS": if os == Some("linux") {
-        pkg_config("--cflags")
-      } else {
-        ""
-      },
-    },
+    "vars": { "LINUX_STUB_FLAGS": stub },
   }
   println(output.stringify())
 }
