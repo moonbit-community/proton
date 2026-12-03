@@ -56,7 +56,7 @@ These objects have distinct lifetimes: a page can reload or its renderer can ter
 
 ## Execution and communication boundaries
 
-Native UI objects are managed by their creating thread. Proton connects native event processing to the `moonbitlang/async` external event loop: native callbacks enqueue records and wake the scheduler, then MoonBit handles events and application callbacks. Asynchronous application tasks can yield execution, but expensive synchronous work still occupies the host event loop.
+Native UI objects are managed by their creating thread. Proton connects native event processing to the `moonbitlang/core/async` external event loop: native callbacks enqueue records and wake the scheduler, then MoonBit handles events and application callbacks. Asynchronous application tasks can yield execution, but expensive synchronous work still occupies the host event loop.
 
 The synchronous navigation decision is the exception: it calls the page policy directly on the owner/UI thread before navigation proceeds. It cannot suspend or raise and must return promptly; it does not run a nested event loop.
 

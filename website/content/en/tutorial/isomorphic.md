@@ -1,6 +1,6 @@
 # Build a complete Todo application
 
-This tutorial uses Proton 0.8.0. `dev`, `build`, and `package` prepare the
+This tutorial uses Proton 0.11.1. `dev`, `build`, and `package` prepare the
 environment automatically. Use `proton_cli setup` only to prepare it in advance.
 See [environment requirements](../introduction/installation.md) for prerequisites.
 
@@ -32,7 +32,7 @@ cd todo-app
 ```
 
 Keep all `moonbit-community/proton` and `moonbit-community/proton_*` requirements
-in `shared/moon.mod`, `backend/moon.mod`, and `frontend/moon.mod` on `0.8.0`,
+in `shared/moon.mod`, `backend/moon.mod`, and `frontend/moon.mod` on `0.11.1`,
 matching the CLI. Update older generated requirements before continuing:
 
 ```sh
@@ -101,9 +101,10 @@ Append to **`shared/todo_contract.mbt`**:
 
 ```moonbit
 ///|
+#derive(ToJson, FromJson)
 pub(all) struct SetAllCompletedRequest {
   completed : Bool
-} derive(ToJson, FromJson)
+}
 
 ///|
 pub extend SetAllCompletedRequest with ToJson::{to_json}
