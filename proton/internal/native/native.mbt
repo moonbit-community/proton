@@ -2562,35 +2562,6 @@ pub fn Window::navigation_history(
 }
 
 ///|
-/// Inserts `css` into the main page and returns the key that removes it again.
-pub fn Window::insert_page_css(
-  self : Window,
-  css : String,
-) -> Int64 raise NativeError {
-  let key = Ref(0L)
-  check_status(
-    @native_ffi.proton_window_insert_page_css_ffi(
-      self.live_handle(),
-      @ffi.to_cstr(css),
-      key,
-    ),
-  )
-  key.val
-}
-
-///|
-/// Removes a stylesheet inserted earlier in the same document. Removing a key
-/// that the current document never inserted is a no-op.
-pub fn Window::remove_page_css(
-  self : Window,
-  key : Int64,
-) -> Unit raise NativeError {
-  check_status(
-    @native_ffi.proton_window_remove_page_css_ffi(self.live_handle(), key),
-  )
-}
-
-///|
 /// Returns whether the main browser currently owns web-content focus.
 pub fn Window::browser_is_focused(self : Window) -> Bool raise NativeError {
   let focused : Ref[Int32] = { val: 0, }
@@ -2658,10 +2629,7 @@ pub fn Contents::print_to_pdf(
     settings.margin_left < 0.0 {
     raise invalid_argument("PDF margins are invalid")
   }
-  let (window, view) = match self {
-    PrimaryPage(window) => (window.live_handle(), @native_ffi.view_null())
-    ChildView(view) => (@native_ffi.window_null(), view.live_handle())
-  }
+  let (window, view) = self.live_handles()
   let out_request_id : Ref[Int32] = { val: 0, }
   check_status(
     @native_ffi.contents_print_to_pdf(
@@ -2713,60 +2681,6 @@ pub fn Contents::print_to_pdf(
     ),
   )
   out_request_id.val
-}
-
-///|
-pub fn Window::find_in_page(
-  self : Window,
-  text : String,
-  forward : Bool,
-  match_case : Bool,
-  find_next : Bool,
-) -> Int32 raise NativeError {
-  if text.is_empty() {
-    raise invalid_argument("find text must not be empty")
-  }
-  let request_id : Ref[Int32] = { val: 0, }
-  check_status(
-    @native_ffi.proton_window_find_in_page_ffi(
-      self.live_handle(),
-      @ffi.to_cstr(text),
-      if forward {
-        1
-      } else {
-        0
-      },
-      if match_case {
-        1
-      } else {
-        0
-      },
-      if find_next {
-        1
-      } else {
-        0
-      },
-      request_id,
-    ),
-  )
-  request_id.val
-}
-
-///|
-pub fn Window::stop_find_in_page(
-  self : Window,
-  clear_selection : Bool,
-) -> Unit raise NativeError {
-  check_status(
-    @native_ffi.proton_window_stop_find_in_page_ffi(
-      self.live_handle(),
-      if clear_selection {
-        1
-      } else {
-        0
-      },
-    ),
-  )
 }
 
 ///|
@@ -3714,34 +3628,6 @@ pub fn View::navigation_history(
 }
 
 ///|
-/// Inserts `css` into the view page and returns the key that removes it again.
-pub fn View::insert_page_css(
-  self : View,
-  css : String,
-) -> Int64 raise NativeError {
-  let key = Ref(0L)
-  check_status(
-    @native_ffi.proton_view_insert_page_css_ffi(
-      self.live_handle(),
-      @ffi.to_cstr(css),
-      key,
-    ),
-  )
-  key.val
-}
-
-///|
-/// Removes a stylesheet inserted earlier in the same view document.
-pub fn View::remove_page_css(
-  self : View,
-  key : Int64,
-) -> Unit raise NativeError {
-  check_status(
-    @native_ffi.proton_view_remove_page_css_ffi(self.live_handle(), key),
-  )
-}
-
-///|
 /// Returns whether this view currently owns web-content focus.
 pub fn View::browser_is_focused(self : View) -> Bool raise NativeError {
   let focused : Ref[Int32] = { val: 0, }
@@ -3762,60 +3648,6 @@ pub fn View::is_devtools_opened(self : View) -> Bool raise NativeError {
     @native_ffi.proton_view_get_devtools_state_ffi(self.live_handle(), opened),
   )
   opened.val != 0
-}
-
-///|
-pub fn View::find_in_page(
-  self : View,
-  text : String,
-  forward : Bool,
-  match_case : Bool,
-  find_next : Bool,
-) -> Int32 raise NativeError {
-  if text.is_empty() {
-    raise invalid_argument("find text must not be empty")
-  }
-  let request_id : Ref[Int32] = { val: 0, }
-  check_status(
-    @native_ffi.proton_view_find_in_page_ffi(
-      self.live_handle(),
-      @ffi.to_cstr(text),
-      if forward {
-        1
-      } else {
-        0
-      },
-      if match_case {
-        1
-      } else {
-        0
-      },
-      if find_next {
-        1
-      } else {
-        0
-      },
-      request_id,
-    ),
-  )
-  request_id.val
-}
-
-///|
-pub fn View::stop_find_in_page(
-  self : View,
-  clear_selection : Bool,
-) -> Unit raise NativeError {
-  check_status(
-    @native_ffi.proton_view_stop_find_in_page_ffi(
-      self.live_handle(),
-      if clear_selection {
-        1
-      } else {
-        0
-      },
-    ),
-  )
 }
 
 ///|

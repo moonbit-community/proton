@@ -8,6 +8,7 @@
 #include "../cef_common/bridge_renderer.h"
 #include "../cef_common/browser_session.h"
 #include "../cef_common/message.h"
+#include "../cef_common/page_commands.h"
 #include "../cef_common/profile_storage.h"
 #include "../cef_common/scheme.h"
 #include "../cef_common/strings.h"
@@ -2107,31 +2108,6 @@ int32_t proton_engine_contents_print_to_pdf(
       margin_bottom, margin_left, page_ranges, display_header_footer,
       header_template, footer_template, generate_tagged_pdf,
       generate_document_outline, out_request_id, error, error_len);
-}
-
-int32_t proton_engine_window_find_in_page(
-    proton_engine_window_t *window, const char *text, int32_t forward,
-    int32_t match_case, int32_t find_next, int32_t *out_request_id,
-    char *error, size_t error_len) {
-  if (window == NULL || window->browser_session == NULL ||
-      proton_engine_window_browser(window) == NULL) {
-    proton_engine_set_message(error, error_len, "browser is not initialized");
-    return PROTON_ERR_NOT_INITIALIZED;
-  }
-  return proton_browser_find_in_page(
-      window->browser_session, proton_engine_window_browser(window), text, forward, match_case,
-      find_next, out_request_id, error, error_len);
-}
-
-int32_t proton_engine_window_stop_find_in_page(
-    proton_engine_window_t *window, int32_t clear_selection, char *error,
-    size_t error_len) {
-  if (window == NULL || proton_engine_window_browser(window) == NULL) {
-    proton_engine_set_message(error, error_len, "browser is not initialized");
-    return PROTON_ERR_NOT_INITIALIZED;
-  }
-  return proton_browser_stop_find_in_page(
-      proton_engine_window_browser(window), clear_selection, error, error_len);
 }
 
 int32_t proton_engine_window_set_audio_muted(
