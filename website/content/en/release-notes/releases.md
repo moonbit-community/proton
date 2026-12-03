@@ -1,6 +1,6 @@
 # Release Notes
 
-## Unreleased
+## 0.11.1
 
 Rebuilt Windows desktop applications open without a separate console window.
 

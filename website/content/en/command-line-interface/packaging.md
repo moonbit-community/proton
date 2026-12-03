@@ -4,7 +4,7 @@ The Proton CLI packages a project into a distributable containing its executable
 
 Field types and defaults are defined in [Configuration](../configuration/project.md).
 
-**Unreleased.** Windows executables built with Proton use the GUI subsystem. After upgrading the Proton dependency, rebuild and repackage the application to pick up this behavior.
+**0.11.1+** Windows executables built with Proton use the GUI subsystem. After upgrading the Proton dependency, rebuild and repackage the application to pick up this behavior.
 
 ## Platform overrides
 

@@ -30,7 +30,7 @@ NSIS is required only for NSIS output. Signing identities and notarization crede
 
 Use the MoonBit `latest` toolchain channel for Proton 0.8.0. Source builds require `moonc` 0.10.19 or newer. Check the installed toolchain with `moon version --all`.
 
-**Unreleased.** Native builds use MoonBit prebuild scripts. Use a MoonBit toolchain with `.mbtx` prebuild support.
+**0.11.1+** Native builds use MoonBit prebuild scripts. Use a MoonBit toolchain with `.mbtx` prebuild support.
 
 MoonBit's binary directory must be on PATH. Minimal applications with inline HTML do not require Warren or Node.js. `moonx`'s deprecated native mode is not required by the documented frontend commands.
 
