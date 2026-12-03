@@ -2110,11 +2110,7 @@ pub fn WebContentsHandle::find_in_page(
   find_next~ : Bool = false,
 ) -> Int32 raise WindowSessionError {
   self.with_target("find in", target => {
-    match target {
-      PrimaryPage(window) =>
-        window.find_in_page(text, forward, match_case, find_next)
-      ChildView(view) => view.find_in_page(text, forward, match_case, find_next)
-    }
+    target.find_in_page(text, forward, match_case, find_next)
   })
 }
 
@@ -2126,10 +2122,7 @@ pub fn WebContentsHandle::stop_find_in_page(
   clear_selection~ : Bool = true,
 ) -> Unit raise WindowSessionError {
   self.with_target("stop find in", target => {
-    match target {
-      PrimaryPage(window) => window.stop_find_in_page(clear_selection)
-      ChildView(view) => view.stop_find_in_page(clear_selection)
-    }
+    target.stop_find_in_page(clear_selection)
   })
 }
 
@@ -2319,12 +2312,7 @@ pub fn WebContentsHandle::insert_css(
   self : WebContentsHandle,
   css : String,
 ) -> Int64 raise WindowSessionError {
-  self.with_target("insert page CSS into", target => {
-    match target {
-      PrimaryPage(window) => window.insert_page_css(css)
-      ChildView(view) => view.insert_page_css(css)
-    }
-  })
+  self.with_target("insert page CSS into", target => target.insert_page_css(css))
 }
 
 ///|
@@ -2335,12 +2323,7 @@ pub fn WebContentsHandle::remove_inserted_css(
   self : WebContentsHandle,
   key : Int64,
 ) -> Unit raise WindowSessionError {
-  self.with_target("remove page CSS from", target => {
-    match target {
-      PrimaryPage(window) => window.remove_page_css(key)
-      ChildView(view) => view.remove_page_css(key)
-    }
-  })
+  self.with_target("remove page CSS from", target => target.remove_page_css(key))
 }
 
 ///|

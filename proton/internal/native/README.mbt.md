@@ -154,6 +154,11 @@ in the shared browser-session implementation. Adding a PDF option therefore
 requires one MoonBit conversion and one FFI declaration, rather than separate
 window and view implementations. Platform signatures still need to match.
 
+Page search and inserted stylesheets also use `Contents` for both targets.
+MoonBit assigns stylesheet keys and quotes the CSS as a JavaScript string.
+The engine executes the script in the current main frame. Search request IDs and
+result events belong to the target browser's native session.
+
 The facade's private `Completion` stores the first result and wakes its waiter.
 PDF and cookie operations share that rule but retain their own request routing,
 shutdown errors, and cancellation cleanup. Cancelling a PDF waiter unregisters

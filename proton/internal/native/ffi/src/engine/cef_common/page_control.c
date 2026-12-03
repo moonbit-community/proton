@@ -51,9 +51,7 @@ int32_t proton_browser_eval(
   return PROTON_OK;
 }
 
-/* Navigation history and inserted page styles are page-level operations, so
-   both the window's main browser and a view's browser run through the helpers
-   below. Chromium's transition flags are folded into the same two fields
+/* Chromium's transition flags are folded into the same two fields
    Electron exposes: a page-transition type and its qualifiers. */
 
 enum {
@@ -126,9 +124,7 @@ static void proton_page_text_append_int(proton_page_text_t *text,
   proton_page_text_append_length(text, buffer, (size_t)written);
 }
 
-/* Escapes a UTF-8 value as a JSON string literal. The payload crosses the
-   private FFI as JSON, so both the navigation history and the generated page
-   script need the same escaping. */
+/* Escapes a navigation history field as a JSON string literal. */
 static void proton_page_text_append_json_string(proton_page_text_t *text,
                                                const char *value) {
   static const char *hex = "0123456789abcdef";
@@ -331,108 +327,6 @@ static int32_t proton_page_navigation_history_json(
   return status;
 }
 
-static int32_t proton_page_execute_script(cef_browser_t *browser,
-                                         const char *script, char *error,
-                                         size_t error_len) {
-  if (browser == NULL) {
-    proton_engine_set_message(error, error_len,
-                              "browser is not initialized");
-    return PROTON_ERR_NOT_INITIALIZED;
-  }
-  cef_frame_t *frame = browser->get_main_frame(browser);
-  if (frame == NULL) {
-    proton_engine_set_message(error, error_len,
-                              "main frame is not available");
-    return PROTON_ERR_ENGINE;
-  }
-  cef_string_t code = {0};
-  cef_string_t url = {0};
-  proton_engine_set_string(&code, script);
-  proton_engine_set_string(&url, "proton://page-css.js");
-  frame->execute_java_script(frame, &code, &url, 1);
-  cef_string_clear(&code);
-  cef_string_clear(&url);
-  frame->base.release((cef_base_ref_counted_t *)frame);
-  return PROTON_OK;
-}
-
-/* Inserted styles live in the current document only, exactly like Electron's
-   insertCSS: the key identifies a style element that a later navigation drops.
-   The counter is only touched on the owner thread. */
-static int64_t g_page_css_next_key = 1;
-
-static void proton_page_css_append_key(proton_page_text_t *script,
-                                      int64_t key) {
-  proton_page_text_append(script, "var key=\"proton-css-");
-  proton_page_text_append_int(script, key);
-  proton_page_text_append(script, "\";");
-}
-
-static int32_t proton_page_insert_css(cef_browser_t *browser, const char *css,
-                                     int64_t *out_key, char *error,
-                                     size_t error_len) {
-  if (out_key == NULL || css == NULL) {
-    proton_engine_set_message(error, error_len,
-                              "inserted CSS needs a stylesheet and a key");
-    return PROTON_ERR_INVALID_ARGUMENT;
-  }
-  *out_key = 0;
-  int64_t key = g_page_css_next_key++;
-  proton_page_text_t script = {0};
-  proton_page_text_append(&script, "(function(){");
-  proton_page_css_append_key(&script, key);
-  proton_page_text_append(
-      &script,
-      "var head=document.head||document.documentElement;if(!head){return;}"
-      "var style=document.querySelector('style[data-proton-css-key=\"'+key+"
-      "'\"]');if(!style){style=document.createElement(\"style\");"
-      "style.setAttribute(\"data-proton-css-key\",key);head.appendChild("
-      "style);}style.textContent=");
-  proton_page_text_append_json_string(&script, css);
-  proton_page_text_append(&script, ";})();");
-  int32_t status = PROTON_OK;
-  if (script.failed || script.data == NULL) {
-    proton_engine_set_message(error, error_len,
-                              "failed to build the style script");
-    status = PROTON_ERR_ENGINE;
-  } else {
-    status = proton_page_execute_script(browser, script.data, error, error_len);
-  }
-  free(script.data);
-  if (status != PROTON_OK) {
-    return status;
-  }
-  *out_key = key;
-  return PROTON_OK;
-}
-
-static int32_t proton_page_remove_css(cef_browser_t *browser, int64_t key,
-                                     char *error, size_t error_len) {
-  if (key <= 0) {
-    proton_engine_set_message(error, error_len,
-                              "inserted CSS key is invalid");
-    return PROTON_ERR_INVALID_ARGUMENT;
-  }
-  proton_page_text_t script = {0};
-  proton_page_text_append(&script, "(function(){");
-  proton_page_css_append_key(&script, key);
-  proton_page_text_append(
-      &script,
-      "var style=document.querySelector('style[data-proton-css-key=\"'+key+"
-      "'\"]');if(style&&style.parentNode){style.parentNode.removeChild("
-      "style);}})();");
-  int32_t status = PROTON_OK;
-  if (script.failed || script.data == NULL) {
-    proton_engine_set_message(error, error_len,
-                              "failed to build the style script");
-    status = PROTON_ERR_ENGINE;
-  } else {
-    status = proton_page_execute_script(browser, script.data, error, error_len);
-  }
-  free(script.data);
-  return status;
-}
-
 int32_t proton_engine_window_navigation_history_json(
     proton_engine_window_t *window, char *buffer, int32_t buffer_len,
     int32_t *out_required_len, char *error, size_t error_len) {
@@ -447,32 +341,4 @@ int32_t proton_engine_view_navigation_history_json(
   return proton_page_navigation_history_json(
       proton_engine_view_browser(view), buffer, buffer_len, out_required_len,
       error, error_len);
-}
-
-int32_t proton_engine_window_insert_page_css(proton_engine_window_t *window,
-                                            const char *css, int64_t *out_key,
-                                            char *error, size_t error_len) {
-  return proton_page_insert_css(proton_engine_window_browser(window), css,
-                                out_key, error, error_len);
-}
-
-int32_t proton_engine_view_insert_page_css(proton_engine_view_t *view,
-                                           const char *css, int64_t *out_key,
-                                           char *error, size_t error_len) {
-  return proton_page_insert_css(proton_engine_view_browser(view), css, out_key,
-                                error, error_len);
-}
-
-int32_t proton_engine_window_remove_page_css(proton_engine_window_t *window,
-                                             int64_t key, char *error,
-                                             size_t error_len) {
-  return proton_page_remove_css(proton_engine_window_browser(window), key,
-                                error, error_len);
-}
-
-int32_t proton_engine_view_remove_page_css(proton_engine_view_t *view,
-                                           int64_t key, char *error,
-                                           size_t error_len) {
-  return proton_page_remove_css(proton_engine_view_browser(view), key, error,
-                                error_len);
 }
