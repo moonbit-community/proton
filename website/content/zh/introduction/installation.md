@@ -1,10 +1,8 @@
 # 运行环境要求
 
-本书面向 Proton 0.8.0。
-从 0.7.0 升级的方法见 [Release Notes](../release-notes/releases.md)。
-当前源码的异步运行时要求见 [0.9.0 迁移说明](../release-notes/releases.md#090)。
+本书面向 Proton 0.11.1。版本变更和迁移步骤见[发布说明](../release-notes/releases.md)。
 
-Proton 0.8.0 支持以下宿主构建环境。原生构建与打包面向当前操作系统，Proton CLI 不提供跨操作系统交叉编译流程。
+Proton 0.11.1 支持以下宿主构建环境。原生构建与打包面向当前操作系统，Proton CLI 不提供跨操作系统交叉编译流程。
 
 | 平台 | 架构 | 构建要求 |
 | --- | --- | --- |
@@ -23,13 +21,11 @@ NSIS 仅用于 NSIS 格式产物。签名身份和公证凭据属于分发要求
 | 工具 | 职责 | 安装或检查 |
 | --- | --- | --- |
 | MoonBit | 编译器、包管理器和运行工具 | [官方安装](https://www.moonbitlang.com/download/)；`moon version` |
-| Proton CLI | 项目开发与打包 | `moon install moonbit-community/proton_cli@0.8.0`；`proton_cli --version` |
+| Proton CLI | 项目开发与打包 | `moon install moonbit-community/proton_cli@0.11.1`；`proton_cli --version` |
 | Warren | isomorphic 前端开发服务器与构建 | `moon install moonbit-community/warren@0.4.5`；`warren --help` |
 | Node.js / npm | Warren 的 JavaScript 构建工具 | [Node.js 安装](https://nodejs.org/en/download)；`node --version`、`npm --version` |
 
-Proton 0.8.0 使用 MoonBit 的 `latest` 工具链通道。源码构建要求 `moonc` 0.10.19 或更新版本。用 `moon version --all` 检查已安装的工具链。
-
-**0.11.1+** 原生构建使用 MoonBit 预构建脚本，请使用支持 `.mbtx` 预构建的 MoonBit 工具链。
+使用 MoonBit 的 `latest` 工具链，需内置 `moonbitlang/core/async` 并支持 `.mbtx` 预构建脚本。用 `moon version --all` 检查已安装的工具链。
 
 MoonBit 二进制目录必须在 PATH 中。使用内联 HTML 的 minimal 应用不需要 Warren 或 Node.js。本文档的前端命令不依赖已弃用的 native `moonx` 模式。
 
@@ -58,12 +54,12 @@ CLI 和应用依赖应保持相同 Proton 发行版本。
 
 ## 源码与运行时
 
-示例使用 0.8.0 发布提交的仓库工作区。安装[所需工具](installation.md)及匹配的 CLI，并准备该版本的运行时。
+示例使用 0.11.1 发布提交的仓库工作区。安装[所需工具](installation.md)及匹配的 CLI，并准备该版本的运行时。
 
 ```sh
 git clone https://github.com/moonbit-community/proton.git
 cd proton
-git checkout 9a0c5a9300f293015288acc1ff5f186f563e6a77
+git checkout f15fa036200d52c3b9fa6628d5c83ac273ac748a
 moon update
 proton_cli setup
 ```

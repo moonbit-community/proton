@@ -7,15 +7,13 @@
 在 **`moon.mod`** 已有的 `import { ... }` 块中加入下面一项，保留其他依赖：
 
 ```text
-"moonbit-community/proton_contract@0.8.0",
+"moonbit-community/proton_contract@0.11.1",
 ```
 
 将 **`app/moon.pkg`** 替换为：
 
 ```text
 import {
-  "moonbitlang/core/json",
-  "moonbitlang/async",
   "moonbit-community/proton",
   "moonbit-community/proton_contract",
 }
@@ -23,6 +21,7 @@ import {
 supported_targets = "native"
 
 pkgtype(kind: "executable")
+options("allow-experimental-packages": true)
 ```
 
 在项目根目录运行 `moon update`。模块依赖让库可用，包导入则让入口能使用 `@proton_contract`。
@@ -33,9 +32,10 @@ pkgtype(kind: "executable")
 
 ```moonbit
 ///|
+#derive(FromJson, ToJson)
 struct GreetRequest {
   name : String
-} derive(FromJson, ToJson)
+}
 
 ///|
 let greet : @proton_contract.Command[GreetRequest, String] =

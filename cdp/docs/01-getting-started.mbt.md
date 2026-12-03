@@ -1,9 +1,7 @@
 # Getting started
 
 This page covers the minimum setup needed to connect `moonbit-community/proton_cdp` to a
-Chrome-family browser with remote debugging enabled. The imports below apply
-to the source version. The published 0.8.0 release uses the standalone
-`moonbitlang/async` package.
+Chrome-family browser with remote debugging enabled.
 
 ## Requirements
 

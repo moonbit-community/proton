@@ -15,27 +15,17 @@ with the application on each supported platform.
 
 ## Quick start
 
-This README targets Proton 0.8.0. See the [release notes](website/content/en/release-notes/releases.md#080)
-for migration from 0.7.0.
-
 Install [MoonBit and the native build prerequisites](website/content/en/introduction/installation.md)
 for your platform. The default template uses Rabbita for its MoonBit frontend
 and Warren to serve and build it; install Node.js/npm as described in the
 prerequisites. Run these commands outside another MoonBit workspace:
 
 ```sh
-moon install moonbit-community/proton_cli@0.8.0
+moon update
+moon install moonbit-community/proton_cli
 moon install moonbit-community/warren@0.4.5
 proton_cli new my-app
 cd my-app
-```
-
-Keep all `moonbit-community/proton` and `moonbit-community/proton_*` requirements
-in `shared/moon.mod`, `backend/moon.mod`, and `frontend/moon.mod` on `0.8.0`,
-matching the CLI. Update older generated requirements before continuing:
-
-```sh
-moon update
 proton_cli dev
 ```
 
@@ -62,7 +52,10 @@ the release-matched Chromium runtime and building its subprocess executable in a
 shared user-level store when needed. First use requires network access and the
 native toolchain and can take several minutes; complete caches are reused.
 Use optional `proton_cli setup` to prepare the same installation in advance.
-Keep the CLI and application dependencies on the same Proton release.
+For an existing project, use the Proton version from the backend's `moon.mod`
+in `moon install moonbit-community/proton_cli@<version>`. Keep the Proton
+packages in the workspace on that same release. See the
+[release notes](website/content/en/release-notes/releases.md) when upgrading.
 
 Follow the [Todo tutorial](website/content/en/tutorial/isomorphic.md) to extend
 the generated application. For a smaller app with inline HTML and no frontend
@@ -72,7 +65,7 @@ tooling, use `--template minimal` and follow the
 ## Application API
 
 An application's native entry point configures an `App` and runs it. For
-example, an inline-HTML app inside a generated 0.8.0 minimal project can use:
+example, an inline-HTML app in the minimal template can use:
 
 ```moonbit
 async fn main {
