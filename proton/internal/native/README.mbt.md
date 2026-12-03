@@ -148,11 +148,10 @@ cleanup callbacks, remain request-level `handler_failed` responses.
 
 PDF printing uses the private `Contents` target, which retains either a `Window`
 or a `View`. Its method validates settings and converts arguments once, then
-uses one typed FFI declaration. The existing native slot checks and platform
-adapters resolve the live browser; CEF printing and callback ownership remain
-in the shared browser-session implementation. Adding a PDF option therefore
-requires one MoonBit conversion and one FFI declaration, rather than separate
-window and view implementations. Platform signatures still need to match.
+uses one typed FFI declaration. Native slot checks validate the target. Shared
+page commands resolve its browser and session for printing, downloads, navigation commands, browser state
+queries, and request replies. CEF printing and callback ownership remain in the
+browser session. A PDF option is forwarded once across platforms.
 
 Page search and inserted stylesheets also use `Contents` for both targets.
 MoonBit assigns stylesheet keys and quotes the CSS as a JavaScript string.
