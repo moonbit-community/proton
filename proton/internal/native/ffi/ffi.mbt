@@ -1217,21 +1217,32 @@ pub extern "C" fn contents_print_to_pdf(
 ) -> Int32 = "proton_contents_print_to_pdf"
 
 ///|
-#borrow(text, out_request_id)
-pub extern "C" fn proton_window_find_in_page_ffi(
+#borrow(script, source_url)
+pub extern "C" fn contents_eval(
   window : WindowHandle,
+  view : ViewHandle,
+  script : Bytes,
+  source_url : Bytes,
+) -> Int32 = "proton_contents_eval"
+
+///|
+#borrow(text, out_request_id)
+pub extern "C" fn contents_find_in_page(
+  window : WindowHandle,
+  view : ViewHandle,
   text : Bytes,
   forward : Int32,
   match_case : Int32,
   find_next : Int32,
   out_request_id : Ref[Int32],
-) -> Int32 = "proton_window_find_in_page"
+) -> Int32 = "proton_contents_find_in_page"
 
 ///|
-pub extern "C" fn proton_window_stop_find_in_page_ffi(
+pub extern "C" fn contents_stop_find_in_page(
   window : WindowHandle,
+  view : ViewHandle,
   clear_selection : Int32,
-) -> Int32 = "proton_window_stop_find_in_page"
+) -> Int32 = "proton_contents_stop_find_in_page"
 
 ///|
 #borrow(out_can_go_back, out_can_go_forward)
@@ -1347,20 +1358,6 @@ pub extern "C" fn proton_window_navigation_history_json_ffi(
   buffer_len : Int32,
   out_required_len : Ref[Int32],
 ) -> Int32 = "proton_window_navigation_history_json"
-
-///|
-#borrow(css, out_key)
-pub extern "C" fn proton_window_insert_page_css_ffi(
-  window : WindowHandle,
-  css : Bytes,
-  out_key : Ref[Int64],
-) -> Int32 = "proton_window_insert_page_css"
-
-///|
-pub extern "C" fn proton_window_remove_page_css_ffi(
-  window : WindowHandle,
-  key : Int64,
-) -> Int32 = "proton_window_remove_page_css"
 
 ///|
 #borrow(out_present)
@@ -1563,20 +1560,6 @@ pub extern "C" fn proton_view_navigation_history_json_ffi(
 ) -> Int32 = "proton_view_navigation_history_json"
 
 ///|
-#borrow(css, out_key)
-pub extern "C" fn proton_view_insert_page_css_ffi(
-  view : ViewHandle,
-  css : Bytes,
-  out_key : Ref[Int64],
-) -> Int32 = "proton_view_insert_page_css"
-
-///|
-pub extern "C" fn proton_view_remove_page_css_ffi(
-  view : ViewHandle,
-  key : Int64,
-) -> Int32 = "proton_view_remove_page_css"
-
-///|
 pub extern "C" fn proton_view_perform_browser_operation_ffi(
   view : ViewHandle,
   is_view : Int32,
@@ -1603,23 +1586,6 @@ pub extern "C" fn proton_view_get_devtools_state_ffi(
   view : ViewHandle,
   out_opened : Ref[Int32],
 ) -> Int32 = "proton_view_get_devtools_state"
-
-///|
-#borrow(text, out_request_id)
-pub extern "C" fn proton_view_find_in_page_ffi(
-  view : ViewHandle,
-  text : Bytes,
-  forward : Int32,
-  match_case : Int32,
-  find_next : Int32,
-  out_request_id : Ref[Int32],
-) -> Int32 = "proton_view_find_in_page"
-
-///|
-pub extern "C" fn proton_view_stop_find_in_page_ffi(
-  view : ViewHandle,
-  clear_selection : Int32,
-) -> Int32 = "proton_view_stop_find_in_page"
 
 ///|
 #borrow(out_can_go_back, out_can_go_forward)

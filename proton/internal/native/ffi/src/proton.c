@@ -2344,61 +2344,6 @@ int32_t proton_window_navigation_history_json(proton_window_handle_t window,
   return status;
 }
 
-int32_t proton_window_insert_page_css(proton_window_handle_t window,
-                                      const char *css, int64_t *out_key) {
-  if (out_key == NULL) {
-    return proton_set_error(PROTON_ERR_INVALID_ARGUMENT,
-                            "out_key is required");
-  }
-  *out_key = 0;
-  if (css == NULL) {
-    return proton_set_error(PROTON_ERR_INVALID_ARGUMENT, "css is required");
-  }
-  proton_window_slot_t *slot = NULL;
-  int32_t status = proton_get_window(window, &slot);
-  if (status != PROTON_OK) {
-    return status;
-  }
-  if (slot->engine_window == NULL) {
-    return proton_set_error(PROTON_ERR_UNSUPPORTED,
-                            "inserted CSS requires native engine");
-  }
-  char engine_error[512] = {0};
-  status = proton_engine_window_insert_page_css(
-      slot->engine_window, css, out_key, engine_error, sizeof(engine_error));
-  if (status != PROTON_OK) {
-    return proton_set_engine_status(status, engine_error);
-  }
-  g_last_error[0] = '\0';
-  return PROTON_OK;
-}
-
-int32_t proton_window_remove_page_css(proton_window_handle_t window,
-                                      int64_t key) {
-  if (key <= 0) {
-    return proton_set_error(PROTON_ERR_INVALID_ARGUMENT,
-                            "inserted CSS key is invalid");
-  }
-  proton_window_slot_t *slot = NULL;
-  int32_t status = proton_get_window(window, &slot);
-  if (status != PROTON_OK) {
-    return status;
-  }
-  if (slot->engine_window == NULL) {
-    return proton_set_error(PROTON_ERR_UNSUPPORTED,
-                            "inserted CSS requires native engine");
-  }
-  char engine_error[512] = {0};
-  status = proton_engine_window_remove_page_css(slot->engine_window, key,
-                                                engine_error,
-                                                sizeof(engine_error));
-  if (status != PROTON_OK) {
-    return proton_set_engine_status(status, engine_error);
-  }
-  g_last_error[0] = '\0';
-  return PROTON_OK;
-}
-
 int32_t proton_window_get_browser_focus_state(
     proton_window_handle_t window, int32_t *out_focused) {
   proton_window_slot_t *slot = NULL;
@@ -2461,7 +2406,7 @@ int32_t proton_window_get_navigation_state(
 }
 
 
-static int32_t proton_get_contents_engine(void *handle, int32_t is_view,
+static int32_t proton_lookup_contents_engine(void *handle, int32_t is_view,
                                          void **out_engine) {
   if (is_view) {
     proton_view_slot_t *slot = NULL;
@@ -2474,6 +2419,13 @@ static int32_t proton_get_contents_engine(void *handle, int32_t is_view,
     if (status != PROTON_OK) return status;
     *out_engine = slot->engine_window;
   }
+  return PROTON_OK;
+}
+
+static int32_t proton_get_contents_engine(void *handle, int32_t is_view,
+                                          void **out_engine) {
+  int32_t status = proton_lookup_contents_engine(handle, is_view, out_engine);
+  if (status != PROTON_OK) return status;
   return *out_engine != NULL ? PROTON_OK :
       proton_set_error(PROTON_ERR_NOT_INITIALIZED, "web contents is not initialized");
 }
@@ -2589,54 +2541,63 @@ int32_t proton_contents_print_to_pdf(
   return PROTON_OK;
 }
 
-int32_t proton_window_find_in_page(
-    proton_window_handle_t window, const char *text, int32_t forward,
-    int32_t match_case, int32_t find_next, int32_t *out_request_id) {
-  proton_window_slot_t *slot = NULL;
-  int32_t status = proton_get_window(window, &slot);
-  if (status != PROTON_OK) {
-    return status;
-  }
-  if (text == NULL || text[0] == '\0' || out_request_id == NULL) {
-    return proton_set_error(
-        PROTON_ERR_INVALID_ARGUMENT,
-        "non-empty find text and request output are required");
-  }
-  if (slot->engine_window == NULL) {
-    return proton_set_error(PROTON_ERR_UNSUPPORTED,
-                            "browser find requires native engine");
+int32_t proton_contents_eval(
+    proton_window_handle_t window, proton_view_handle_t view,
+    const char *script, const char *source_url) {
+  int32_t is_view = view != NULL;
+  void *target = is_view ? (void *)view : (void *)window;
+  void *engine = NULL;
+  int32_t status = proton_lookup_contents_engine(target, is_view, &engine);
+  if (status != PROTON_OK) return status;
+  if (engine == NULL) {
+    return proton_set_error(PROTON_ERR_UNSUPPORTED, "inserted CSS requires native engine");
   }
   char engine_error[512] = {0};
-  status = proton_engine_window_find_in_page(
-      slot->engine_window, text, forward, match_case, find_next,
-      out_request_id, engine_error, sizeof(engine_error));
-  if (status != PROTON_OK) {
-    return proton_set_engine_status(status, engine_error);
-  }
-  g_last_error[0] = '\0';
-  return PROTON_OK;
+  status = proton_engine_contents_eval(
+      engine, is_view, script, source_url,
+      engine_error, sizeof(engine_error));
+  return proton_set_engine_status(status, engine_error);
 }
 
-int32_t proton_window_stop_find_in_page(
-    proton_window_handle_t window, int32_t clear_selection) {
-  proton_window_slot_t *slot = NULL;
-  int32_t status = proton_get_window(window, &slot);
-  if (status != PROTON_OK) {
-    return status;
+int32_t proton_contents_find_in_page(
+    proton_window_handle_t window, proton_view_handle_t view,
+    const char *text, int32_t forward, int32_t match_case,
+    int32_t find_next, int32_t *out_request_id) {
+  int32_t is_view = view != NULL;
+  void *target = is_view ? (void *)view : (void *)window;
+  void *engine = NULL;
+  int32_t status = proton_lookup_contents_engine(target, is_view, &engine);
+  if (status != PROTON_OK) return status;
+  if (text == NULL || text[0] == '\0' || out_request_id == NULL) {
+    return proton_set_error(PROTON_ERR_INVALID_ARGUMENT,
+                            "non-empty find text and request output are required");
   }
-  if (slot->engine_window == NULL) {
-    return proton_set_error(PROTON_ERR_UNSUPPORTED,
-                            "browser find requires native engine");
+  if (engine == NULL) {
+    return proton_set_error(PROTON_ERR_UNSUPPORTED, "browser find requires native engine");
   }
   char engine_error[512] = {0};
-  status = proton_engine_window_stop_find_in_page(
-      slot->engine_window, clear_selection, engine_error,
-      sizeof(engine_error));
-  if (status != PROTON_OK) {
-    return proton_set_engine_status(status, engine_error);
+  status = proton_engine_contents_find_in_page(
+      engine, is_view, text, forward, match_case, find_next, out_request_id,
+      engine_error, sizeof(engine_error));
+  return proton_set_engine_status(status, engine_error);
+}
+
+int32_t proton_contents_stop_find_in_page(
+    proton_window_handle_t window, proton_view_handle_t view,
+    int32_t clear_selection) {
+  int32_t is_view = view != NULL;
+  void *target = is_view ? (void *)view : (void *)window;
+  void *engine = NULL;
+  int32_t status = proton_lookup_contents_engine(target, is_view, &engine);
+  if (status != PROTON_OK) return status;
+  if (engine == NULL) {
+    return proton_set_error(PROTON_ERR_UNSUPPORTED, "browser find requires native engine");
   }
-  g_last_error[0] = '\0';
-  return PROTON_OK;
+  char engine_error[512] = {0};
+  status = proton_engine_contents_stop_find_in_page(
+      engine, is_view, clear_selection,
+      engine_error, sizeof(engine_error));
+  return proton_set_engine_status(status, engine_error);
 }
 
 int32_t proton_contents_get_browser_url(void *window, int32_t is_view,
@@ -3868,60 +3829,6 @@ int32_t proton_view_navigation_history_json(proton_view_handle_t view,
   return status;
 }
 
-int32_t proton_view_insert_page_css(proton_view_handle_t view,
-                                    const char *css, int64_t *out_key) {
-  if (out_key == NULL) {
-    return proton_set_error(PROTON_ERR_INVALID_ARGUMENT,
-                            "out_key is required");
-  }
-  *out_key = 0;
-  if (css == NULL) {
-    return proton_set_error(PROTON_ERR_INVALID_ARGUMENT, "css is required");
-  }
-  proton_view_slot_t *slot = NULL;
-  int32_t status = proton_get_view(view, &slot);
-  if (status != PROTON_OK) {
-    return status;
-  }
-  if (slot->engine_view == NULL) {
-    return proton_set_error(PROTON_ERR_UNSUPPORTED,
-                            "inserted CSS requires native engine");
-  }
-  char engine_error[512] = {0};
-  status = proton_engine_view_insert_page_css(
-      slot->engine_view, css, out_key, engine_error, sizeof(engine_error));
-  if (status != PROTON_OK) {
-    return proton_set_engine_status(status, engine_error);
-  }
-  g_last_error[0] = '\0';
-  return PROTON_OK;
-}
-
-int32_t proton_view_remove_page_css(proton_view_handle_t view, int64_t key) {
-  if (key <= 0) {
-    return proton_set_error(PROTON_ERR_INVALID_ARGUMENT,
-                            "inserted CSS key is invalid");
-  }
-  proton_view_slot_t *slot = NULL;
-  int32_t status = proton_get_view(view, &slot);
-  if (status != PROTON_OK) {
-    return status;
-  }
-  if (slot->engine_view == NULL) {
-    return proton_set_error(PROTON_ERR_UNSUPPORTED,
-                            "inserted CSS requires native engine");
-  }
-  char engine_error[512] = {0};
-  status = proton_engine_view_remove_page_css(slot->engine_view, key,
-                                              engine_error,
-                                              sizeof(engine_error));
-  if (status != PROTON_OK) {
-    return proton_set_engine_status(status, engine_error);
-  }
-  g_last_error[0] = '\0';
-  return PROTON_OK;
-}
-
 int32_t proton_view_get_browser_focus_state(
     proton_view_handle_t view, int32_t *out_focused) {
   proton_view_slot_t *slot = NULL;
@@ -3979,56 +3886,6 @@ int32_t proton_view_get_navigation_state(
       slot->engine_view, out_can_go_back, out_can_go_forward, engine_error,
       sizeof(engine_error));
   if (status != PROTON_OK) return proton_set_engine_status(status, engine_error);
-  g_last_error[0] = '\0';
-  return PROTON_OK;
-}
-
-int32_t proton_view_find_in_page(
-    proton_view_handle_t view, const char *text, int32_t forward,
-    int32_t match_case, int32_t find_next, int32_t *out_request_id) {
-  proton_view_slot_t *slot = NULL;
-  int32_t status = proton_get_view(view, &slot);
-  if (status != PROTON_OK) {
-    return status;
-  }
-  if (text == NULL || text[0] == '\0' || out_request_id == NULL) {
-    return proton_set_error(
-        PROTON_ERR_INVALID_ARGUMENT,
-        "non-empty find text and request output are required");
-  }
-  if (slot->engine_view == NULL) {
-    return proton_set_error(PROTON_ERR_UNSUPPORTED,
-                            "browser find requires native engine");
-  }
-  char engine_error[512] = {0};
-  status = proton_engine_view_find_in_page(
-      slot->engine_view, text, forward, match_case, find_next,
-      out_request_id, engine_error, sizeof(engine_error));
-  if (status != PROTON_OK) {
-    return proton_set_engine_status(status, engine_error);
-  }
-  g_last_error[0] = '\0';
-  return PROTON_OK;
-}
-
-int32_t proton_view_stop_find_in_page(
-    proton_view_handle_t view, int32_t clear_selection) {
-  proton_view_slot_t *slot = NULL;
-  int32_t status = proton_get_view(view, &slot);
-  if (status != PROTON_OK) {
-    return status;
-  }
-  if (slot->engine_view == NULL) {
-    return proton_set_error(PROTON_ERR_UNSUPPORTED,
-                            "browser find requires native engine");
-  }
-  char engine_error[512] = {0};
-  status = proton_engine_view_stop_find_in_page(
-      slot->engine_view, clear_selection, engine_error,
-      sizeof(engine_error));
-  if (status != PROTON_OK) {
-    return proton_set_engine_status(status, engine_error);
-  }
   g_last_error[0] = '\0';
   return PROTON_OK;
 }

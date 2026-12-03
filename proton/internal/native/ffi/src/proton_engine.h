@@ -419,14 +419,6 @@ int32_t proton_engine_window_eval(proton_engine_window_t *window,
 int32_t proton_engine_window_navigation_history_json(
     proton_engine_window_t *window, char *buffer, int32_t buffer_len,
     int32_t *out_required_len, char *error, size_t error_len);
-/* Injects `css` into the current document and reports the key that removes it.
-   The key only applies to the document that inserted the stylesheet. */
-int32_t proton_engine_window_insert_page_css(proton_engine_window_t *window,
-                                            const char *css, int64_t *out_key,
-                                            char *error, size_t error_len);
-int32_t proton_engine_window_remove_page_css(proton_engine_window_t *window,
-                                             int64_t key, char *error,
-                                             size_t error_len);
 int32_t proton_engine_contents_perform_browser_operation(void *target, int32_t is_view, int32_t operation,
     char *error, size_t error_len);
 int32_t proton_engine_contents_cancel_download(void *target, int32_t is_view,
@@ -452,13 +444,16 @@ int32_t proton_engine_contents_print_to_pdf(
     const char *footer_template, int32_t generate_tagged_pdf,
     int32_t generate_document_outline, int32_t *out_request_id,
     char *error, size_t error_len);
-int32_t proton_engine_window_find_in_page(
-    proton_engine_window_t *window, const char *text, int32_t forward,
-    int32_t match_case, int32_t find_next, int32_t *out_request_id,
-    char *error, size_t error_len);
-int32_t proton_engine_window_stop_find_in_page(
-    proton_engine_window_t *window, int32_t clear_selection, char *error,
-    size_t error_len);
+int32_t proton_engine_contents_eval(
+    void *target, int32_t is_view,
+    const char *script, const char *source_url, char *error, size_t error_len);
+int32_t proton_engine_contents_find_in_page(
+    void *target, int32_t is_view,
+    const char *text, int32_t forward, int32_t match_case,
+    int32_t find_next, int32_t *out_request_id, char *error, size_t error_len);
+int32_t proton_engine_contents_stop_find_in_page(
+    void *target, int32_t is_view,
+    int32_t clear_selection, char *error, size_t error_len);
 int32_t proton_engine_window_get_navigation_state(
     proton_engine_window_t *window, int32_t *out_can_go_back,
     int32_t *out_can_go_forward, char *error, size_t error_len);
@@ -599,12 +594,6 @@ int32_t proton_engine_view_eval(proton_engine_view_t *view,
 int32_t proton_engine_view_navigation_history_json(
     proton_engine_view_t *view, char *buffer, int32_t buffer_len,
     int32_t *out_required_len, char *error, size_t error_len);
-int32_t proton_engine_view_insert_page_css(proton_engine_view_t *view,
-                                           const char *css, int64_t *out_key,
-                                           char *error, size_t error_len);
-int32_t proton_engine_view_remove_page_css(proton_engine_view_t *view,
-                                           int64_t key, char *error,
-                                           size_t error_len);
 
 int32_t proton_engine_view_get_browser_focus_state(
     proton_engine_view_t *view, int32_t *out_focused,
@@ -612,13 +601,6 @@ int32_t proton_engine_view_get_browser_focus_state(
 int32_t proton_engine_view_get_devtools_state(
     proton_engine_view_t *view, int32_t *out_opened,
     char *error, size_t error_len);
-int32_t proton_engine_view_find_in_page(
-    proton_engine_view_t *view, const char *text, int32_t forward,
-    int32_t match_case, int32_t find_next, int32_t *out_request_id,
-    char *error, size_t error_len);
-int32_t proton_engine_view_stop_find_in_page(
-    proton_engine_view_t *view, int32_t clear_selection, char *error,
-    size_t error_len);
 int32_t proton_engine_view_get_navigation_state(
     proton_engine_view_t *view, int32_t *out_can_go_back,
     int32_t *out_can_go_forward, char *error, size_t error_len);
