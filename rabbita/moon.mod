@@ -1,10 +1,10 @@
 name = "moonbit-community/proton_rabbita"
 
-version = "0.11.0"
+version = "0.11.1"
 
 import {
-  "moonbit-community/proton_client@0.11.0",
-  "moonbit-community/proton_contract@0.11.0",
+  "moonbit-community/proton_client@0.11.1",
+  "moonbit-community/proton_contract@0.11.1",
   "moonbit-community/rabbita@0.17.2",
 }
 

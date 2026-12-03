@@ -29,7 +29,7 @@ NSIS 仅用于 NSIS 格式产物。签名身份和公证凭据属于分发要求
 
 Proton 0.8.0 使用 MoonBit 的 `latest` 工具链通道。源码构建要求 `moonc` 0.10.19 或更新版本。用 `moon version --all` 检查已安装的工具链。
 
-**未发布。** 原生构建使用 MoonBit 预构建脚本，请使用支持 `.mbtx` 预构建的 MoonBit 工具链。
+**0.11.1+** 原生构建使用 MoonBit 预构建脚本，请使用支持 `.mbtx` 预构建的 MoonBit 工具链。
 
 MoonBit 二进制目录必须在 PATH 中。使用内联 HTML 的 minimal 应用不需要 Warren 或 Node.js。本文档的前端命令不依赖已弃用的 native `moonx` 模式。
 

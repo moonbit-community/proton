@@ -4,7 +4,7 @@ Proton CLI 将项目组装为分发产物，包含可执行文件、前端资源
 
 字段类型与默认值统一定义在 [Configuration](../configuration/project.md)。
 
-**未发布。** 使用 Proton 构建的 Windows 应用使用 GUI 子系统。升级应用的 Proton 依赖后，重新构建并打包即可生效。
+**0.11.1+** 使用 Proton 构建的 Windows 应用使用 GUI 子系统。升级应用的 Proton 依赖后，重新构建并打包即可生效。
 
 ## 平台覆盖
 
