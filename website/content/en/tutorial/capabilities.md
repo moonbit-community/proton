@@ -7,14 +7,13 @@ Extensions expose reusable host operations to the renderer. A capability install
 In the minimal project's **`moon.mod`**, add this dependency inside `import { ... }`:
 
 ```text
-"moonbit-community/proton_ext@0.8.0",
+"moonbit-community/proton_ext@0.11.1",
 ```
 
 Use these imports in **`app/moon.pkg`**, then run `moon update`:
 
 ```text
 import {
-  "moonbitlang/async",
   "moonbit-community/proton",
   "moonbit-community/proton_ext/fs",
 }
@@ -22,6 +21,7 @@ import {
 supported_targets = "native"
 
 pkgtype(kind: "executable")
+options("allow-experimental-packages": true)
 ```
 
 ## Prepare a file
@@ -99,4 +99,4 @@ The local workspace directory is useful for this development exercise. Installed
 
 Dialogs, clipboard, shell, tray, and other extensions follow the same explicit installation/grant model, but each defines its own scope and platform support. The notification extension in this release targets macOS; do not infer platform support from the framework's overall platform list.
 
-Consult the [extension API](https://github.com/moonbit-community/proton/blob/9a0c5a9300f293015288acc1ff5f186f563e6a77/extensions/pkg.generated.mbti) for the capability builder and request/response types you need.
+Consult the [extension API](https://github.com/moonbit-community/proton/blob/f15fa036200d52c3b9fa6628d5c83ac273ac748a/extensions/pkg.generated.mbti) for the capability builder and request/response types you need.
