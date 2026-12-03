@@ -19,7 +19,15 @@ struct Requirements {
 
 ///|
 fn quote(path : String) -> String {
-  "\"" + path.replace_all(old="\\", new="/") + "\""
+  // MSVC expects DOS or UNC syntax for a resource file on its command line.
+  let path = path.replace_all(old="\\", new="/")
+  if path.strip_prefix("//?/UNC/") is Some(share) {
+    "\"//\{share}\""
+  } else if path.strip_prefix("//?/") is Some(drive_path) {
+    "\"\{drive_path}\""
+  } else {
+    "\"\{path}\""
+  }
 }
 
 ///|
@@ -109,11 +117,7 @@ async fn windows_app_flags() -> String {
   let request = @env.get_env_var("PROTON_WINDOWS_APP_RESOURCE")
   match request.map(s => @json.parse(s)) {
     None | Some(Null) => gui
-    Some({ "icon": String(icon), .. }) => {
-      // Moon splits link_flags with shlex. Preserve the native resource path.
-      let arg = compile_icon(icon).replace_all(old="\\", new="\\\\")
-      "\{gui} \"\{arg}\""
-    }
+    Some({ "icon": String(icon), .. }) => gui + " " + quote(compile_icon(icon))
     _ => fail("Expected icon in PROTON_WINDOWS_APP_RESOURCE")
   }
 }

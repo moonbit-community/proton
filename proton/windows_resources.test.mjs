@@ -102,7 +102,7 @@ test("real SDK embeds Unicode icon paths and reuses content-keyed resources", { 
     fs.writeFileSync(request.icon, iconBytes(color));
     const configWithIcon = config(request);
     const output = cachedResource(request);
-    const quoted = `"${path.toNamespacedPath(output).replaceAll("\\", "\\\\")}"`;
+    const quoted = `"${output.replaceAll("\\", "/")}"`;
     const app = configWithIcon.link_configs.find(entry => entry.package === "moonbit-community/proton");
     assert.equal(app.link_flags, `${gui} ${quoted}`);
     const ffi = configWithIcon.link_configs.find(entry => entry.package.endsWith("/internal/native/ffi"));
