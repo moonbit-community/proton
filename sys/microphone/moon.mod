@@ -21,5 +21,5 @@ preferred_target = "native"
 source = "."
 
 options(
-  "--moonbit-unstable-prebuild": "build.mjs",
+  "--moonbit-unstable-prebuild": "build.mbtx",
 )

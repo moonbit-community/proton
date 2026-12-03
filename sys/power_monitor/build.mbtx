@@ -1,0 +1,32 @@
+---
+import {
+  "moonbitlang/core/env",
+  "moonbitlang/core/async/process",
+}
+---
+
+///|
+async fn main {
+  let (links, mac, linux) = match @env.get_env_var("MOON_HOST_OS") {
+    Some("macos") => {
+      let link : Json = {
+        "package": "moonbit-community/proton_power_monitor",
+        "link_flags": "-framework CoreGraphics -framework IOKit -framework CoreFoundation",
+      }
+      ([link], "-fblocks", "")
+    }
+    Some("linux") => {
+      let result = @process.run(
+        "pkg-config",
+        ["--cflags", "gio-2.0"],
+        stdout=Collect,
+        accepted_exit_code=code => code == 0,
+      )
+      ([], "", result.stdout_text().trim().to_owned())
+    }
+    _ => ([], "", "")
+  }
+  let vars : Json = { "MACOS_STUB_FLAGS": mac, "LINUX_STUB_FLAGS": linux }
+  let output : Json = { "link_configs": links, "vars": vars }
+  println(output.stringify())
+}

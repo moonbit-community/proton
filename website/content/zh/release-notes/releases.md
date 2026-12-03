@@ -4,6 +4,8 @@
 
 重新构建的 Windows 桌面应用启动时不会再弹出额外的控制台窗口。
 
+Proton 及其系统能力模块的原生构建脚本现由 MoonBit 执行。仅在前端工具依赖 Node.js 时才需要安装它。
+
 ## 0.11.0
 
 `frontend.before_dev` 现在使用可执行程序和参数数组。请同时升级 CLI 和应用的 Proton 依赖，

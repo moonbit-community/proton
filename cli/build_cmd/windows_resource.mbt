@@ -2,6 +2,7 @@
 #derive(ToJson)
 priv struct WindowsAppResource {
   icon : String
+  // Older Proton hooks read this field when building a pinned application.
   output_dir : String
 }
 

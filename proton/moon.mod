@@ -29,5 +29,5 @@ preferred_target = "native"
 supported_targets = "+native"
 
 options(
-  "--moonbit-unstable-prebuild": "build.mjs",
+  "--moonbit-unstable-prebuild": "build.mbtx",
 )

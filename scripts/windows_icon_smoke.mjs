@@ -6,7 +6,6 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { iconBytes } from "./windows_icon_fixture.mjs";
-import { findResourceCompiler } from "../proton/windows_resources.mjs";
 
 if (process.platform !== "win32") throw new Error("Run the Windows icon smoke on Windows");
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -99,7 +98,7 @@ try {
   // Existing non-icon resources must survive icon replacement and removal.
   fs.writeFileSync(path.join(app, "app.manifest"), '<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0"><assemblyIdentity version="1.0.0.0" name="Proton.IconSmoke" type="win32"/></assembly>');
   fs.writeFileSync(path.join(app, "fixture.rc"), '1 24 "app.manifest"\n42 RCDATA { 0x1234 }\n');
-  run(findResourceCompiler(env), ["/nologo", "/fo", "fixture.res", "fixture.rc"], app);
+  run("rc.exe", ["/nologo", "/fo", "fixture.res", "fixture.rc"], app);
   const fixtureLink = JSON.stringify(`"${path.join(app, "fixture.res").replace(/\\/g, "/")}"`);
   fs.writeFileSync(path.join(app, "moon.pkg"), `import { "moonbit-community/proton" }\npkgtype(kind: "executable")\nsupported_targets = "native"\noptions(link: { "native": { "cc-link-flags": ${fixtureLink} } })\n`);
   fs.writeFileSync(path.join(app, "main.mbt"), '///|\nfn main {\n  println("proton-smoke-stdout " + @proton.resource_dir())\n  eprintln("proton-smoke-stderr")\n}\n');
