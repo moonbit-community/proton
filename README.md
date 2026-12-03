@@ -117,7 +117,7 @@ For configuration or startup problems, run `proton_cli doctor` and consult the
 | Command Line Interface | [All commands and options](website/content/en/command-line-interface/commands.md) |
 | Configuration | [All `proton.project.json` fields](website/content/en/configuration/project.md) |
 | Application API | [Types, lifecycle and platform behavior](website/content/en/introduction/application-api.md) |
-| Examples | [Runnable examples](examples/Readme.md) |
+| Examples | [Runnable examples](examples/README.md) |
 | Release notes | [Changes and migration guidance](website/content/en/release-notes/releases.md) |
 | Extensions | [Available capability modules](extensions/README.md) |
 | Standalone packaging | [Package prebuilt executables](package/README.md) |
