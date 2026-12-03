@@ -736,30 +736,5 @@ int32_t proton_engine_view_get_navigation_state(
       proton_engine_view_browser(view), out_can_go_back, out_can_go_forward, error, error_len);
 }
 
-int32_t proton_engine_view_find_in_page(
-    proton_engine_view_t *view, const char *text, int32_t forward,
-    int32_t match_case, int32_t find_next, int32_t *out_request_id,
-    char *error, size_t error_len) {
-  if (view == NULL || view->closed || view->browser_session == NULL ||
-      proton_engine_view_browser(view) == NULL) {
-    proton_engine_set_message(error, error_len, "browser is not initialized");
-    return PROTON_ERR_NOT_INITIALIZED;
-  }
-  return proton_browser_find_in_page(
-      view->browser_session, proton_engine_view_browser(view), text, forward, match_case,
-      find_next, out_request_id, error, error_len);
-}
-
-int32_t proton_engine_view_stop_find_in_page(
-    proton_engine_view_t *view, int32_t clear_selection, char *error,
-    size_t error_len) {
-  if (view == NULL || view->closed || proton_engine_view_browser(view) == NULL) {
-    proton_engine_set_message(error, error_len, "browser is not initialized");
-    return PROTON_ERR_NOT_INITIALIZED;
-  }
-  return proton_browser_stop_find_in_page(
-      proton_engine_view_browser(view), clear_selection, error, error_len);
-}
-
 
 #endif

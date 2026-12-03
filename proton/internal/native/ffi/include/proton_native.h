@@ -472,12 +472,6 @@ int32_t proton_window_eval(proton_window_handle_t window,
 int32_t proton_window_navigation_history_json(
     proton_window_handle_t window, char *buffer, int32_t buffer_len,
     int32_t *out_required_len);
-/* Inserts `css` into the current document and returns the key that removes it
-   again. The key only matches the document that inserted the stylesheet. */
-int32_t proton_window_insert_page_css(proton_window_handle_t window,
-                                      const char *css, int64_t *out_key);
-int32_t proton_window_remove_page_css(proton_window_handle_t window,
-                                      int64_t key);
 int32_t proton_contents_perform_browser_operation(void *target, int32_t is_view, int32_t operation);
 int32_t proton_contents_cancel_download(void *target, int32_t is_view, int32_t download_id);
 int32_t proton_window_get_browser_focus_state(
@@ -499,11 +493,16 @@ int32_t proton_contents_print_to_pdf(
     int32_t display_header_footer, const char *header_template,
     const char *footer_template, int32_t generate_tagged_pdf,
     int32_t generate_document_outline, int32_t *out_request_id);
-int32_t proton_window_find_in_page(
-    proton_window_handle_t window, const char *text, int32_t forward,
-    int32_t match_case, int32_t find_next, int32_t *out_request_id);
-int32_t proton_window_stop_find_in_page(
-    proton_window_handle_t window, int32_t clear_selection);
+int32_t proton_contents_eval(
+    proton_window_handle_t window, proton_view_handle_t view,
+    const char *script, const char *source_url);
+int32_t proton_contents_find_in_page(
+    proton_window_handle_t window, proton_view_handle_t view,
+    const char *text, int32_t forward, int32_t match_case,
+    int32_t find_next, int32_t *out_request_id);
+int32_t proton_contents_stop_find_in_page(
+    proton_window_handle_t window, proton_view_handle_t view,
+    int32_t clear_selection);
 int32_t proton_window_get_navigation_state(
     proton_window_handle_t window, int32_t *out_can_go_back,
     int32_t *out_can_go_forward);
@@ -690,19 +689,11 @@ int32_t proton_view_eval(proton_view_handle_t view, const char *script);
 int32_t proton_view_navigation_history_json(proton_view_handle_t view,
                                             char *buffer, int32_t buffer_len,
                                             int32_t *out_required_len);
-int32_t proton_view_insert_page_css(proton_view_handle_t view,
-                                    const char *css, int64_t *out_key);
-int32_t proton_view_remove_page_css(proton_view_handle_t view, int64_t key);
 
 int32_t proton_view_get_browser_focus_state(
     proton_view_handle_t view, int32_t *out_focused);
 int32_t proton_view_get_devtools_state(
     proton_view_handle_t view, int32_t *out_opened);
-int32_t proton_view_find_in_page(
-    proton_view_handle_t view, const char *text, int32_t forward,
-    int32_t match_case, int32_t find_next, int32_t *out_request_id);
-int32_t proton_view_stop_find_in_page(
-    proton_view_handle_t view, int32_t clear_selection);
 int32_t proton_view_get_navigation_state(
     proton_view_handle_t view, int32_t *out_can_go_back,
     int32_t *out_can_go_forward);

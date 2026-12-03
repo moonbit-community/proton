@@ -300,8 +300,12 @@ pub(all) enum Contents {
   ChildView(View)
 }
 pub fn Contents::cancel_download(Self, Int32) -> Unit raise NativeError
+pub fn Contents::find_in_page(Self, String, Bool, Bool, Bool) -> Int32 raise NativeError
+pub fn Contents::insert_page_css(Self, String) -> Int64 raise NativeError
 pub fn Contents::perform(Self, @ffi.BrowserOperation) -> Unit raise NativeError
 pub fn Contents::print_to_pdf(Self, String, PdfPrintSettings) -> Int32 raise NativeError
+pub fn Contents::remove_page_css(Self, Int64) -> Unit raise NativeError
+pub fn Contents::stop_find_in_page(Self, Bool) -> Unit raise NativeError
 
 #derive(Eq, @debug.Debug)
 pub(all) enum DialogLevel {
@@ -665,16 +669,13 @@ pub fn View::browser_state(Self) -> @types.BrowserState raise NativeError
 pub fn View::destroy(Self) -> Unit raise NativeError
 pub fn View::download_url(Self, String) -> Unit raise NativeError
 pub fn View::eval(Self, String) -> Unit raise NativeError
-pub fn View::find_in_page(Self, String, Bool, Bool, Bool) -> Int32 raise NativeError
 pub fn View::id(Self) -> Int64
-pub fn View::insert_page_css(Self, String) -> Int64 raise NativeError
 pub fn View::is_audio_muted(Self) -> Bool raise NativeError
 pub fn View::is_devtools_opened(Self) -> Bool raise NativeError
 pub fn View::load_url(Self, String) -> Unit raise NativeError
 pub fn View::navigation_history(Self) -> NavigationHistory raise NativeError
 pub fn View::navigation_state(Self) -> (Bool, Bool) raise NativeError
 pub fn View::print(Self) -> Unit raise NativeError
-pub fn View::remove_page_css(Self, Int64) -> Unit raise NativeError
 pub fn View::respond_browser_request(Self, Int64, String, path? : String) -> Unit raise NativeError
 pub fn View::set_audio_muted(Self, Bool) -> Unit raise NativeError
 pub fn View::set_bounds(Self, x~ : Int32, y~ : Int32, width~ : Int32, height~ : Int32) -> Unit raise NativeError
@@ -682,7 +683,6 @@ pub fn View::set_visible(Self, Bool) -> Unit raise NativeError
 pub fn View::set_z_order(Self, Int32) -> Unit raise NativeError
 pub fn View::set_zoom_percent(Self, Int32) -> Unit raise NativeError
 pub fn View::state(Self) -> @types.ViewState raise NativeError
-pub fn View::stop_find_in_page(Self, Bool) -> Unit raise NativeError
 pub fn View::zoom_percent(Self) -> Int32 raise NativeError
 
 #derive(Eq, @debug.Debug)
@@ -705,12 +705,10 @@ pub fn Window::destroy(Self, before_destroy? : () -> Unit raise NativeError) -> 
 pub fn Window::download_url(Self, String) -> Unit raise NativeError
 pub fn Window::emit_bridge_event_json(Self, String) -> Unit raise NativeError
 pub fn Window::eval(Self, String) -> Unit raise NativeError
-pub fn Window::find_in_page(Self, String, Bool, Bool, Bool) -> Int32 raise NativeError
 pub fn Window::flash_frame(Self, Bool) -> Unit raise NativeError
 pub fn Window::focus(Self) -> Unit raise NativeError
 pub fn Window::hide(Self) -> Unit raise NativeError
 pub fn Window::id(Self) -> Int64
-pub fn Window::insert_page_css(Self, String) -> Int64 raise NativeError
 pub fn Window::is_audio_muted(Self) -> Bool raise NativeError
 pub fn Window::is_devtools_opened(Self) -> Bool raise NativeError
 pub fn Window::load_url(Self, String) -> Unit raise NativeError
@@ -720,7 +718,6 @@ pub fn Window::navigation_history(Self) -> NavigationHistory raise NativeError
 pub fn Window::navigation_state(Self) -> (Bool, Bool) raise NativeError
 pub fn Window::popup_menu(Self, MenuBar, Int32, Int32) -> Unit raise NativeError
 pub fn Window::print(Self) -> Unit raise NativeError
-pub fn Window::remove_page_css(Self, Int64) -> Unit raise NativeError
 pub fn Window::respond_browser_request(Self, Int64, String, path? : String) -> Unit raise NativeError
 pub fn Window::respond_close_request(Self, Int64, Bool) -> Unit raise NativeError
 pub fn Window::restore(Self) -> Unit raise NativeError
@@ -765,7 +762,6 @@ pub fn Window::set_zoom_percent(Self, Int32) -> Unit raise NativeError
 pub fn Window::show(Self) -> Unit raise NativeError
 pub fn Window::show_inactive(Self) -> Unit raise NativeError
 pub fn Window::state(Self) -> @types.WindowState raise NativeError
-pub fn Window::stop_find_in_page(Self, Bool) -> Unit raise NativeError
 pub fn Window::take_bridge_failure(Self) -> @types.BridgeDiagnostic? raise NativeError
 
 #derive(Eq, @debug.Debug)
