@@ -31,7 +31,7 @@ function config(fixture, env = {}) {
   const result = spawnSync(moonrun, [wasm], {
     cwd: moduleDir,
     env: { ...process.env, MOON_HOST_OS: "windows", MOON_HOST_ARCH: "x86_64",
-      MOON_MOD: path.join(moduleDir, "moon.mod"), MOON_BUILD_DIR: fixture?.buildDir ?? build,
+      MOON_MOD: path.join(moduleDir, "moon.mod"), MOON_BUILD_DIR: path.toNamespacedPath(fixture?.buildDir ?? build),
       PROTON_WINDOWS_APP_RESOURCE: JSON.stringify(request), ...env },
     input: "not a JSON payload", encoding: "utf8",
   });
@@ -102,7 +102,7 @@ test("real SDK embeds Unicode icon paths and reuses content-keyed resources", { 
     fs.writeFileSync(request.icon, iconBytes(color));
     const configWithIcon = config(request);
     const output = cachedResource(request);
-    const quoted = `"${output.replaceAll("\\", "/")}"`;
+    const quoted = `"${path.toNamespacedPath(output).replaceAll("\\", "\\\\")}"`;
     const app = configWithIcon.link_configs.find(entry => entry.package === "moonbit-community/proton");
     assert.equal(app.link_flags, `${gui} ${quoted}`);
     const ffi = configWithIcon.link_configs.find(entry => entry.package.endsWith("/internal/native/ffi"));

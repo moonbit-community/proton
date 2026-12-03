@@ -109,32 +109,37 @@ async fn windows_app_flags() -> String {
   let request = @env.get_env_var("PROTON_WINDOWS_APP_RESOURCE")
   match request.map(s => @json.parse(s)) {
     None | Some(Null) => gui
-    Some({ "icon": String(icon), .. }) => gui + " " + quote(compile_icon(icon))
+    Some({ "icon": String(icon), .. }) => {
+      // Moon splits link_flags with shlex. Preserve the native resource path.
+      let arg = compile_icon(icon).replace_all(old="\\", new="\\\\")
+      "\{gui} \"\{arg}\""
+    }
     _ => fail("Expected icon in PROTON_WINDOWS_APP_RESOURCE")
   }
 }
 
 ///|
 async fn compile_icon(icon : String) -> String {
-  let dir = @env.get_env_var("MOON_BUILD_DIR").unwrap()
+  let dir = @path.Path(@env.get_env_var("MOON_BUILD_DIR").unwrap())
   let bytes = @async_fs.read_binary(icon)
   let hash = @crypto.SHA256::new()
   hash.update(b"proton-windows-icon-v1\x00")
   hash.update(bytes)
-  let output = "\{dir}/\{@crypto.bytes_to_hex_string(hash.finalize())}.res"
+  let digest = @crypto.bytes_to_hex_string(hash.finalize())
+  let output = (dir / "\{digest}.res").to_string()
   if regular_file(output) {
     return output
   }
   let rc = resource_compiler()
-  let stage = "\{dir}/icon"
-  @async_fs.mkdir(stage, allow_existing=true)
-  defer @async_fs.remove(stage, recursive=true)
-  @async_fs.write_binary("\{stage}/app.ico", bytes)
-  @async_fs.write_text("\{stage}/app.rc", "1 ICON \"app.ico\"\n")
+  let stage = dir / "icon"
+  @async_fs.mkdir(stage.to_string(), allow_existing=true)
+  defer @async_fs.remove(stage.to_string(), recursive=true)
+  @async_fs.write_binary((stage / "app.ico").to_string(), bytes)
+  @async_fs.write_text((stage / "app.rc").to_string(), "1 ICON \"app.ico\"\n")
   let result = @process.run(
     rc,
     ["/nologo", "/fo", "app.res", "app.rc"],
-    cwd=stage,
+    cwd=stage.to_string(),
     stdout=Stderr,
     no_console_window=true,
   )
@@ -143,7 +148,7 @@ async fn compile_icon(icon : String) -> String {
       "Windows icon compilation failed for \{icon} (rc.exe exited with \{result.exit_code})",
     )
   }
-  @async_fs.rename("\{stage}/app.res", output)
+  @async_fs.rename((stage / "app.res").to_string(), output)
   output
 }
 
