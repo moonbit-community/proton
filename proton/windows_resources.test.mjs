@@ -26,11 +26,13 @@ before(() => {
   assert.ok(moonrun);
 });
 
-function config(request, env = {}) {
+function config(fixture, env = {}) {
+  const request = fixture && { icon: fixture.icon, output_dir: path.join(path.dirname(fixture.icon), "target/proton/windows-resources") };
   const result = spawnSync(moonrun, [wasm], {
     cwd: moduleDir,
     env: { ...process.env, MOON_HOST_OS: "windows", MOON_HOST_ARCH: "x86_64",
-      MOON_MOD: path.join(moduleDir, "moon.mod"), PROTON_WINDOWS_APP_RESOURCE: JSON.stringify(request), ...env },
+      MOON_MOD: path.join(moduleDir, "moon.mod"), MOON_BUILD_DIR: fixture?.buildDir ?? build,
+      PROTON_WINDOWS_APP_RESOURCE: JSON.stringify(request), ...env },
     input: "not a JSON payload", encoding: "utf8",
   });
   if (result.error) throw result.error;
@@ -45,7 +47,8 @@ function appFlags(request, env) {
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "proton icon 测试 "));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  return { icon: path.join(root, "application icon.ico"), output_dir: path.join(root, "resources") };
+  const buildDir = fs.mkdtempSync(path.join(root, "prebuild-"));
+  return { icon: path.join(root, "application icon.ico"), buildDir };
 }
 
 test("bootstrap reads the environment without parsing stdin", () => {
@@ -86,14 +89,14 @@ test("compiler discovery honors PATH and numeric SDK versions", { skip: process.
 
 function cachedResource(request) {
   const key = createHash("sha256").update("proton-windows-icon-v1\0").update(fs.readFileSync(request.icon)).digest("hex");
-  return path.join(request.output_dir, key + ".res");
+  return path.join(request.buildDir, key + ".res");
 }
 
 test("real SDK embeds Unicode icon paths and reuses content-keyed resources", { skip: process.platform !== "win32" }, t => {
   const request = fixture(t);
   fs.writeFileSync(request.icon, "not an ICO");
   assert.throws(() => config(request), /Windows icon compilation failed for .*application icon\.ico/);
-  assert.deepEqual(fs.readdirSync(request.output_dir), []);
+  assert.deepEqual(fs.readdirSync(request.buildDir), []);
   const outputs = [];
   for (const color of [255, 128]) {
     fs.writeFileSync(request.icon, iconBytes(color));
@@ -109,5 +112,5 @@ test("real SDK embeds Unicode icon paths and reuses content-keyed resources", { 
     outputs.push(output);
   }
   assert.notDeepEqual(fs.readFileSync(outputs[0]), fs.readFileSync(outputs[1]));
-  assert.deepEqual(fs.readdirSync(request.output_dir).sort(), outputs.map(file => path.basename(file)).sort());
+  assert.deepEqual(fs.readdirSync(request.buildDir).sort(), outputs.map(file => path.basename(file)).sort());
 });
