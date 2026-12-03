@@ -28,6 +28,7 @@ before(() => {
 
 function config(request, env = {}) {
   const result = spawnSync(moonrun, [wasm], {
+    cwd: moduleDir,
     env: { ...process.env, MOON_HOST_OS: "windows", MOON_HOST_ARCH: "x86_64",
       MOON_MOD: path.join(moduleDir, "moon.mod"), PROTON_WINDOWS_APP_RESOURCE: JSON.stringify(request), ...env },
     input: "not a JSON payload", encoding: "utf8",

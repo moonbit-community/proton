@@ -22,6 +22,7 @@ if (source.schema_version !== 1) {
 }
 
 const platforms = Object.entries(source.platforms);
+const sdkPaths = {};
 for (const [id, requirement] of platforms) {
   if (!/^[a-z0-9-]+$/.test(id)) {
     throw new Error(`invalid runtime platform id: ${id}`);
@@ -33,6 +34,7 @@ for (const [id, requirement] of platforms) {
     if (!/^[0-9a-f]{64}$/.test(requirement.sha256)) {
       throw new Error(`invalid CEF SHA-256 for ${id}`);
     }
+    sdkPaths[id] = `${id}/cef-${requirement.sha256}-layout-${source.layout_version}/sdk`;
   }
 }
 const moonString = value => JSON.stringify(value);
@@ -60,4 +62,5 @@ for (const [id, requirement] of platforms) {
 const moonOutput = process.argv[2] ?? path.join(repoRoot, "cefsetup", "store", "requirements.generated.mbt");
 const jsonOutput = process.argv[3] ?? path.join(repoRoot, "proton", "cef_requirements.generated.json");
 fs.writeFileSync(moonOutput, `${moon.trimEnd()}\n`);
-fs.copyFileSync(sourcePath, jsonOutput);
+const buildRequirements = { cef_api_version: source.cef_api_version, sdk_paths: sdkPaths };
+fs.writeFileSync(jsonOutput, JSON.stringify(buildRequirements, null, 2) + "\n");

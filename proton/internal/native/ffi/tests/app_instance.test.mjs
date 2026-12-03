@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { once } from 'node:events';
 import net from 'node:net';
 import test, { after } from 'node:test';
-const { cef_api_version: cefApiVersion, layout_version: runtimeLayoutVersion, platforms: runtimeRequirements } =
+const { cef_api_version: cefApiVersion, sdk_paths: sdkPaths } =
   JSON.parse(readFileSync(new URL('../../../../cef_requirements.generated.json', import.meta.url), 'utf8'));
 const here = path.dirname(fileURLToPath(import.meta.url));
 const ffi = path.resolve(here, '..');
@@ -21,9 +21,7 @@ after(() => {
 const temp = mkdtempSync(path.join(tmpdir(), 'proton-instance-test-'));
 after(() => rmSync(temp, { recursive: true, force: true }));
 const platform = `${process.platform}-${process.arch}`;
-const requirement = runtimeRequirements[platform];
-const sdk = path.join(process.env.PROTON_RUNTIME_STORE || path.join(homedir(), '.proton/store'), platform,
-  `cef-${requirement.sha256}-layout-${runtimeLayoutVersion}`, 'sdk');
+const sdk = path.join(process.env.PROTON_RUNTIME_STORE || path.join(homedir(), '.proton/store'), sdkPaths[platform]);
 const binary = path.join(temp, 'instance.exe');
 const flags = [`CEF_API_VERSION=${cefApiVersion}`, 'PROTON_APP_INSTANCE_TIMEOUT_MS=1000'];
 const sources = [path.join(ffi, 'src/proton_app_instance.c'), path.join(here, 'app_instance/harness.c')];
