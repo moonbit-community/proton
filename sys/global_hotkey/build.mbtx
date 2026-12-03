@@ -23,12 +23,10 @@ async fn main {
     Some("linux") => (Some(pkg_config("--libs")), pkg_config("--cflags"))
     _ => (None, "")
   }
-  let links : Array[Json] = []
-  if flags is Some(link_flags) {
-    links.push({ "package": pkg, "link_flags": link_flags })
-  }
   let output : Json = {
-    "link_configs": links,
+    "link_configs": [
+      for flag in flags.iter() => { "package": pkg, "link_flags": flag }
+    ],
     "vars": { "LINUX_STUB_FLAGS": stub },
   }
   println(output.stringify())

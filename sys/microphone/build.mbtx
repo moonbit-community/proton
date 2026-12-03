@@ -6,14 +6,11 @@ import {
 
 ///|
 fn main {
-  let links : Array[Json] = []
-  if @env.get_env_var("MOON_HOST_OS") == Some("macos") {
-    let flags = "-framework CoreAudio -framework CoreFoundation"
-    links.push({
-      "package": "moonbit-community/proton_microphone",
-      "link_flags": flags,
-    })
+  let mac = @env.get_env_var("MOON_HOST_OS") == Some("macos")
+  let link : Json = {
+    "package": "moonbit-community/proton_microphone",
+    "link_flags": "-framework CoreAudio -framework CoreFoundation",
   }
-  let output : Json = { "link_configs": links }
+  let output : Json = { "link_configs": if mac { [link] } else { [] } }
   println(output.stringify())
 }

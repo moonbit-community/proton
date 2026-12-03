@@ -7,15 +7,13 @@ import {
 
 ///|
 async fn main {
-  let pkg = "moonbit-community/proton_power_monitor"
-  let links : Array[Json] = []
-  let (mac, linux) = match @env.get_env_var("MOON_HOST_OS") {
+  let (links, mac, linux) = match @env.get_env_var("MOON_HOST_OS") {
     Some("macos") => {
-      links.push({
-        "package": pkg,
+      let link : Json = {
+        "package": "moonbit-community/proton_power_monitor",
         "link_flags": "-framework CoreGraphics -framework IOKit -framework CoreFoundation",
-      })
-      ("-fblocks", "")
+      }
+      ([link], "-fblocks", "")
     }
     Some("linux") => {
       let result = @process.run(
@@ -24,9 +22,9 @@ async fn main {
         stdout=Collect,
         accepted_exit_code=code => code == 0,
       )
-      ("", result.stdout_text().trim().to_owned())
+      ([], "", result.stdout_text().trim().to_owned())
     }
-    _ => ("", "")
+    _ => ([], "", "")
   }
   let vars : Json = { "MACOS_STUB_FLAGS": mac, "LINUX_STUB_FLAGS": linux }
   let output : Json = { "link_configs": links, "vars": vars }
