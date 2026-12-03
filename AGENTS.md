@@ -80,7 +80,7 @@ developer must perform them.
   published in the lockstep release chain, independently of the app runtime.
   The `src/protocol/` tree is generated; regenerate it with the scripts under `cdp/tools/` instead of
   editing it by hand.
-- `examples/`: runnable demos. Keep [examples/Readme.md](examples/Readme.md)
+- `examples/`: runnable demos. Keep [examples/README.md](examples/README.md)
   aligned with the actual examples.
 - `lib/`, `build/`, and `_build/`: generated or vendored artifacts. Packaged
   application artifacts are written to `dist/`.
