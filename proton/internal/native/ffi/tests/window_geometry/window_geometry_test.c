@@ -883,6 +883,10 @@ static void CEF_CALLBACK focus_test_set_focus(cef_browser_host_t *self, int focu
   }
 }
 
+static HWND CEF_CALLBACK focus_test_get_window_handle(cef_browser_host_t *self) {
+  return ((focus_test_host_t *)self)->content;
+}
+
 static void focus_test_init(focus_test_browser_t *browser, int id, HWND content) {
   memset(browser, 0, sizeof(*browser));
   browser->browser.base.size = sizeof(browser->browser);
@@ -893,6 +897,7 @@ static void focus_test_init(focus_test_browser_t *browser, int id, HWND content)
   browser->host.host.base.size = sizeof(browser->host.host);
   browser->host.host.base.release = focus_test_host_release;
   browser->host.host.set_focus = focus_test_set_focus;
+  browser->host.host.get_window_handle = focus_test_get_window_handle;
   browser->host.content = content;
   browser->id = id;
 }
@@ -979,6 +984,52 @@ int32_t proton_test_window_browser_focus(void) {
   CHECK(main_browser.host.focus_calls == 3);
   CHECK(main_browser.host.acquired == main_browser.host.released);
   CHECK(view_browser.host.acquired == view_browser.host.released);
+cleanup:
+  if (frame != NULL) DestroyWindow(frame);
+  proton_browser_registry_destroy(registry);
+  return result;
+}
+
+/* The native sizing loop sends WM_ENTERSIZEMODAL/WM_EXITSIZEMODAL around its
+ * WM_SIZE messages. Keep that state on the production window and verify the
+ * browser child follows every simulated modal resize. */
+int32_t proton_test_window_modal_resize(void) {
+  int result = 0;
+  HWND frame = NULL;
+  proton_engine_window_t window = {0};
+  proton_browser_registry_t *registry = proton_browser_registry_create(NULL, NULL);
+  CHECK(registry != NULL);
+  proton_engine_register_window_class();
+  frame = CreateWindowExW(0, PROTON_ENGINE_WINDOW_CLASS, L"Modal resize test",
+                          WS_OVERLAPPEDWINDOW, 0, 0, 400, 300, NULL, NULL,
+                          GetModuleHandleW(NULL), &window);
+  CHECK(frame != NULL);
+  HWND content = CreateWindowExW(0, L"STATIC", L"Content", WS_CHILD, 0, 0,
+                                 400, 300, frame, NULL,
+                                 GetModuleHandleW(NULL), NULL);
+  CHECK(content != NULL);
+  focus_test_browser_t browser;
+  focus_test_init(&browser, 1, content);
+  window.browser_lifecycle = proton_browser_lifecycle_create(
+      registry, PROTON_BROWSER_ROLE_MAIN, &window, NULL);
+  CHECK(window.browser_lifecycle != NULL);
+  proton_browser_lifecycle_on_after_created(window.browser_lifecycle,
+                                             &browser.browser);
+
+  SendMessageW(frame, WM_ENTERSIZEMODAL, 0, 0);
+  CHECK(window.sizing_modal_loop == 1);
+  RECT frame_rect;
+  CHECK(GetWindowRect(frame, &frame_rect));
+  CHECK(SetWindowPos(frame, NULL, 0, 0, 320, 240,
+                     SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE));
+  RECT client, child;
+  CHECK(GetClientRect(frame, &client));
+  CHECK(GetClientRect(content, &child));
+  CHECK(EqualRect(&client, &child));
+  CHECK(browser.host.acquired == browser.host.released);
+
+  SendMessageW(frame, WM_EXITSIZEMODAL, 0, 0);
+  CHECK(window.sizing_modal_loop == 0);
 cleanup:
   if (frame != NULL) DestroyWindow(frame);
   proton_browser_registry_destroy(registry);
