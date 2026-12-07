@@ -486,7 +486,9 @@ void proton_engine_on_before_command_line_processing(
   }
   proton_engine_append_switch(command_line, "disable-component-update");
   proton_engine_append_switch(command_line, "disable-domain-reliability");
+  proton_engine_append_switch(command_line, "disable-session-crashed-bubble");
   proton_engine_append_switch(command_line, "disable-sync");
+  proton_engine_append_switch(command_line, "hide-crash-restore-bubble");
   proton_engine_append_switch(command_line, "metrics-recording-only");
   proton_engine_append_switch(command_line, "safebrowsing-disable-auto-update");
   proton_engine_append_switch(command_line, "use-mock-keychain");
@@ -814,6 +816,9 @@ int32_t proton_engine_runtime_create(
       proton_engine_remove_temporary_profile();
       proton_engine_set_message(error, error_len, "cef_initialize failed");
       return PROTON_ERR_ENGINE;
+    }
+    if (!temporary_profile) {
+      proton_profile_storage_clear_browser_sessions(config.cache_dir);
     }
     g_proton_cef_initialized = 1;
 

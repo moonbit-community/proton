@@ -518,6 +518,18 @@ static void CEF_CALLBACK proton_engine_on_find_result(
     int count, const cef_rect_t *selection_rect, int active_match_ordinal,
     int final_update);
 
+static int CEF_CALLBACK proton_engine_on_already_running_app_relaunch(
+    cef_browser_process_handler_t *self,
+    cef_command_line_t *command_line,
+    const cef_string_t *current_directory) {
+  (void)self;
+  (void)command_line;
+  (void)current_directory;
+  // Single-instance handoff is owned by proton_app_instance; returning true
+  // prevents CEF's default relaunch handler from opening a Chromium window.
+  return 1;
+}
+
 void proton_engine_init_handlers(void) {
   static int initialized = 0;
   if (initialized) {
@@ -537,6 +549,8 @@ void proton_engine_init_handlers(void) {
   proton_engine_init_ref_counted(
       (cef_base_ref_counted_t *)&g_browser_process_handler.handler.base,
       sizeof(g_browser_process_handler.handler), &g_browser_process_handler.refs);
+  g_browser_process_handler.handler.on_already_running_app_relaunch =
+      proton_engine_on_already_running_app_relaunch;
   g_browser_process_handler.handler.on_schedule_message_pump_work =
       proton_engine_on_schedule_message_pump_work;
 
