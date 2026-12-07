@@ -990,49 +990,61 @@ cleanup:
   return result;
 }
 
-/* The native sizing loop sends WM_ENTERSIZEMODAL/WM_EXITSIZEMODAL around its
- * WM_SIZE messages. Keep that state on the production window and verify the
- * browser child follows every simulated modal resize. */
+/* Sample the desktop so the assertion observes the presented browser frame. */
+static COLORREF modal_resize_pixel(HWND frame, int x, int y) {
+  POINT point = {x, y};
+  if (!ClientToScreen(frame, &point)) return CLR_INVALID;
+  HDC desktop = GetDC(NULL);
+  if (desktop == NULL) return CLR_INVALID;
+  COLORREF color = GetPixel(desktop, point.x, point.y);
+  ReleaseDC(NULL, desktop);
+  return color;
+}
+
+int32_t proton_test_modal_resize_page_visible(void) {
+  proton_engine_window_t *window = proton_engine_windows_head();
+  return window != NULL &&
+         modal_resize_pixel(window->hwnd, 32, 100) == RGB(24, 64, 128);
+}
+
 int32_t proton_test_window_modal_resize(void) {
   int result = 0;
-  HWND frame = NULL;
-  proton_engine_window_t window = {0};
-  proton_browser_registry_t *registry = proton_browser_registry_create(NULL, NULL);
-  CHECK(registry != NULL);
-  proton_engine_register_window_class();
-  frame = CreateWindowExW(0, PROTON_ENGINE_WINDOW_CLASS, L"Modal resize test",
-                          WS_OVERLAPPEDWINDOW, 0, 0, 400, 300, NULL, NULL,
-                          GetModuleHandleW(NULL), &window);
-  CHECK(frame != NULL);
-  HWND content = CreateWindowExW(0, L"STATIC", L"Content", WS_CHILD, 0, 0,
-                                 400, 300, frame, NULL,
-                                 GetModuleHandleW(NULL), NULL);
-  CHECK(content != NULL);
-  focus_test_browser_t browser;
-  focus_test_init(&browser, 1, content);
-  window.browser_lifecycle = proton_browser_lifecycle_create(
-      registry, PROTON_BROWSER_ROLE_MAIN, &window, NULL);
-  CHECK(window.browser_lifecycle != NULL);
-  proton_browser_lifecycle_on_after_created(window.browser_lifecycle,
-                                             &browser.browser);
-
-  SendMessageW(frame, WM_ENTERSIZEMODAL, 0, 0);
-  CHECK(window.sizing_modal_loop == 1);
-  RECT frame_rect;
-  CHECK(GetWindowRect(frame, &frame_rect));
-  CHECK(SetWindowPos(frame, NULL, 0, 0, 320, 240,
+  proton_engine_window_t *window = proton_engine_windows_head();
+  if (window == NULL) return __LINE__;
+  HWND frame = window->hwnd;
+  RECT before, outer, client, child;
+  SendMessageW(frame, WM_ENTERSIZEMOVE, 0, 0);
+  CHECK(GetClientRect(frame, &before) && GetWindowRect(frame, &outer));
+  CHECK(SetWindowPos(frame, NULL, 0, 0,
+                     outer.right - outer.left + before.right,
+                     outer.bottom - outer.top,
                      SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE));
-  RECT client, child;
-  CHECK(GetClientRect(frame, &client));
-  CHECK(GetClientRect(content, &child));
+  CHECK(GetClientRect(frame, &client) && client.right > before.right);
+  cef_browser_t *browser = proton_engine_window_browser(window);
+  CHECK(browser != NULL);
+  cef_browser_host_t *host = browser->get_host(browser);
+  CHECK(host != NULL);
+  HWND content = host->get_window_handle(host);
+  host->base.release(&host->base);
+  CHECK(content != NULL && GetClientRect(content, &child));
   CHECK(EqualRect(&client, &child));
-  CHECK(browser.host.acquired == browser.host.released);
 
-  SendMessageW(frame, WM_EXITSIZEMODAL, 0, 0);
-  CHECK(window.sizing_modal_loop == 0);
+  /* Hold the new size without another resize or a turn of Proton's host loop.
+   * Dispatch normal Win32 messages as the native modal loop would. */
+  int x = before.right + (client.right - before.right) / 2;
+  ULONGLONG deadline = GetTickCount64() + 5000;
+  while (modal_resize_pixel(frame, x, 100) != RGB(32, 160, 80)) {
+    CHECK(GetTickCount64() < deadline);
+    MSG msg;
+    if (PeekMessageW(&msg, NULL, 0, 0, PM_REMOVE)) {
+      TranslateMessage(&msg);
+      DispatchMessageW(&msg);
+    } else {
+      MsgWaitForMultipleObjects(0, NULL, FALSE, 16, QS_ALLINPUT);
+    }
+  }
 cleanup:
-  if (frame != NULL) DestroyWindow(frame);
-  proton_browser_registry_destroy(registry);
+  SendMessageW(frame, WM_EXITSIZEMOVE, 0, 0);
   return result;
 }
 

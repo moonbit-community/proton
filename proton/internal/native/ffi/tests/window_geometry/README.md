@@ -2,7 +2,10 @@
 
 The Windows geometry test has an opt-in interactive preview of the host-drawn
 buttons. It uses the real Proton window procedure and an HWND that stands in
-for a browser child. Normal tests do not show the window.
+for a browser child. The modal resize regression opens a real CEF overlay window on the Windows
+desktop. It checks that widening the window changes the page color in the newly
+exposed area before the sizing loop exits. Keep the window unobstructed when
+running that test. The other geometry tests use hidden windows by default.
 
 From the repository root in PowerShell, with the installed CEF runtime's `bin`
 directory on `PATH`:
