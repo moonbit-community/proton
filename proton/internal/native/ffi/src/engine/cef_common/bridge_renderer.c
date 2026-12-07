@@ -1411,10 +1411,12 @@ void proton_engine_bridge_renderer_on_context_created(
   context->exit(context);
 }
 
-void proton_engine_bridge_renderer_on_context_released(
+void CEF_CALLBACK proton_engine_bridge_renderer_on_context_released(
+    cef_render_process_handler_t *self,
     cef_browser_t *browser,
     cef_frame_t *frame,
     cef_v8_context_t *context) {
+  (void)self;
   if (browser == NULL || frame == NULL || context == NULL ||
       !frame->is_main(frame)) {
     return;
@@ -1580,11 +1582,13 @@ static int proton_engine_bridge_handle_lifecycle_probe(
   return 1;
 }
 
-int proton_engine_bridge_renderer_on_process_message_received(
+int CEF_CALLBACK proton_engine_bridge_renderer_on_process_message_received(
+    cef_render_process_handler_t *self,
     cef_browser_t *browser,
     cef_frame_t *frame,
     cef_process_id_t source_process,
     cef_process_message_t *message) {
+  (void)self;
   if (source_process != PID_BROWSER || browser == NULL || frame == NULL ||
       message == NULL || !frame->is_main(frame)) {
     return 0;

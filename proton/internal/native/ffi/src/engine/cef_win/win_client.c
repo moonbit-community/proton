@@ -6,7 +6,7 @@
 
 #include "../cef_common/bridge_client.h"
 #include "../cef_common/bridge_renderer.h"
-#include "../cef_common/browser_session.h"
+#include "../cef_common/browser_session_callbacks.h"
 #include "../cef_common/message.h"
 #include "../cef_common/profile_storage.h"
 #include "../cef_common/ref_count.h"
@@ -137,41 +137,15 @@ static void CEF_CALLBACK proton_engine_on_load_error(
     cef_load_handler_t *self, cef_browser_t *browser, cef_frame_t *frame,
     cef_errorcode_t errorCode, const cef_string_t *errorText,
     const cef_string_t *failedUrl);
-static int CEF_CALLBACK proton_engine_on_before_browse(
-    cef_request_handler_t *self, cef_browser_t *browser, cef_frame_t *frame,
-    cef_request_t *request, int user_gesture, int is_redirect);
 static cef_resource_request_handler_t *CEF_CALLBACK
 proton_engine_get_resource_request_handler(
     cef_request_handler_t *self, cef_browser_t *browser, cef_frame_t *frame,
     cef_request_t *request, int is_navigation, int is_download,
     const cef_string_t *request_initiator, int *disable_default_handling);
-static int CEF_CALLBACK proton_engine_on_open_url_from_tab(
-    cef_request_handler_t *self, cef_browser_t *browser, cef_frame_t *frame,
-    const cef_string_t *target_url,
-    cef_window_open_disposition_t target_disposition, int user_gesture);
-static int CEF_CALLBACK proton_engine_on_certificate_error(
-    cef_request_handler_t *self, cef_browser_t *browser,
-    cef_errorcode_t cert_error, const cef_string_t *request_url,
-    cef_sslinfo_t *ssl_info, cef_callback_t *callback);
-static int CEF_CALLBACK proton_engine_can_download(
-    cef_download_handler_t *self, cef_browser_t *browser,
-    const cef_string_t *url, const cef_string_t *request_method);
-static int CEF_CALLBACK proton_engine_on_before_download(
-    cef_download_handler_t *self, cef_browser_t *browser,
-    cef_download_item_t *download_item, const cef_string_t *suggested_name,
-    cef_before_download_callback_t *callback);
-static void CEF_CALLBACK proton_engine_on_download_updated(
-    cef_download_handler_t *self, cef_browser_t *browser,
-    cef_download_item_t *download_item,
-    cef_download_item_callback_t *callback);
 static void CEF_CALLBACK proton_engine_on_find_result(
     cef_find_handler_t *self, cef_browser_t *browser, int identifier,
     int count, const cef_rect_t *selection_rect, int active_match_ordinal,
     int final_update);
-static int CEF_CALLBACK proton_engine_on_media_permission(
-    cef_permission_handler_t *self, cef_browser_t *browser,
-    cef_frame_t *frame, const cef_string_t *requesting_origin,
-    uint32_t requested_permissions, cef_media_access_callback_t *callback);
 static void CEF_CALLBACK proton_engine_on_render_process_terminated(
     cef_request_handler_t *self, cef_browser_t *browser,
     cef_termination_status_t status, int error_code,
@@ -250,26 +224,6 @@ static void CEF_CALLBACK proton_engine_on_context_created(
   (void)self;
   proton_engine_bridge_renderer_on_context_created(
       browser, frame, context, &g_proton_engine_v8_handler.handler);
-}
-
-static void CEF_CALLBACK proton_engine_on_context_released(
-    cef_render_process_handler_t *self,
-    cef_browser_t *browser,
-    cef_frame_t *frame,
-    cef_v8_context_t *context) {
-  (void)self;
-  proton_engine_bridge_renderer_on_context_released(browser, frame, context);
-}
-
-static int CEF_CALLBACK proton_engine_renderer_on_process_message_received(
-    cef_render_process_handler_t *self,
-    cef_browser_t *browser,
-    cef_frame_t *frame,
-    cef_process_id_t source_process,
-    cef_process_message_t *message) {
-  (void)self;
-  return proton_engine_bridge_renderer_on_process_message_received(
-      browser, frame, source_process, message);
 }
 
 static cef_render_process_handler_t *CEF_CALLBACK
@@ -396,13 +350,13 @@ void proton_engine_init_app(void) {
   g_proton_engine_render_process_handler.handler.on_context_created =
       proton_engine_on_context_created;
   g_proton_engine_render_process_handler.handler.on_context_released =
-      proton_engine_on_context_released;
+      proton_engine_bridge_renderer_on_context_released;
   g_proton_engine_render_process_handler.handler.on_browser_created =
       proton_engine_bridge_renderer_on_browser_created;
   g_proton_engine_render_process_handler.handler.on_browser_destroyed =
       proton_engine_bridge_renderer_on_browser_destroyed;
   g_proton_engine_render_process_handler.handler.on_process_message_received =
-      proton_engine_renderer_on_process_message_received;
+      proton_engine_bridge_renderer_on_process_message_received;
   g_proton_engine_v8_handler.handler.execute = proton_engine_bridge_v8_execute;
   g_proton_engine_load_handler.handler.on_loading_state_change =
       proton_engine_on_loading_state_change;
@@ -1022,15 +976,6 @@ static void CEF_CALLBACK proton_engine_on_load_error(
   free(url);
 }
 
-static int CEF_CALLBACK proton_engine_on_before_browse(
-    cef_request_handler_t *self, cef_browser_t *browser, cef_frame_t *frame,
-    cef_request_t *request, int user_gesture, int is_redirect) {
-  (void)self;
-  return proton_browser_session_before_browse(
-      proton_engine_contents_session(browser), frame, request,
-      user_gesture, is_redirect);
-}
-
 static cef_resource_request_handler_t *CEF_CALLBACK
 proton_engine_get_resource_request_handler(
     cef_request_handler_t *self, cef_browser_t *browser, cef_frame_t *frame,
@@ -1059,58 +1004,6 @@ proton_engine_get_resource_request_handler(
   return handler;
 }
 
-static int CEF_CALLBACK proton_engine_on_open_url_from_tab(
-    cef_request_handler_t *self, cef_browser_t *browser, cef_frame_t *frame,
-    const cef_string_t *target_url,
-    cef_window_open_disposition_t target_disposition, int user_gesture) {
-  (void)self;
-  (void)frame;
-  return proton_browser_session_open_url_from_tab(
-      proton_engine_contents_session(browser), target_url,
-      target_disposition, user_gesture);
-}
-
-static int CEF_CALLBACK proton_engine_on_certificate_error(
-    cef_request_handler_t *self, cef_browser_t *browser,
-    cef_errorcode_t cert_error, const cef_string_t *request_url,
-    cef_sslinfo_t *ssl_info, cef_callback_t *callback) {
-  (void)self;
-  (void)ssl_info;
-  return proton_browser_session_certificate_error(
-      proton_engine_contents_session(browser), cert_error,
-      request_url, callback);
-}
-
-static int CEF_CALLBACK proton_engine_can_download(
-    cef_download_handler_t *self, cef_browser_t *browser,
-    const cef_string_t *url, const cef_string_t *request_method) {
-  (void)self;
-  (void)url;
-  (void)request_method;
-  return proton_browser_session_can_download(
-      proton_engine_contents_session(browser));
-}
-
-static int CEF_CALLBACK proton_engine_on_before_download(
-    cef_download_handler_t *self, cef_browser_t *browser,
-    cef_download_item_t *download_item, const cef_string_t *suggested_name,
-    cef_before_download_callback_t *callback) {
-  (void)self;
-  return proton_browser_session_before_download(
-      proton_engine_contents_session(browser), download_item,
-      suggested_name, callback);
-}
-
-static void CEF_CALLBACK proton_engine_on_download_updated(
-    cef_download_handler_t *self, cef_browser_t *browser,
-    cef_download_item_t *download_item,
-    cef_download_item_callback_t *callback) {
-  (void)self;
-  proton_browser_session_download_updated(
-      proton_engine_contents_session(browser), download_item,
-      callback);
-}
-
 static void CEF_CALLBACK proton_engine_on_find_result(
     cef_find_handler_t *self, cef_browser_t *browser, int identifier,
     int count, const cef_rect_t *selection_rect, int active_match_ordinal,
@@ -1131,17 +1024,6 @@ static void CEF_CALLBACK proton_engine_on_find_result(
   proton_browser_session_find_result(
       proton_engine_contents_session(browser), identifier, count,
       x, y, width, height, active_match_ordinal, final_update);
-}
-
-static int CEF_CALLBACK proton_engine_on_media_permission(
-    cef_permission_handler_t *self, cef_browser_t *browser,
-    cef_frame_t *frame, const cef_string_t *requesting_origin,
-    uint32_t requested_permissions, cef_media_access_callback_t *callback) {
-  (void)self;
-  (void)frame;
-  return proton_browser_session_media_permission(
-      proton_engine_contents_session(browser), requesting_origin,
-      requested_permissions, callback);
 }
 
 static void CEF_CALLBACK proton_engine_on_render_process_terminated(
