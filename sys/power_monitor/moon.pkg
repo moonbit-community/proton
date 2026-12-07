@@ -8,6 +8,8 @@ import {
 
 supported_targets = "native"
 
+pkgtype(kind: "library")
+
 options(
   "allow-experimental-packages": true,
   link: {

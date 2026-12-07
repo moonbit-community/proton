@@ -4,6 +4,8 @@ import {
 
 supported_targets = "native"
 
+pkgtype(kind: "library")
+
 options(
   "native-stub": [ "runtime_alert.objc.c" ],
   link: {

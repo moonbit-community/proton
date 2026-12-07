@@ -16,22 +16,25 @@ pub async fn[Request : ToJson, Response : @json.FromJson] Client::invoke(
   request : Request,
 ) -> Response raise ClientFailure {
   let outcome : Ref[Result[Response, ClientFailure]?] = Ref(None)
-  let ready = @async.Cond()
-  let cancel = self.invoke_with_callbacks(
-    command,
-    request,
-    value => {
-      outcome.val = Some(Ok(value))
-      ready.signal()
-    },
-    error => {
-      outcome.val = Some(Err(error))
-      ready.signal()
-    },
-  )
-  defer cancel()
-  while outcome.val is None {
-    ready.wait()
+  let cancel : Ref[() -> Unit] = Ref(() => ())
+  let controller = @js_async.AbortController()
+  let ready = new_deferred_signal(signal => {
+    cancel.val = self.invoke_with_callbacks(
+      command,
+      request,
+      value => {
+        outcome.val = Some(Ok(value))
+        signal()
+      },
+      error => {
+        outcome.val = Some(Err(error))
+        signal()
+      },
+    )
+  })
+  defer (cancel.val)()
+  ready.wait(abort_controller=controller) catch {
+    error => raise TransportFailure(message=error.to_string())
   }
   match outcome.val {
     Some(Ok(value)) => value
