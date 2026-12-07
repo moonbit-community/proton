@@ -22,6 +22,12 @@
 #define PROTON_ENGINE_WINDOW_CLASS L"ProtonNativeWindow"
 #define PROTON_ENGINE_WM_DESTROY_SELF (WM_USER + 0x31)
 #define PROTON_ENGINE_WM_DESTROY_CHILD (WM_USER + 0x32)
+#ifndef WM_ENTERSIZEMODAL
+#define WM_ENTERSIZEMODAL 0x0231
+#endif
+#ifndef WM_EXITSIZEMODAL
+#define WM_EXITSIZEMODAL 0x0232
+#endif
 
 #include "include/capi/cef_app_capi.h"
 #include "include/capi/cef_browser_process_handler_capi.h"
@@ -135,6 +141,9 @@ struct proton_engine_window {
   proton_browser_session_t *browser_session;
   int destroy_requested;
   int closed;
+  /* Win32 keeps DispatchMessageW inside its native move/size loop until the
+   * pointer is released. CEF still needs one pump per resize in that loop. */
+  int sizing_modal_loop;
   struct proton_engine_view *views;
   int finalize_queued;
   HMENU app_menu;
@@ -290,6 +299,7 @@ struct proton_engine_view {
 };
 
 void proton_engine_set_scheduled_pump_delay_ms(int64_t delay_ms);
+void proton_engine_pump_cef_message_loop(void);
 int proton_engine_runtime_initialized(void);
 int32_t proton_engine_runtime_remote_debugging_port(void);
 const proton_engine_runtime_config_t *proton_engine_initializing_config(void);

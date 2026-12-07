@@ -1,6 +1,12 @@
 import {
   "moonbit-community/proton/internal/native/ffi",
+  "moonbit-community/proton",
+  "moonbitlang/core/async",
 } for "wbtest"
+
+// The graphical test imports are only used on Windows.
+
+warnings = "-unused_package"
 
 supported_targets = "native"
 

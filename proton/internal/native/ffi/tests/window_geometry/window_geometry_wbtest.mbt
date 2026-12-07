@@ -148,3 +148,49 @@ extern "C" fn browser_focus_test() -> Int32 = "proton_test_window_browser_focus"
 test "frame focus reaches CEF and restores the previously focused view" {
   assert_eq(browser_focus_test(), 0)
 }
+
+///|
+#cfg(platform="windows")
+extern "C" fn modal_resize_test() -> Int32 = "proton_test_window_modal_resize"
+
+///|
+#cfg(platform="windows")
+extern "C" fn modal_resize_page_visible() -> Bool = "proton_test_modal_resize_page_visible"
+
+///|
+#cfg(platform="windows")
+async test "an overlay browser paints the exposed area before modal resize ends" {
+  let page =
+    #|<!doctype html><style>
+    #|html { background: rgb(24,64,128) }
+    #|@media (min-width: 450px) { html { background: rgb(32,160,80) } }
+    #|</style>
+  let app = @proton.App(
+    @proton.WindowConfig(
+      "Modal resize test",
+      Html(page),
+      width=320,
+      height=240,
+      titlebar_style=Overlay,
+    ),
+  )..identifier("dev.proton.test-modal-resize")
+  let result = Ref(-1)
+  app.setup_window(context => {
+    ignore(
+      context
+      .task_group()
+      .spawn(no_wait=true, () => {
+        for i = 0; i < 200 && !modal_resize_page_visible(); i = i + 1 {
+          @async.sleep(25)
+        }
+        if modal_resize_page_visible() {
+          result.val = modal_resize_test()
+        }
+        context.handle().close()
+      }),
+    )
+  })
+  app.run()
+  assert_true(result.val != -1, msg="initial browser frame was not visible")
+  assert_eq(result.val, 0)
+}
