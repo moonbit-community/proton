@@ -883,6 +883,10 @@ static void CEF_CALLBACK focus_test_set_focus(cef_browser_host_t *self, int focu
   }
 }
 
+static HWND CEF_CALLBACK focus_test_get_window_handle(cef_browser_host_t *self) {
+  return ((focus_test_host_t *)self)->content;
+}
+
 static void focus_test_init(focus_test_browser_t *browser, int id, HWND content) {
   memset(browser, 0, sizeof(*browser));
   browser->browser.base.size = sizeof(browser->browser);
@@ -893,6 +897,7 @@ static void focus_test_init(focus_test_browser_t *browser, int id, HWND content)
   browser->host.host.base.size = sizeof(browser->host.host);
   browser->host.host.base.release = focus_test_host_release;
   browser->host.host.set_focus = focus_test_set_focus;
+  browser->host.host.get_window_handle = focus_test_get_window_handle;
   browser->host.content = content;
   browser->id = id;
 }
@@ -982,6 +987,77 @@ int32_t proton_test_window_browser_focus(void) {
 cleanup:
   if (frame != NULL) DestroyWindow(frame);
   proton_browser_registry_destroy(registry);
+  return result;
+}
+
+/* Capture this window's composited client area even if another window covers it. */
+static COLORREF modal_resize_pixel(HWND frame, int x, int y) {
+  RECT client;
+  if (!IsWindowVisible(frame) || !GetClientRect(frame, &client))
+    return CLR_INVALID;
+  HDC source = GetDC(frame);
+  if (source == NULL) return CLR_INVALID;
+  HDC capture = CreateCompatibleDC(source);
+  HBITMAP bitmap = CreateCompatibleBitmap(source, client.right, client.bottom);
+  ReleaseDC(frame, source);
+  COLORREF color = CLR_INVALID;
+  if (capture != NULL && bitmap != NULL) {
+    HGDIOBJ previous = SelectObject(capture, bitmap);
+    if (previous != NULL) {
+      if (PrintWindow(frame, capture, PW_CLIENTONLY | PW_RENDERFULLCONTENT))
+        color = GetPixel(capture, x, y);
+      SelectObject(capture, previous);
+    }
+  }
+  if (bitmap != NULL) DeleteObject(bitmap);
+  if (capture != NULL) DeleteDC(capture);
+  return color;
+}
+
+int32_t proton_test_modal_resize_page_visible(void) {
+  proton_engine_window_t *window = proton_engine_windows_head();
+  return window != NULL &&
+         modal_resize_pixel(window->hwnd, 32, 100) == RGB(24, 64, 128);
+}
+
+int32_t proton_test_window_modal_resize(void) {
+  int result = 0;
+  proton_engine_window_t *window = proton_engine_windows_head();
+  if (window == NULL) return __LINE__;
+  HWND frame = window->hwnd;
+  RECT before, outer, client, child;
+  SendMessageW(frame, WM_ENTERSIZEMOVE, 0, 0);
+  CHECK(GetClientRect(frame, &before) && GetWindowRect(frame, &outer));
+  CHECK(SetWindowPos(frame, NULL, 0, 0,
+                     outer.right - outer.left + before.right,
+                     outer.bottom - outer.top,
+                     SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE));
+  CHECK(GetClientRect(frame, &client) && client.right > before.right);
+  cef_browser_t *browser = proton_engine_window_browser(window);
+  CHECK(browser != NULL);
+  cef_browser_host_t *host = browser->get_host(browser);
+  CHECK(host != NULL);
+  HWND content = host->get_window_handle(host);
+  host->base.release(&host->base);
+  CHECK(content != NULL && GetClientRect(content, &child));
+  CHECK(EqualRect(&client, &child));
+
+  /* Hold the new size without another resize or a turn of Proton's host loop.
+   * Dispatch normal Win32 messages as the native modal loop would. */
+  int x = before.right + (client.right - before.right) / 2;
+  ULONGLONG deadline = GetTickCount64() + 5000;
+  while (modal_resize_pixel(frame, x, 100) != RGB(32, 160, 80)) {
+    CHECK(GetTickCount64() < deadline);
+    MSG msg;
+    if (PeekMessageW(&msg, NULL, 0, 0, PM_REMOVE)) {
+      TranslateMessage(&msg);
+      DispatchMessageW(&msg);
+    } else {
+      MsgWaitForMultipleObjects(0, NULL, FALSE, 16, QS_ALLINPUT);
+    }
+  }
+cleanup:
+  SendMessageW(frame, WM_EXITSIZEMOVE, 0, 0);
   return result;
 }
 
