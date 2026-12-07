@@ -1,9 +1,9 @@
 name = "moonbit-community/proton_client"
 
-version = "0.11.1"
+version = "0.11.2"
 
 import {
-  "moonbit-community/proton_contract@0.11.1",
+  "moonbit-community/proton_contract@0.11.2",
 }
 
 readme = "README.mbt.md"

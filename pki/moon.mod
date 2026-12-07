@@ -1,6 +1,6 @@
 name = "moonbit-community/proton_pki"
 
-version = "0.11.1"
+version = "0.11.2"
 
 readme = "README.mbt.md"
 
