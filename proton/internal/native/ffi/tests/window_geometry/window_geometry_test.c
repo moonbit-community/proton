@@ -990,14 +990,27 @@ cleanup:
   return result;
 }
 
-/* Sample the desktop so the assertion observes the presented browser frame. */
+/* Capture this window's composited client area even if another window covers it. */
 static COLORREF modal_resize_pixel(HWND frame, int x, int y) {
-  POINT point = {x, y};
-  if (!ClientToScreen(frame, &point)) return CLR_INVALID;
-  HDC desktop = GetDC(NULL);
-  if (desktop == NULL) return CLR_INVALID;
-  COLORREF color = GetPixel(desktop, point.x, point.y);
-  ReleaseDC(NULL, desktop);
+  RECT client;
+  if (!IsWindowVisible(frame) || !GetClientRect(frame, &client))
+    return CLR_INVALID;
+  HDC source = GetDC(frame);
+  if (source == NULL) return CLR_INVALID;
+  HDC capture = CreateCompatibleDC(source);
+  HBITMAP bitmap = CreateCompatibleBitmap(source, client.right, client.bottom);
+  ReleaseDC(frame, source);
+  COLORREF color = CLR_INVALID;
+  if (capture != NULL && bitmap != NULL) {
+    HGDIOBJ previous = SelectObject(capture, bitmap);
+    if (previous != NULL) {
+      if (PrintWindow(frame, capture, PW_CLIENTONLY | PW_RENDERFULLCONTENT))
+        color = GetPixel(capture, x, y);
+      SelectObject(capture, previous);
+    }
+  }
+  if (bitmap != NULL) DeleteObject(bitmap);
+  if (capture != NULL) DeleteDC(capture);
   return color;
 }
 
