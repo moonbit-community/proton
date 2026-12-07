@@ -42,6 +42,8 @@ Changing the mode is not an installation-scope migration. Updates to an existing
 
 `both` uses NSIS MultiUser and requests the highest available privileges. Its scope selector can therefore follow a UAC prompt even when the user chooses a per-user installation. `--nsis-install-mode` overrides the project setting; see the [CLI reference](commands.md#package).
 
+**Unreleased.** The NSIS finish page offers **Create a desktop shortcut**, selected by default. The shortcut uses the chosen installation scope. Silent installs and automatic updates skip this page and leave desktop shortcuts alone.
+
 ## Minimum macOS version
 
 minimum_system_version only writes macOS LSMinimumSystemVersion metadata. It does not make a binary built against a newer SDK/CEF compatible with older systems. Validate the complete artifact on the minimum supported OS; compilation alone is insufficient.
