@@ -4,6 +4,8 @@ The Proton CLI packages a project into a distributable containing its executable
 
 Field types and defaults are defined in [Configuration](../configuration/project.md).
 
+**0.11.1+** Windows executables built with Proton use the GUI subsystem. After upgrading the Proton dependency, rebuild and repackage the application to pick up this behavior.
+
 ## Platform overrides
 
 Each platform object accepts `formats`, `resources` and `sign`. Windows additionally accepts `nsis_install_mode`; macOS accepts `minimum_system_version`. A platform format list replaces the shared list. Platform resources are combined with shared resources. Path values use the project configuration directory as their base.
@@ -62,7 +64,7 @@ Packaged frontend files load without the development server. Backend resource pa
 
 `package.prepare` runs once from the project configuration directory after the frontend and native executable have been built, before resources are assembled. Use it to generate declared package-only resources or additional binaries. A nonzero exit stops packaging.
 
-`proton_cli build` and `proton_cli package --dry-run` do not execute this hook. The standalone `proton_package` tool packages already-built executables and supplied payloads; it does not discover projects, run build/preparation commands or assemble CEF. See the [standalone packager](https://github.com/moonbit-community/proton/blob/9a0c5a9300f293015288acc1ff5f186f563e6a77/package/README.md).
+`proton_cli build` and `proton_cli package --dry-run` do not execute this hook. The standalone `proton_package` tool packages already-built executables and supplied payloads; it does not discover projects, run build/preparation commands or assemble CEF. See the [standalone packager](https://github.com/moonbit-community/proton/blob/f15fa036200d52c3b9fa6628d5c83ac273ac748a/package/README.md).
 
 ## Update artifacts and metadata
 

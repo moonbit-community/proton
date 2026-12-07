@@ -7,6 +7,7 @@
 #include "../ffi/src/engine/cef_common/browser_session.h"
 #include "../ffi/src/engine/cef_common/bridge_renderer.h"
 #include "../ffi/src/engine/cef_common/message.h"
+#include "../ffi/src/engine/cef_common/page_commands.h"
 #include "../ffi/src/engine/cef_common/scheme.h"
 #include "../ffi/src/engine/cef_common/strings.h"
 #include "../ffi/src/engine/cef_common/view_events.h"
@@ -2574,45 +2575,6 @@ int32_t proton_engine_window_eval(proton_engine_window_t *window,
   }
 }
 
-int32_t proton_engine_contents_perform_browser_operation(
-    void *target, int32_t is_view, int32_t operation,
-    char *error, size_t error_len) {
-  @autoreleasepool {
-    proton_engine_window_t *window = is_view ? NULL : target;
-    proton_engine_view_t *view = is_view ? target : NULL;
-    cef_browser_t *browser = is_view ? proton_engine_view_browser(view)
-        : proton_engine_window_browser(window);
-    proton_browser_session_t *session = is_view
-        ? (view == NULL ? NULL : view->browser_session)
-        : (window == NULL ? NULL : window->browser_session);
-    if (browser == NULL || session == NULL || (is_view && view->closed)) {
-      proton_engine_set_message(error, error_len, "browser is not initialized");
-      return PROTON_ERR_NOT_INITIALIZED;
-    }
-    return proton_browser_perform_browser_operation(
-        session, browser, operation, error, error_len);
-  }
-}
-
-int32_t proton_engine_contents_cancel_download(
-    void *target, int32_t is_view, int32_t download_id,
-    char *error, size_t error_len) {
-  @autoreleasepool {
-    proton_engine_window_t *window = is_view ? NULL : target;
-    proton_engine_view_t *view = is_view ? target : NULL;
-    cef_browser_t *browser = is_view ? proton_engine_view_browser(view)
-        : proton_engine_window_browser(window);
-    proton_browser_session_t *session = is_view
-        ? (view == NULL ? NULL : view->browser_session)
-        : (window == NULL ? NULL : window->browser_session);
-    if (browser == NULL || session == NULL || (is_view && view->closed)) {
-      proton_engine_set_message(error, error_len, "browser is not initialized");
-      return PROTON_ERR_NOT_INITIALIZED;
-    }
-    return proton_browser_cancel_download(session, download_id, error, error_len);
-  }
-}
-
 int32_t proton_engine_window_get_browser_focus_state(
     proton_engine_window_t *window, int32_t *out_focused,
     char *error, size_t error_len) {
@@ -2663,96 +2625,6 @@ int32_t proton_engine_window_get_navigation_state(
   }
 }
 
-int32_t proton_engine_contents_download_url(
-    void *target, int32_t is_view, const char *url, char *error,
-    size_t error_len) {
-  proton_engine_window_t *window = is_view ? NULL : target;
-  proton_engine_view_t *view = is_view ? target : NULL;
-  cef_browser_t *browser = is_view ? proton_engine_view_browser(view) : proton_engine_window_browser(window);
-
-  @autoreleasepool {
-    if (target == NULL || browser == NULL) {
-      proton_engine_set_message(error, error_len, "browser is not initialized");
-      return PROTON_ERR_NOT_INITIALIZED;
-    }
-    return proton_browser_download_url(browser, url, error, error_len);
-  }
-}
-
-int32_t proton_engine_contents_print(
-    void *target, int32_t is_view, char *error, size_t error_len) {
-  proton_engine_window_t *window = is_view ? NULL : target;
-  proton_engine_view_t *view = is_view ? target : NULL;
-  cef_browser_t *browser = is_view ? proton_engine_view_browser(view) : proton_engine_window_browser(window);
-
-  @autoreleasepool {
-    if (target == NULL || browser == NULL) {
-      proton_engine_set_message(error, error_len, "browser is not initialized");
-      return PROTON_ERR_NOT_INITIALIZED;
-    }
-    return proton_browser_print(browser, error, error_len);
-  }
-}
-
-int32_t proton_engine_contents_print_to_pdf(
-    void *target, int32_t is_view, const char *path, int32_t landscape,
-    int32_t print_background, double scale, double paper_width,
-    double paper_height, int32_t prefer_css_page_size, int32_t margin_type,
-    double margin_top, double margin_right, double margin_bottom,
-    double margin_left, const char *page_ranges,
-    int32_t display_header_footer, const char *header_template,
-    const char *footer_template, int32_t generate_tagged_pdf,
-    int32_t generate_document_outline, int32_t *out_request_id,
-    char *error, size_t error_len) {
-  proton_engine_window_t *window = is_view ? NULL : target;
-  proton_engine_view_t *view = is_view ? target : NULL;
-  cef_browser_t *browser = is_view ? proton_engine_view_browser(view) : proton_engine_window_browser(window);
-  proton_browser_session_t *session = is_view ? (view != NULL ? view->browser_session : NULL) : (window != NULL ? window->browser_session : NULL);
-
-  @autoreleasepool {
-    if (target == NULL || browser == NULL) {
-      proton_engine_set_message(error, error_len, "browser is not initialized");
-      return PROTON_ERR_NOT_INITIALIZED;
-    }
-    return proton_browser_print_to_pdf(
-        session, browser, path, landscape,
-        print_background, scale, paper_width, paper_height,
-        prefer_css_page_size, margin_type, margin_top, margin_right,
-        margin_bottom, margin_left, page_ranges, display_header_footer,
-        header_template, footer_template, generate_tagged_pdf,
-        generate_document_outline, out_request_id, error, error_len);
-  }
-}
-
-int32_t proton_engine_window_find_in_page(
-    proton_engine_window_t *window, const char *text, int32_t forward,
-    int32_t match_case, int32_t find_next, int32_t *out_request_id,
-    char *error, size_t error_len) {
-  @autoreleasepool {
-    if (window == NULL || window->browser_session == NULL ||
-        proton_engine_window_browser(window) == NULL) {
-      proton_engine_set_message(error, error_len, "browser is not initialized");
-      return PROTON_ERR_NOT_INITIALIZED;
-    }
-    return proton_browser_find_in_page(
-        window->browser_session, proton_engine_window_browser(window), text, forward, match_case,
-        find_next, out_request_id, error, error_len);
-  }
-}
-
-int32_t proton_engine_window_stop_find_in_page(
-    proton_engine_window_t *window, int32_t clear_selection, char *error,
-    size_t error_len) {
-  @autoreleasepool {
-    if (window == NULL || proton_engine_window_browser(window) == NULL) {
-      proton_engine_set_message(error, error_len, "browser is not initialized");
-      return PROTON_ERR_NOT_INITIALIZED;
-    }
-    return proton_browser_stop_find_in_page(
-        proton_engine_window_browser(window), clear_selection, error, error_len);
-  }
-}
-
 int32_t proton_engine_window_set_audio_muted(
     proton_engine_window_t *window, int32_t muted, char *error,
     size_t error_len) {
@@ -2776,90 +2648,6 @@ int32_t proton_engine_window_is_audio_muted(
     }
     return proton_browser_is_audio_muted(
         proton_engine_window_browser(window), out_muted, error, error_len);
-  }
-}
-
-int32_t proton_engine_contents_get_browser_url(
-    void *target, int32_t is_view, char *buffer, int32_t buffer_len,
-    int32_t *out_required_len, char *error, size_t error_len) {
-  proton_engine_window_t *window = is_view ? NULL : target;
-  proton_engine_view_t *view = is_view ? target : NULL;
-  proton_browser_session_t *session = is_view ? (view != NULL ? view->browser_session : NULL) : (window != NULL ? window->browser_session : NULL);
-
-  @autoreleasepool {
-    if (target == NULL || session == NULL) {
-      proton_engine_set_message(error, error_len,
-                                "browser session is not initialized");
-      return PROTON_ERR_NOT_INITIALIZED;
-    }
-    int32_t status = proton_browser_session_copy_url(
-        session, buffer, buffer_len, out_required_len);
-    if (status != PROTON_OK) {
-      proton_engine_set_message(error, error_len,
-                                "browser URL buffer is too small");
-    }
-    return status;
-  }
-}
-
-int32_t proton_engine_contents_get_browser_title(
-    void *target, int32_t is_view, char *buffer, int32_t buffer_len,
-    int32_t *out_required_len, char *error, size_t error_len) {
-  proton_engine_window_t *window = is_view ? NULL : target;
-  proton_engine_view_t *view = is_view ? target : NULL;
-  proton_browser_session_t *session = is_view ? (view != NULL ? view->browser_session : NULL) : (window != NULL ? window->browser_session : NULL);
-
-  @autoreleasepool {
-    if (target == NULL || session == NULL) {
-      proton_engine_set_message(error, error_len,
-                                "browser session is not initialized");
-      return PROTON_ERR_NOT_INITIALIZED;
-    }
-    int32_t status = proton_browser_session_copy_title(
-        session, buffer, buffer_len, out_required_len);
-    if (status != PROTON_OK) {
-      proton_engine_set_message(error, error_len,
-                                "browser title buffer is too small");
-    }
-    return status;
-  }
-}
-
-int32_t proton_engine_contents_get_browser_loading(
-    void *target, int32_t is_view, int32_t *out_is_loading, char *error,
-    size_t error_len) {
-  proton_engine_window_t *window = is_view ? NULL : target;
-  proton_engine_view_t *view = is_view ? target : NULL;
-  proton_browser_session_t *session = is_view ? (view != NULL ? view->browser_session : NULL) : (window != NULL ? window->browser_session : NULL);
-
-  @autoreleasepool {
-    if (target == NULL || session == NULL ||
-        out_is_loading == NULL) {
-      proton_engine_set_message(error, error_len,
-                                "browser session and loading output are required");
-      return PROTON_ERR_INVALID_ARGUMENT;
-    }
-    *out_is_loading = proton_browser_session_is_loading(session);
-    return PROTON_OK;
-  }
-}
-
-int32_t proton_engine_contents_respond_browser_request(
-    void *target, int32_t is_view, uint64_t request_id, const char *action,
-    const char *path,
-    char *error, size_t error_len) {
-  proton_engine_window_t *window = is_view ? NULL : target;
-  proton_engine_view_t *view = is_view ? target : NULL;
-  proton_browser_session_t *session = is_view ? (view != NULL ? view->browser_session : NULL) : (window != NULL ? window->browser_session : NULL);
-
-  @autoreleasepool {
-    if (target == NULL || session == NULL) {
-      proton_engine_set_message(error, error_len,
-                                "browser session is not initialized");
-      return PROTON_ERR_NOT_INITIALIZED;
-    }
-    return proton_browser_session_respond(session, request_id,
-                                          action, path, error, error_len);
   }
 }
 

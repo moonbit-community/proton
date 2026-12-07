@@ -1,0 +1,227 @@
+---
+import {
+  "moonbitlang/core/async/fs" @async_fs,
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/core/path",
+  "moonbitlang/core/string",
+  "moonbitlang/x@0.5.9/crypto",
+}
+---
+
+///|
+#derive(FromJson)
+struct Requirements {
+  cef_api_version : Int32
+  sdk_paths : Map[String, String]
+}
+
+///|
+fn quote(path : String) -> String {
+  // MSVC expects DOS or UNC syntax for a resource file on its command line.
+  let path = path.replace_all(old="\\", new="/")
+  if path.strip_prefix("//?/UNC/") is Some(share) {
+    "\"//\{share}\""
+  } else if path.strip_prefix("//?/") is Some(drive_path) {
+    "\"\{drive_path}\""
+  } else {
+    "\"\{path}\""
+  }
+}
+
+///|
+fn env_dir(name : String) -> String? {
+  @env.get_env_var(name).map(s => s.trim().to_owned()).filter(s => s != "")
+}
+
+///|
+fn store_root() -> String raise {
+  if env_dir("PROTON_RUNTIME_STORE") is Some(dir) {
+    let path = @path.Path(dir)
+    guard path.is_absolute() else {
+      fail("PROTON_RUNTIME_STORE must be an absolute path")
+    }
+    return path.resolve().to_string()
+  }
+  let home = match (env_dir("HOME"), env_dir("USERPROFILE")) {
+    (_, Some(profile)) if @path.sep == '\\' => profile
+    (Some(home), _) | (_, Some(home)) => home
+    _ =>
+      fail("Cannot resolve the Proton runtime store without a home directory")
+  }
+  @path.Path("\{home}/.proton/store").resolve().to_string()
+}
+
+///|
+async fn regular_file(path : String) -> Bool {
+  @async_fs.exists(path) && @async_fs.kind(path) is Regular
+}
+
+///|
+async fn resource_compiler() -> String {
+  if @env.get_env_var("PATH") is Some(path) {
+    for directory in path.split(@path.delimiter.to_string()) {
+      let dir = directory.trim(chars="\"")
+      if dir != "" && regular_file("\{dir}/rc.exe") {
+        return "\{dir}/rc.exe"
+      }
+    }
+  }
+  let sdk_bins = [
+    ("WindowsSdkDir", "/bin"),
+    ("ProgramFiles(x86)", "/Windows Kits/10/bin"),
+  ]
+  for (variable, suffix) in sdk_bins {
+    guard @env.get_env_var(variable) is Some(root) && root != "" else {
+      continue
+    }
+    let bin = root + suffix
+    guard @async_fs.exists(bin) else { continue }
+    // Prefer the selected SDK, then try installed SDKs in numeric version order.
+    let versions = []
+    for name in @async_fs.readdir(bin) {
+      guard name =~ re"^[0-9]+(\.[0-9]+)+$" &&
+        @async_fs.kind("\{bin}/\{name}") is Directory else {
+        continue
+      }
+      let parts = [
+        for part in name.split(".") => @string.parse_int(part)
+      ] catch {
+        _ => continue
+      }
+      versions.push((parts, name))
+    }
+    versions.sort_by((a, b) => b.0.compare(a.0))
+    let names = versions.map(v => v.1)
+    if @env.get_env_var("WindowsSDKVersion") is Some(version) && version != "" {
+      names.insert(0, version.trim_end(chars="/\\").to_owned())
+    }
+    for name in names {
+      for tool_arch in ["x64", "x86"] {
+        let candidate = "\{bin}/\{name}/\{tool_arch}/rc.exe"
+        if regular_file(candidate) {
+          return candidate
+        }
+      }
+    }
+  }
+  fail(
+    "Windows icon compilation requires rc.exe from the Windows SDK (install the SDK or use a Visual Studio developer shell)",
+  )
+}
+
+///|
+async fn windows_app_flags() -> String {
+  let gui = "/SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup"
+  let request = @env.get_env_var("PROTON_WINDOWS_APP_RESOURCE")
+  match request.map(s => @json.parse(s)) {
+    None | Some(Null) => gui
+    Some({ "icon": String(icon), .. }) => gui + " " + quote(compile_icon(icon))
+    _ => fail("Expected icon in PROTON_WINDOWS_APP_RESOURCE")
+  }
+}
+
+///|
+async fn compile_icon(icon : String) -> String {
+  let dir = @path.Path(@env.get_env_var("MOON_BUILD_DIR").unwrap())
+  let bytes = @async_fs.read_binary(icon)
+  let hash = @crypto.SHA256::new()
+  hash.update(b"proton-windows-icon-v1\x00")
+  hash.update(bytes)
+  let digest = @crypto.bytes_to_hex_string(hash.finalize())
+  let output = (dir / "\{digest}.res").to_string()
+  if regular_file(output) {
+    return output
+  }
+  let rc = resource_compiler()
+  let stage = dir / "icon"
+  @async_fs.mkdir(stage.to_string(), allow_existing=true)
+  defer @async_fs.remove(stage.to_string(), recursive=true)
+  @async_fs.write_binary((stage / "app.ico").to_string(), bytes)
+  @async_fs.write_text((stage / "app.rc").to_string(), "1 ICON \"app.ico\"\n")
+  let result = @process.run(
+    rc,
+    ["/nologo", "/fo", "app.res", "app.rc"],
+    cwd=stage.to_string(),
+    stdout=Stderr,
+    no_console_window=true,
+  )
+  guard result.exit_code == 0 else {
+    fail(
+      "Windows icon compilation failed for \{icon} (rc.exe exited with \{result.exit_code})",
+    )
+  }
+  @async_fs.rename((stage / "app.res").to_string(), output)
+  output
+}
+
+///|
+async fn pkg_config(option : String) -> String {
+  let args = [option, "gtk+-3.0", "x11"]
+  let result = @process.run("pkg-config", args, stdout=Collect, accepted_exit_code=code => {
+    code == 0
+  })
+  result.stdout_text().trim().to_owned()
+}
+
+///|
+async fn cef_sdk(platform : String) -> (String, String) {
+  let module_dir = @env.current_dir().unwrap()
+  let data = @async_fs.read_text("cef_requirements.generated.json")
+  let requirements : Requirements = @json.from_json(@json.parse(data))
+  guard requirements.sdk_paths.get(platform) is Some(relative) else {
+    fail("The Proton CEF backend is not supported for \{platform}")
+  }
+  let sdk = "\{store_root()}/\{relative}"
+  let include_dir = quote(module_dir + "/internal/native/ffi/include")
+  let common = "-DCEF_API_VERSION=\{requirements.cef_api_version} -I\{include_dir} -I\{quote(sdk)}"
+  (sdk, common)
+}
+
+///|
+async fn main {
+  if @env.get_env_var("PROTON_CEF_SETUP_BOOTSTRAP") == Some("1") {
+    println(({ "vars": {}, "link_configs": [] } : Json).stringify())
+    return
+  }
+  let os = @env.get_env_var("MOON_HOST_OS").unwrap()
+  let arch = @env.get_env_var("MOON_HOST_ARCH").unwrap()
+  let proton = "moonbit-community/proton"
+  let links : Array[Json] = []
+  let (stub, objc, loader, flags) = match (os, arch) {
+    ("macos", "aarch64") => {
+      let (sdk, common) = cef_sdk("darwin-arm64")
+      let objc = "-ObjC -fblocks " + common
+      let loader = "-ObjC++ -std=c++17 -DWRAPPING_CEF_SHARED=1 -I" + quote(sdk)
+      let frameworks = "-framework Cocoa -framework AppKit -framework Foundation -framework UserNotifications -framework AVFoundation -framework ApplicationServices -framework CoreFoundation -framework Security -lc++"
+      (common, objc, loader, frameworks)
+    }
+    ("windows", "x86_64") => {
+      let (sdk, common) = cef_sdk("win32-x64")
+      links.push({ "package": proton, "link_flags": windows_app_flags() })
+      let cef = quote(sdk + "/Release/libcef.lib")
+      let libs = "\{cef} user32.lib shell32.lib shlwapi.lib ole32.lib uuid.lib comctl32.lib dwmapi.lib shcore.lib gdi32.lib advapi32.lib"
+      (common, "", "", libs)
+    }
+    ("linux", "x86_64") => {
+      let (sdk, common) = cef_sdk("linux-x64")
+      let release = quote(sdk + "/Release")
+      let stub = "-DOS_LINUX=1 -DCEF_X11=1 \{common} \{pkg_config("--cflags")}"
+      let libs = "-L\{release} -lcef -Wl,-rpath,\{release} \{pkg_config("--libs")} -ldl -lpthread -lm"
+      (stub, "", "", libs)
+    }
+    _ => fail("Unsupported Proton host: \{os}-\{arch}")
+  }
+  let ffi = proton + "/internal/native/ffi"
+  links.insert(0, { "package": ffi, "link_flags": flags })
+  let output : Json = {
+    "vars": {
+      "PROTON_NATIVE_STUB_CC_FLAGS": stub,
+      "PROTON_MAC_OBJC_STUB_CC_FLAGS": objc,
+      "PROTON_CEF_LOADER_CC_FLAGS": loader,
+    },
+    "link_configs": links,
+  }
+  println(output.stringify())
+}

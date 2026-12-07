@@ -970,7 +970,8 @@ pub async fn run_page_control_regression() -> Unit {
           assert_true(initial.length() > 0)
           assert_eq(initial.active_index, initial.length() - 1)
           println("PAGE_CONTROL initial " + describe_history(initial))
-          let key = browser.insert_css("html { --proton-e2e-css: applied }") catch {
+          let css = "/* quoted \"CSS\" and a backslash \\ */\nhtml { --proton-e2e-css: applied }"
+          let key = browser.insert_css(css) catch {
             error => fail("insert_css failed: " + error.message())
           }
           assert_true(key > 0L)
@@ -2054,7 +2055,7 @@ pub async fn run_web_contents_regression() -> Unit {
   let application : Ref[@proton.ApplicationContext?] = Ref(None)
   let loaded : Array[String] = []
   let titles : Array[String] = []
-  let found : Array[String] = []
+  let found : Map[String, Int32] = Map([])
   let printed : Array[String] = []
   let downloads : Array[String] = []
   let resources : Array[String] = []
@@ -2114,7 +2115,7 @@ pub async fn run_web_contents_regression() -> Unit {
       DidFinishLoad => loaded.push(id)
       TitleUpdated(title~) => titles.push(id + "=" + title)
       FoundInPage(result~) if result.final_update && result.matches == 1 =>
-        found.push(id)
+        found[id] = result.request_id
       ResourceRequested(..) => resources.push(id)
       _ => ()
     }
@@ -2168,23 +2169,23 @@ pub async fn run_web_contents_regression() -> Unit {
         assert_true(left.is_audio_muted())
         assert_false(right.is_audio_muted())
         assert_false(main.is_audio_muted())
+        let requests : Map[String, Int32] = Map([])
         for contents in [main, left, right] {
           assert_eq(contents.window_id(), window.id())
           contents.set_zoom_percent(125)
           assert_eq(contents.zoom_percent(), 125)
           contents.set_zoom_percent(100)
-          contents.stop_find_in_page(clear_selection=false)
           let id = contents.view_id().unwrap_or("main")
           contents.eval(
             "new Image().src = 'https://proton.test/blocked/" + id + "'",
           )
           contents.download_url("data:text/plain,contents-download")
-          ignore(contents.find_in_page("needle"))
+          requests[id] = contents.find_in_page("needle")
           contents.print_to_pdf(pdf_root + "." + id + ".pdf")
           printed.push(id)
         }
         for id in ["main", "left", "right"] {
-          while !found.contains(id) ||
+          while found.get(id) != Some(requests[id]) ||
                 !printed.contains(id) ||
                 !completed_downloads.contains(id) ||
                 !resources.contains(id) {
@@ -2200,6 +2201,9 @@ pub async fn run_web_contents_regression() -> Unit {
             "contents-download",
           )
         }
+        for contents in [main, left, right] {
+          contents.stop_find_in_page(clear_selection=contents.view_id() is None)
+        }
         left.session().set_cookie("https://proton.test/", "contents", "left")
         let cookies = left.session().get_cookies(url="https://proton.test/")
         assert_true(
@@ -2210,10 +2214,25 @@ pub async fn run_web_contents_regression() -> Unit {
         left
         .session()
         .delete_cookies(url="https://proton.test/", name="contents")
+        let left_key = left.insert_css("html { --view-marker: left }")
+        main.remove_inserted_css(left_key)
+        left.eval(
+          "document.title = getComputedStyle(document.documentElement).getPropertyValue('--view-marker').trim()",
+        )
+        while left.state().title != "left" {
+          @async.sleep(10)
+        }
         left.load_html("<title>Changed</title><p>new</p>", "proton://left/")
         while left.state().title != "Changed" {
           @async.sleep(10)
         }
+        left.eval(
+          "document.title = getComputedStyle(document.documentElement).getPropertyValue('--view-marker').trim() || 'style gone'",
+        )
+        while left.state().title != "style gone" {
+          @async.sleep(10)
+        }
+        left.remove_inserted_css(left_key)
         assert_eq(right.state().title, "Right")
         let old_view = window.view("left").unwrap()
         old_view.set_bounds(x=5, y=10, width=160, height=120)

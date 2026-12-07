@@ -1,6 +1,6 @@
 name = "moonbit-community/proton_clipboard"
 
-version = "0.11.0"
+version = "0.11.1"
 
 import {
 }
@@ -24,5 +24,5 @@ supported_targets = "+native"
 source = "."
 
 options(
-  "--moonbit-unstable-prebuild": "build.mjs",
+  "--moonbit-unstable-prebuild": "build.mbtx",
 )

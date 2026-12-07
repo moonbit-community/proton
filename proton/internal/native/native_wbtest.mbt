@@ -287,7 +287,7 @@ test "find rejects empty text before native dispatch" {
     close_interception_enabled: false,
   }
   let error = expect_native_error(() => {
-    ignore(window.find_in_page("", true, false, false))
+    ignore(Contents::PrimaryPage(window).find_in_page("", true, false, false))
   })
   match error {
     InvalidArgument(message~) =>

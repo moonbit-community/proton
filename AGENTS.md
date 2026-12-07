@@ -80,7 +80,7 @@ developer must perform them.
   published in the lockstep release chain, independently of the app runtime.
   The `src/protocol/` tree is generated; regenerate it with the scripts under `cdp/tools/` instead of
   editing it by hand.
-- `examples/`: runnable demos. Keep [examples/Readme.md](examples/Readme.md)
+- `examples/`: runnable demos. Keep [examples/README.md](examples/README.md)
   aligned with the actual examples.
 - `lib/`, `build/`, and `_build/`: generated or vendored artifacts. Packaged
   application artifacts are written to `dist/`.
@@ -219,7 +219,7 @@ native checks before handing off larger refactors.
   helpers. Platform ids should stay predictable: `win32-x64`, `darwin-arm64`,
   and `linux-x64`; add `darwin-x64` only when it is supported.
 - CEF is a native implementation detail. Do not expose CEF in public facade names.
-- `proton/build.mjs` is the CEF runtime's MoonBit native-link integration point. It
+- `proton/build.mbtx` is the CEF runtime's MoonBit native-link integration point. It
   resolves the release's generated CEF requirement in the immutable store and
   supplies compiler and linker configuration to the private source packages.
 - System capability modules declare their own platform link flags in module

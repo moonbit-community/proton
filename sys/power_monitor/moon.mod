@@ -1,9 +1,9 @@
 name = "moonbit-community/proton_power_monitor"
 
-version = "0.11.0"
+version = "0.11.1"
 
 import {
-  "moonbit-community/proton_ffi@0.11.0",
+  "moonbit-community/proton_ffi@0.11.1",
 }
 
 readme = "README.mbt.md"
@@ -30,5 +30,5 @@ supported_targets = "native"
 source = "."
 
 options(
-  "--moonbit-unstable-prebuild": "build.mjs",
+  "--moonbit-unstable-prebuild": "build.mbtx",
 )

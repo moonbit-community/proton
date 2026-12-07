@@ -4,6 +4,8 @@ Proton CLI 将项目组装为分发产物，包含可执行文件、前端资源
 
 字段类型与默认值统一定义在 [Configuration](../configuration/project.md)。
 
+**0.11.1+** 使用 Proton 构建的 Windows 应用使用 GUI 子系统。升级应用的 Proton 依赖后，重新构建并打包即可生效。
+
 ## 平台覆盖
 
 各平台对象接受 `formats`、`resources`、`sign`。Windows 还接受 `nsis_install_mode`，macOS 还接受 `minimum_system_version`。平台格式列表替换共享列表，平台资源与共享资源合并。路径值以项目配置文件目录为基准。
@@ -62,7 +64,7 @@ minimum_system_version 只写 macOS 的 LSMinimumSystemVersion 元数据，不�
 
 `package.prepare` 在前端和原生可执行文件构建完成后、资源组装前，从项目配置文件目录执行一次。它用于生成已声明的打包专用资源或额外二进制。命令以非零状态退出会中止打包。
 
-`proton_cli build` 和 `proton_cli package --dry-run` 不执行此命令。独立的 `proton_package` 工具只打包已有可执行文件与提供的资源，不发现项目、不执行构建或准备命令，也不组装 CEF。参见[独立打包器](https://github.com/moonbit-community/proton/blob/9a0c5a9300f293015288acc1ff5f186f563e6a77/package/README.md)。
+`proton_cli build` 和 `proton_cli package --dry-run` 不执行此命令。独立的 `proton_package` 工具只打包已有可执行文件与提供的资源，不发现项目、不执行构建或准备命令，也不组装 CEF。参见[独立打包器](https://github.com/moonbit-community/proton/blob/f15fa036200d52c3b9fa6628d5c83ac273ac748a/package/README.md)。
 
 ## 更新产物与元数据
 

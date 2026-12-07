@@ -1,13 +1,13 @@
 name = "moonbit-community/proton"
 
-version = "0.11.0"
+version = "0.11.1"
 
 import {
-  "moonbit-community/proton_ffi@0.11.0",
-  "moonbit-community/proton_config@0.11.0",
-  "moonbit-community/proton_contract@0.11.0",
-  "moonbit-community/proton_updater@0.11.0",
-  "moonbit-community/proton_rsa@0.11.0",
+  "moonbit-community/proton_ffi@0.11.1",
+  "moonbit-community/proton_config@0.11.1",
+  "moonbit-community/proton_contract@0.11.1",
+  "moonbit-community/proton_updater@0.11.1",
+  "moonbit-community/proton_rsa@0.11.1",
   "moonbitlang/x@0.5.9",
   "moonbitlang/lexer@0.4.4",
   "tonyfettes/xlog@0.5.1",
@@ -29,5 +29,5 @@ preferred_target = "native"
 supported_targets = "+native"
 
 options(
-  "--moonbit-unstable-prebuild": "build.mjs",
+  "--moonbit-unstable-prebuild": "build.mbtx",
 )

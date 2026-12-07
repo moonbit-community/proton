@@ -1,11 +1,8 @@
 # Environment requirements
 
-This book targets Proton 0.8.0. See [Release Notes](../release-notes/releases.md)
-for migration from 0.7.0. The
-[0.9.0 migration notes](../release-notes/releases.md#090) describe the async
-runtime requirements for the current source tree.
+This book covers Proton 0.11.1. See the [release notes](../release-notes/releases.md) for changes and migration instructions.
 
-Proton 0.8.0 supports the following host build environments. Native builds and packages target the host operating system; cross-compilation is not provided by the Proton CLI.
+Proton 0.11.1 supports the following host build environments. Native builds and packages target the host operating system; cross-compilation is not provided by the Proton CLI.
 
 | Platform | Architecture | Build requirements |
 | --- | --- | --- |
@@ -24,11 +21,11 @@ NSIS is required only for NSIS output. Signing identities and notarization crede
 | Tool | Role | Installation or inspection |
 | --- | --- | --- |
 | MoonBit | Compiler, package manager and runtime tools | [Official installation](https://www.moonbitlang.com/download/); `moon version` |
-| Proton CLI | Project development and packaging | `moon install moonbit-community/proton_cli@0.8.0`; `proton_cli --version` |
+| Proton CLI | Project development and packaging | `moon install moonbit-community/proton_cli@0.11.1`; `proton_cli --version` |
 | Warren | Isomorphic frontend dev server and build | `moon install moonbit-community/warren@0.4.5`; `warren --help` |
 | Node.js / npm | Warren's JavaScript build tooling | [Node.js installation](https://nodejs.org/en/download); `node --version`, `npm --version` |
 
-Use the MoonBit `latest` toolchain channel for Proton 0.8.0. Source builds require `moonc` 0.10.19 or newer. Check the installed toolchain with `moon version --all`.
+Use the MoonBit `latest` toolchain with bundled `moonbitlang/core/async` and support for `.mbtx` prebuild scripts. Check the installed toolchain with `moon version --all`.
 
 MoonBit's binary directory must be on PATH. Minimal applications with inline HTML do not require Warren or Node.js. `moonx`'s deprecated native mode is not required by the documented frontend commands.
 
@@ -59,12 +56,12 @@ To create an application with these tools, follow the [minimal application tutor
 
 ## Source checkout and runtime
 
-Examples use the repository workspace at the 0.8.0 release commit. Install the [required tools](installation.md) and the matching CLI, then prepare its runtime:
+Examples use the repository workspace at the 0.11.1 release commit. Install the [required tools](installation.md) and the matching CLI, then prepare its runtime:
 
 ```sh
 git clone https://github.com/moonbit-community/proton.git
 cd proton
-git checkout 9a0c5a9300f293015288acc1ff5f186f563e6a77
+git checkout f15fa036200d52c3b9fa6628d5c83ac273ac748a
 moon update
 proton_cli setup
 ```

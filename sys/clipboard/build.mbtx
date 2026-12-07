@@ -1,0 +1,22 @@
+---
+import {
+  "moonbitlang/core/env",
+}
+---
+
+///|
+fn main {
+  let link : Json = {
+    "package": "moonbit-community/proton_clipboard",
+    "link_flags": "-framework AppKit",
+  }
+  let (links, stub) = match @env.get_env_var("MOON_HOST_OS") {
+    Some("macos") => ([link], "-ObjC")
+    _ => ([], "")
+  }
+  let output : Json = {
+    "link_configs": links,
+    "vars": { "MACOS_STUB_FLAGS": stub },
+  }
+  println(output.stringify())
+}

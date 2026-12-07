@@ -1,0 +1,8 @@
+{
+  "cef_api_version": 15000,
+  "sdk_paths": {
+    "win32-x64": "win32-x64/cef-169847f3d000ded924c619e4d2d042ca3c44d2a5a0398dfdf521c70d34739761-layout-1/sdk",
+    "darwin-arm64": "darwin-arm64/cef-61c92f95b4eb75e124be27021033201635dc84573e3aa2ada5ecdcd405c21a44-layout-1/sdk",
+    "linux-x64": "linux-x64/cef-40297c49123deb48c26b254863d284df53800913dab1826950320c05a6e1aaf2-layout-1/sdk"
+  }
+}

@@ -27,7 +27,7 @@ Remove-Item Env:PROTON_TEST_TITLEBAR_PREVIEW
 
 To exercise the public API with a real browser child, run
 `moon run examples/48_titlebar_overlay --target native` with the local CEF runtime
-and subprocess configured as in the [examples guide](../../../../../../examples/Readme.md).
+and subprocess configured as in the [examples guide](../../../../../../examples/README.md).
 Switch between 32 DIP, 64 DIP and System buttons. In fullscreen, the buttons
 and geometry should disappear and then return on exit. Use a Windows UI
 Automation inspector to find three native buttons in custom mode and check that

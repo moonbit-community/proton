@@ -7,15 +7,13 @@ A command lets frontend code ask the native backend to do work. This guide adds 
 In **`moon.mod`**, add this entry inside the existing `import { ... }` block, preserving the existing dependencies:
 
 ```text
-"moonbit-community/proton_contract@0.8.0",
+"moonbit-community/proton_contract@0.11.1",
 ```
 
 Replace **`app/moon.pkg`** with:
 
 ```text
 import {
-  "moonbitlang/core/json",
-  "moonbitlang/async",
   "moonbit-community/proton",
   "moonbit-community/proton_contract",
 }
@@ -23,6 +21,7 @@ import {
 supported_targets = "native"
 
 pkgtype(kind: "executable")
+options("allow-experimental-packages": true)
 ```
 
 Run `moon update` from the project root. A module dependency makes the library available; the package import makes `@proton_contract` usable in the entry.
@@ -33,9 +32,10 @@ Replace **`app/main.mbt`** with this complete example:
 
 ```moonbit
 ///|
+#derive(FromJson, ToJson)
 struct GreetRequest {
   name : String
-} derive(FromJson, ToJson)
+}
 
 ///|
 let greet : @proton_contract.Command[GreetRequest, String] =
