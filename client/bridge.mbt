@@ -47,3 +47,9 @@ extern "js" fn subscribe_json(
   #|   const root = globalThis.__MoonBit__;
   #|   return root.events.onJson(route, listener);
   #| }
+
+///|
+extern "js" fn new_deferred_signal(
+  register : (() -> Unit) -> Unit,
+) -> @js_async.Promise[Unit] =
+  #| (register) => new Promise((resolve) => register(() => resolve(undefined)))

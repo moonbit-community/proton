@@ -2,8 +2,17 @@ import {
   "moonbitlang/core/async/js_async",
   "moonbitlang/core/json",
   "moonbit-community/proton_contract",
-  "moonbitlang/core/async",
 }
+
+import {
+  "moonbitlang/core/async",
+} for "test"
+
+import {
+  "moonbitlang/core/async",
+} for "wbtest"
+
+max_concurrent_tests = 1
 
 options(
   "allow-experimental-packages": true,
