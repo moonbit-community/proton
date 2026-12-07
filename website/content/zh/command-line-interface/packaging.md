@@ -42,7 +42,7 @@ Proton CLI 将项目组装为分发产物，包含可执行文件、前端资源
 
 `both` 使用 NSIS MultiUser，并请求最高可用权限。因此，即使用户选择当前用户安装，也可能先看到 UAC 提示。`--nsis-install-mode` 覆盖项目配置，参见 [CLI 命令参考](commands.md#package)。
 
-**未发布。** NSIS 安装完成页默认勾选“创建桌面快捷方式”（Create a desktop shortcut）。快捷方式按所选安装范围创建在个人或公共桌面。静默安装和自动更新会跳过完成页，保留桌面快捷方式的现状。
+**0.11.2+** NSIS 安装完成页默认勾选“创建桌面快捷方式”（Create a desktop shortcut）。快捷方式按所选安装范围创建在个人或公共桌面。静默安装和自动更新会跳过完成页，保留桌面快捷方式的现状。
 
 ## macOS 最低版本
 

@@ -1,6 +1,6 @@
 name = "moonbit-community/proton_rsa"
 
-version = "0.11.1"
+version = "0.11.2"
 
 readme = "README.mbt.md"
 
@@ -13,5 +13,5 @@ keywords = [ "rsa", "pkcs1", "signature", "verification" ]
 description = "RSASSA-PKCS1-v1_5 signature verification over SHA-256."
 
 import {
-  "moonbit-community/proton_pki@0.11.1",
+  "moonbit-community/proton_pki@0.11.2",
 }
