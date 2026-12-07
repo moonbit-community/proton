@@ -44,12 +44,14 @@ void proton_engine_bridge_renderer_on_context_created(
     cef_v8_context_t *context,
     cef_v8_handler_t *native_invoke_handler);
 
-void proton_engine_bridge_renderer_on_context_released(
+void CEF_CALLBACK proton_engine_bridge_renderer_on_context_released(
+    cef_render_process_handler_t *self,
     cef_browser_t *browser,
     cef_frame_t *frame,
     cef_v8_context_t *context);
 
-int proton_engine_bridge_renderer_on_process_message_received(
+int CEF_CALLBACK proton_engine_bridge_renderer_on_process_message_received(
+    cef_render_process_handler_t *self,
     cef_browser_t *browser,
     cef_frame_t *frame,
     cef_process_id_t source_process,

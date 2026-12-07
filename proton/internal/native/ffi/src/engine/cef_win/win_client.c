@@ -226,26 +226,6 @@ static void CEF_CALLBACK proton_engine_on_context_created(
       browser, frame, context, &g_proton_engine_v8_handler.handler);
 }
 
-static void CEF_CALLBACK proton_engine_on_context_released(
-    cef_render_process_handler_t *self,
-    cef_browser_t *browser,
-    cef_frame_t *frame,
-    cef_v8_context_t *context) {
-  (void)self;
-  proton_engine_bridge_renderer_on_context_released(browser, frame, context);
-}
-
-static int CEF_CALLBACK proton_engine_renderer_on_process_message_received(
-    cef_render_process_handler_t *self,
-    cef_browser_t *browser,
-    cef_frame_t *frame,
-    cef_process_id_t source_process,
-    cef_process_message_t *message) {
-  (void)self;
-  return proton_engine_bridge_renderer_on_process_message_received(
-      browser, frame, source_process, message);
-}
-
 static cef_render_process_handler_t *CEF_CALLBACK
 proton_engine_get_render_process_handler(cef_app_t *self) {
   (void)self;
@@ -370,13 +350,13 @@ void proton_engine_init_app(void) {
   g_proton_engine_render_process_handler.handler.on_context_created =
       proton_engine_on_context_created;
   g_proton_engine_render_process_handler.handler.on_context_released =
-      proton_engine_on_context_released;
+      proton_engine_bridge_renderer_on_context_released;
   g_proton_engine_render_process_handler.handler.on_browser_created =
       proton_engine_bridge_renderer_on_browser_created;
   g_proton_engine_render_process_handler.handler.on_browser_destroyed =
       proton_engine_bridge_renderer_on_browser_destroyed;
   g_proton_engine_render_process_handler.handler.on_process_message_received =
-      proton_engine_renderer_on_process_message_received;
+      proton_engine_bridge_renderer_on_process_message_received;
   g_proton_engine_v8_handler.handler.execute = proton_engine_bridge_v8_execute;
   g_proton_engine_load_handler.handler.on_loading_state_change =
       proton_engine_on_loading_state_change;
