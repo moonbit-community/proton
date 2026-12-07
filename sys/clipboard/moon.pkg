@@ -6,6 +6,8 @@ import {
 
 supported_targets = "native"
 
+pkgtype(kind: "library")
+
 options(
   "allow-experimental-packages": true,
   link: { "native": { "stub-cc-flags": "${build.MACOS_STUB_FLAGS}" } },
