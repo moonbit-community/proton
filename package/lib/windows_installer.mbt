@@ -150,6 +150,7 @@ fn windows_installer_script(plan : PackageSpec, source : String) -> String {
     #|!include "FileFunc.nsh"
     #|!include "LogicLib.nsh"
     #|!include "MUI2.nsh"
+    #|!include "Win\COM.nsh"
     #|
     #|Var ProtonUpdate
     #|Var ProtonUpdatePid
@@ -238,6 +239,10 @@ fn windows_installer_script(plan : PackageSpec, source : String) -> String {
   builder <+
     #|!insertmacro MUI_PAGE_DIRECTORY
     #|!insertmacro MUI_PAGE_INSTFILES
+    #|!define MUI_FINISHPAGE_SHOWREADME
+    #|!define MUI_FINISHPAGE_SHOWREADME_TEXT "Create a desktop shortcut"
+    #|!define MUI_FINISHPAGE_SHOWREADME_FUNCTION CreateDesktopShortcut
+    #|!insertmacro MUI_PAGE_FINISH
     #|!insertmacro MUI_UNPAGE_CONFIRM
     #|!insertmacro MUI_UNPAGE_INSTFILES
     #|!insertmacro MUI_LANGUAGE "English"
@@ -337,10 +342,36 @@ fn windows_installer_script(plan : PackageSpec, source : String) -> String {
     $|SectionEnd
     $|
   builder <+
+    $|Function CreateDesktopShortcut
+    $|  IfFileExists "$DESKTOP\\\{product}.lnk" done
+    $|  CreateShortCut "$DESKTOP\\\{product}.lnk" "$INSTDIR\\\{executable}"
+    $|done:
+    $|FunctionEnd
+    $|
     $|Section "Uninstall"
     $|  nsExec::Exec 'taskkill /F /IM "\{executable}"'
     $|  Pop $0
     $|  Delete "$SMPROGRAMS\\\{product}.lnk"
+    $|  ; A same-named desktop shortcut may belong to another installation.
+    $|  StrCpy $4 "$DESKTOP\\\{product}.lnk"
+    $|  IfFileExists "$4" 0 desktop_done
+    $|  !insertmacro ComHlpr_CreateInProcInstance ${CLSID_ShellLink} ${IID_IShellLink} r0 ""
+    $|  ${If} $0 P<> 0
+    $|    ${IUnknown::QueryInterface} $0 '("${IID_IPersistFile}",.r1)'
+    $|    ${If} $1 P<> 0
+    $|      ${IPersistFile::Load} $1 '(r4,${STGM_READ}).r2'
+    $|      ${If} $2 = 0
+    $|        ${IShellLink::GetPath} $0 '(.r3,${NSIS_MAX_STRLEN},0,0).r2'
+    $|      ${EndIf}
+    $|      ${IUnknown::Release} $1 ""
+    $|      ${If} $2 = 0
+    $|      ${AndIf} $3 == "$INSTDIR\\\{executable}"
+    $|        Delete "$4"
+    $|      ${EndIf}
+    $|    ${EndIf}
+    $|    ${IUnknown::Release} $0 ""
+    $|  ${EndIf}
+    $|desktop_done:
     $|  RMDir /r "$INSTDIR"
     $|  RMDir /r "$INSTDIR.proton-previous"
     $|  RMDir /r "$INSTDIR.proton-next"

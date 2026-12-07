@@ -40,6 +40,7 @@ test "NSIS installation scopes wire permissions contexts and pages" {
       #|!include "FileFunc.nsh"
       #|!include "LogicLib.nsh"
       #|!include "MUI2.nsh"
+      #|!include "Win\COM.nsh"
       #|
       #|Var ProtonUpdate
       #|Var ProtonUpdatePid
@@ -112,6 +113,10 @@ test "NSIS installation scopes wire permissions contexts and pages" {
       #|!define MUI_ABORTWARNING
       #|!insertmacro MUI_PAGE_DIRECTORY
       #|!insertmacro MUI_PAGE_INSTFILES
+      #|!define MUI_FINISHPAGE_SHOWREADME
+      #|!define MUI_FINISHPAGE_SHOWREADME_TEXT "Create a desktop shortcut"
+      #|!define MUI_FINISHPAGE_SHOWREADME_FUNCTION CreateDesktopShortcut
+      #|!insertmacro MUI_PAGE_FINISH
       #|!insertmacro MUI_UNPAGE_CONFIRM
       #|!insertmacro MUI_UNPAGE_INSTFILES
       #|!insertmacro MUI_LANGUAGE "English"
@@ -136,6 +141,7 @@ test "NSIS installation scopes wire permissions contexts and pages" {
       #|!include "FileFunc.nsh"
       #|!include "LogicLib.nsh"
       #|!include "MUI2.nsh"
+      #|!include "Win\COM.nsh"
       #|
       #|Var ProtonUpdate
       #|Var ProtonUpdatePid
@@ -208,6 +214,10 @@ test "NSIS installation scopes wire permissions contexts and pages" {
       #|!define MUI_ABORTWARNING
       #|!insertmacro MUI_PAGE_DIRECTORY
       #|!insertmacro MUI_PAGE_INSTFILES
+      #|!define MUI_FINISHPAGE_SHOWREADME
+      #|!define MUI_FINISHPAGE_SHOWREADME_TEXT "Create a desktop shortcut"
+      #|!define MUI_FINISHPAGE_SHOWREADME_FUNCTION CreateDesktopShortcut
+      #|!insertmacro MUI_PAGE_FINISH
       #|!insertmacro MUI_UNPAGE_CONFIRM
       #|!insertmacro MUI_UNPAGE_INSTFILES
       #|!insertmacro MUI_LANGUAGE "English"
@@ -233,6 +243,7 @@ test "NSIS installation scopes wire permissions contexts and pages" {
       #|!include "FileFunc.nsh"
       #|!include "LogicLib.nsh"
       #|!include "MUI2.nsh"
+      #|!include "Win\COM.nsh"
       #|
       #|Var ProtonUpdate
       #|Var ProtonUpdatePid
@@ -353,6 +364,10 @@ test "NSIS installation scopes wire permissions contexts and pages" {
       #|!insertmacro MULTIUSER_PAGE_INSTALLMODE
       #|!insertmacro MUI_PAGE_DIRECTORY
       #|!insertmacro MUI_PAGE_INSTFILES
+      #|!define MUI_FINISHPAGE_SHOWREADME
+      #|!define MUI_FINISHPAGE_SHOWREADME_TEXT "Create a desktop shortcut"
+      #|!define MUI_FINISHPAGE_SHOWREADME_FUNCTION CreateDesktopShortcut
+      #|!insertmacro MUI_PAGE_FINISH
       #|!insertmacro MUI_UNPAGE_CONFIRM
       #|!insertmacro MUI_UNPAGE_INSTFILES
       #|!insertmacro MUI_LANGUAGE "English"
@@ -400,10 +415,36 @@ test "NSIS installation scopes wire permissions contexts and pages" {
       #|    Delete /REBOOTOK "$EXEPATH"
       #|  ${EndIf}
       #|SectionEnd
+      #|Function CreateDesktopShortcut
+      #|  IfFileExists "$DESKTOP\Demo App.lnk" done
+      #|  CreateShortCut "$DESKTOP\Demo App.lnk" "$INSTDIR\demo-app.exe"
+      #|done:
+      #|FunctionEnd
+      #|
       #|Section "Uninstall"
       #|  nsExec::Exec 'taskkill /F /IM "demo-app.exe"'
       #|  Pop $0
       #|  Delete "$SMPROGRAMS\Demo App.lnk"
+      #|  ; A same-named desktop shortcut may belong to another installation.
+      #|  StrCpy $4 "$DESKTOP\Demo App.lnk"
+      #|  IfFileExists "$4" 0 desktop_done
+      #|  !insertmacro ComHlpr_CreateInProcInstance ${CLSID_ShellLink} ${IID_IShellLink} r0 ""
+      #|  ${If} $0 P<> 0
+      #|    ${IUnknown::QueryInterface} $0 '("${IID_IPersistFile}",.r1)'
+      #|    ${If} $1 P<> 0
+      #|      ${IPersistFile::Load} $1 '(r4,${STGM_READ}).r2'
+      #|      ${If} $2 = 0
+      #|        ${IShellLink::GetPath} $0 '(.r3,${NSIS_MAX_STRLEN},0,0).r2'
+      #|      ${EndIf}
+      #|      ${IUnknown::Release} $1 ""
+      #|      ${If} $2 = 0
+      #|      ${AndIf} $3 == "$INSTDIR\demo-app.exe"
+      #|        Delete "$4"
+      #|      ${EndIf}
+      #|    ${EndIf}
+      #|    ${IUnknown::Release} $0 ""
+      #|  ${EndIf}
+      #|desktop_done:
       #|  RMDir /r "$INSTDIR"
       #|  RMDir /r "$INSTDIR.proton-previous"
       #|  RMDir /r "$INSTDIR.proton-next"
