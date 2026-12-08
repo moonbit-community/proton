@@ -1,5 +1,9 @@
 # Release Notes
 
+## 0.11.3
+
+Proton 现支持使用 MoonBit 0.1.20261207 构建。在 JavaScript 目标上，等待中的 `Client::invoke` 会在收到命令回复时恢复执行。
+
 ## 0.11.2
 
 Windows NSIS 安装完成页新增默认勾选的“创建桌面快捷方式”选项。卸载时，如果该快捷方式仍指向此应用，就会将其删除。

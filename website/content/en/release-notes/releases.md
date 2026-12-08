@@ -1,5 +1,9 @@
 # Release Notes
 
+## 0.11.3
+
+Proton builds with MoonBit 0.1.20261207. On the JavaScript target, a pending `Client::invoke` resumes when the command reply arrives.
+
 ## 0.11.2
 
 Windows NSIS installers offer a **Create a desktop shortcut** checkbox on the finish page, selected by default. Uninstalling removes the shortcut if it still points to the installed application.

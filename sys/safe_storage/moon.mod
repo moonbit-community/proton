@@ -1,6 +1,6 @@
 name = "moonbit-community/proton_safe_storage"
 
-version = "0.11.2"
+version = "0.11.3"
 
 readme = "README.md"
 

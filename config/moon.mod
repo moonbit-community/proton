@@ -1,6 +1,6 @@
 name = "moonbit-community/proton_config"
 
-version = "0.11.2"
+version = "0.11.3"
 
 import {
   "moonbitlang/x@0.5.9",
