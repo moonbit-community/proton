@@ -1,6 +1,6 @@
 name = "moonbit-community/proton_codegen"
 
-version = "0.11.3"
+version = "0.11.4"
 
 import {
   "moonbitlang/lexer@0.4.4",

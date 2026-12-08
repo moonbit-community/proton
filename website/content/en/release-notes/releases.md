@@ -1,5 +1,9 @@
 # Release Notes
 
+## 0.11.4
+
+After an unclean exit, relaunching a Proton app with a persistent profile no longer opens an extra Chromium window. Cookies and site storage are preserved.
+
 ## 0.11.3
 
 Proton builds with MoonBit 0.1.20261207. On the JavaScript target, a pending `Client::invoke` resumes when the command reply arrives.

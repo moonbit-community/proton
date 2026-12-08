@@ -1,5 +1,9 @@
 # Release Notes
 
+## 0.11.4
+
+使用持久化配置的 Proton 应用异常退出后，再次启动时不会额外打开 Chromium 窗口。Cookie 和站点存储会保留。
+
 ## 0.11.3
 
 Proton 现支持使用 MoonBit 0.1.20261207 构建。在 JavaScript 目标上，等待中的 `Client::invoke` 会在收到命令回复时恢复执行。
