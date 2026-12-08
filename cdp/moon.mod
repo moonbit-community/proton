@@ -1,6 +1,6 @@
 name = "moonbit-community/proton_cdp"
 
-version = "0.11.2"
+version = "0.11.3"
 
 readme = "README.mbt.md"
 

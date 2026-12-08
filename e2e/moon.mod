@@ -1,14 +1,14 @@
 name = "moonbit-community/proton/e2e"
 
-version = "0.11.2"
+version = "0.11.3"
 
 import {
   "moonbitlang/x@0.5.9",
-  "moonbit-community/proton_cdp@0.11.2",
-  "moonbit-community/proton@0.11.2",
-  "moonbit-community/proton_cefsetup@0.11.2",
-  "moonbit-community/proton_updater@0.11.2",
-  "moonbit-community/proton/examples@0.11.2",
+  "moonbit-community/proton_cdp@0.11.3",
+  "moonbit-community/proton@0.11.3",
+  "moonbit-community/proton_cefsetup@0.11.3",
+  "moonbit-community/proton_updater@0.11.3",
+  "moonbit-community/proton/examples@0.11.3",
 }
 
 readme = "README.md"
