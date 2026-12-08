@@ -501,6 +501,9 @@ int32_t proton_engine_runtime_create(
   cef_string_clear(&settings.accept_language_list);
   cef_string_clear(&settings.cache_path);
   cef_string_clear(&settings.root_cache_path);
+  if (!temporary_profile) {
+    proton_profile_storage_clear_browser_sessions(config.cache_dir);
+  }
   g_proton_cef_initialized = 1;
   g_proton_cef_runtime_active = 1;
   if (!proton_engine_register_scheme_factory()) {

@@ -178,6 +178,8 @@ pub fn proton_runtime_respond_bridge_request_ffi(RuntimeHandle, Int64, Int32, By
 
 pub fn proton_runtime_signal_wakeup_ffi() -> Unit
 
+pub fn proton_runtime_startup_warning_ffi(FixedArray[Byte], Int32) -> Int32
+
 pub fn proton_runtime_stop_app_activations_ffi(RuntimeHandle) -> Int32
 
 pub fn proton_screen_enumerate_ffi(FixedArray[Int32], Int32, @ref.Ref[Int32]) -> Int32

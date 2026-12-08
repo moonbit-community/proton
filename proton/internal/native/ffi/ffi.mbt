@@ -1461,6 +1461,13 @@ pub extern "C" fn proton_last_error_message_ffi(
 ) -> Int32 = "proton_last_error_message"
 
 ///|
+#borrow(buffer)
+pub extern "C" fn proton_runtime_startup_warning_ffi(
+  buffer : FixedArray[Byte],
+  buffer_len : Int32,
+) -> Int32 = "proton_runtime_startup_warning"
+
+///|
 #borrow(initial_url, out_view)
 pub extern "C" fn view_create(
   window : WindowHandle,

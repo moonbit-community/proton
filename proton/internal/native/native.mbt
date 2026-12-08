@@ -576,6 +576,26 @@ pub fn Runtime::Runtime(
 }
 
 ///|
+/// Returns any non-fatal startup warning captured while initializing the
+/// runtime (for example, a failure to clear Chromium's session restore files).
+pub fn Runtime::startup_warning(self : Runtime) -> String? {
+  ignore(self)
+  let required = @native_ffi.proton_runtime_startup_warning_ffi(
+    FixedArray::make(1, b'\x00'),
+    0,
+  )
+  if required <= 0 {
+    return None
+  }
+  let buffer = FixedArray::make(required + 1, b'\x00')
+  let _ = @native_ffi.proton_runtime_startup_warning_ffi(
+    buffer,
+    buffer.length(),
+  )
+  Some(@ffi.from_cstr(Bytes::from_array(buffer)))
+}
+
+///|
 pub fn Runtime::begin_destroy(self : Runtime) -> Unit raise NativeError {
   match self.lifecycle {
     RuntimeDestroyed => return

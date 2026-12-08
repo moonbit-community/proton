@@ -558,6 +558,7 @@ pub fn Runtime::respond_app_activation(Self, Int64, Bool) -> Bool raise NativeEr
 pub fn Runtime::respond_bridge_request(Self, BridgeResponse) -> Unit raise NativeError
 pub fn Runtime::set_menu(Self, MenuBar) -> Unit raise NativeError
 pub fn Runtime::set_navigation_handler(Self, (Int64, Int64?, String, String, Bool, Bool) -> Bool) -> Unit raise NativeError
+pub fn Runtime::startup_warning(Self) -> String?
 pub fn Runtime::stop_app_activations(Self) -> Unit raise NativeError
 
 #derive(Eq, @debug.Debug)

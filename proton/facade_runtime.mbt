@@ -266,6 +266,17 @@ async fn run_manifest(
   ) catch {
     error => raise native_run_error("create runtime", error)
   }
+  if runtime.startup_warning() is Some(warning) {
+    if @xlog.warn(category="proton.runtime") is Some(w) {
+      w
+      ..write_object_begin()
+      ..write_object_field(
+        "message", "failed to clear browser session restore records",
+      )
+      ..write_object_field("detail", warning)
+      .write_object_end()
+    }
+  }
   let wakeup = RuntimeWakeup()
   let dialog_completions = DialogCompletionStore()
   let cookie_completions = CookieCompletionStore()

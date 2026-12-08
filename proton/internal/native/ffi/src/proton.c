@@ -3,6 +3,7 @@
 #include "proton_config.h"
 #include "proton_engine.h"
 #include "engine/cef_common/cookie_cache.h"
+#include "engine/cef_common/profile_storage.h"
 #include "proton_internal.h"
 #include "proton_state.h"
 
@@ -258,6 +259,7 @@ int32_t proton_internal_runtime_create(
     return proton_set_error(PROTON_ERR_ALREADY_INITIALIZED,
                             "runtime is already initialized");
   }
+  proton_profile_storage_clear_warning();
   proton_engine_runtime_t *engine_runtime = NULL;
   char engine_error[512] = {0};
   status = proton_config_probe_runtime(&config);
@@ -4171,6 +4173,10 @@ int32_t proton_last_error_message(char *buffer, int32_t buffer_len) {
   memcpy(buffer, g_last_error, (size_t)copy_len);
   buffer[copy_len] = '\0';
   return required;
+}
+
+int32_t proton_runtime_startup_warning(char *buffer, int32_t buffer_len) {
+  return proton_profile_storage_last_warning(buffer, buffer_len);
 }
 
 int32_t proton_app_instance_prepare_update(int64_t instance) {

@@ -754,6 +754,8 @@ int32_t proton_image_to_bitmap(proton_image_handle_t image,
 
 int32_t proton_last_error_message(char *buffer,
                                              int32_t buffer_len);
+int32_t proton_runtime_startup_warning(char *buffer,
+                                       int32_t buffer_len);
 
 /* System appearance: reports the operating system appearance. */
 int32_t proton_native_theme_query(int32_t *out_dark_colors,

@@ -815,6 +815,9 @@ int32_t proton_engine_runtime_create(
     proton_engine_set_message(error, error_len, "cef_initialize failed");
     return PROTON_ERR_ENGINE;
   }
+  if (!temporary_profile) {
+    proton_profile_storage_clear_browser_sessions(config.cache_dir);
+  }
   g_proton_cef_initialized = 1;
 
   /* CEF's Linux browser process must initialize before GTK starts its

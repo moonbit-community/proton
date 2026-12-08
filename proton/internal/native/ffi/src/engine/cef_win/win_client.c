@@ -267,13 +267,27 @@ static void proton_engine_on_before_command_line_processing(
   }
   proton_engine_append_switch(command_line, "disable-component-update");
   proton_engine_append_switch(command_line, "disable-domain-reliability");
+  proton_engine_append_switch(command_line, "disable-session-crashed-bubble");
   proton_engine_append_switch(command_line, "disable-sync");
+  proton_engine_append_switch(command_line, "hide-crash-restore-bubble");
   proton_engine_append_switch(command_line, "metrics-recording-only");
   proton_engine_append_switch(command_line, "safebrowsing-disable-auto-update");
   proton_engine_append_switch_with_value(command_line, "resources-dir-path",
                                          g_proton_engine_resources_dir);
   proton_engine_append_switch_with_value(command_line, "locales-dir-path",
                                          g_proton_engine_locales_dir);
+}
+
+static int CEF_CALLBACK proton_engine_on_already_running_app_relaunch(
+    cef_browser_process_handler_t *self,
+    cef_command_line_t *command_line,
+    const cef_string_t *current_directory) {
+  (void)self;
+  (void)command_line;
+  (void)current_directory;
+  // Single-instance handoff is owned by proton_app_instance; returning true
+  // prevents CEF's default relaunch handler from opening a Chromium window.
+  return 1;
 }
 
 static void CEF_CALLBACK proton_engine_on_schedule_message_pump_work(
@@ -343,6 +357,8 @@ void proton_engine_init_app(void) {
       (cef_base_ref_counted_t *)&g_proton_engine_render_handler.handler.base,
       sizeof(g_proton_engine_render_handler.handler),
       &g_proton_engine_render_handler.refs);
+  g_proton_engine_browser_process_handler.handler.on_already_running_app_relaunch =
+      proton_engine_on_already_running_app_relaunch;
   g_proton_engine_browser_process_handler.handler.on_schedule_message_pump_work =
       proton_engine_on_schedule_message_pump_work;
   g_proton_engine_render_process_handler.handler.on_web_kit_initialized =
