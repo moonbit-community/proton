@@ -2,7 +2,7 @@
 
 本例通过文件系统扩展让页面请求宿主文件操作。后端声明允许访问的目录和操作，页面通过命令 bridge 使用这份授权。
 
-[18_extension_fs](https://github.com/moonbit-community/proton/tree/0f2a36eb8adeead9a29dce4f02ed66e75bb9915b/examples/18_extension_fs) · 关键文件：[main.mbt](https://github.com/moonbit-community/proton/blob/0f2a36eb8adeead9a29dce4f02ed66e75bb9915b/examples/18_extension_fs/main.mbt), [fs.html](https://github.com/moonbit-community/proton/blob/0f2a36eb8adeead9a29dce4f02ed66e75bb9915b/examples/18_extension_fs/fs.html)
+[18_extension_fs](https://github.com/moonbit-community/proton/tree/c6ca2079031a52f2d55c8cfa62d94ed1b2292ac4/examples/18_extension_fs) · 关键文件：[main.mbt](https://github.com/moonbit-community/proton/blob/c6ca2079031a52f2d55c8cfa62d94ed1b2292ac4/examples/18_extension_fs/main.mbt), [fs.html](https://github.com/moonbit-community/proton/blob/c6ca2079031a52f2d55c8cfa62d94ed1b2292ac4/examples/18_extension_fs/fs.html)
 
 ## 行为
 
