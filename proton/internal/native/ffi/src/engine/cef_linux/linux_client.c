@@ -24,6 +24,7 @@
 #include "include/capi/cef_drag_handler_capi.h"
 #include "include/capi/cef_download_handler_capi.h"
 #include "include/capi/cef_find_handler_capi.h"
+#include "include/capi/cef_focus_handler_capi.h"
 #include "include/capi/cef_frame_capi.h"
 #include "include/capi/cef_life_span_handler_capi.h"
 #include "include/capi/cef_load_handler_capi.h"
@@ -56,6 +57,11 @@ typedef struct {
 } proton_engine_find_handler_t;
 
 typedef struct {
+  cef_focus_handler_t handler;
+  proton_engine_ref_counted_t refs;
+} proton_engine_focus_handler_t;
+
+typedef struct {
   cef_print_handler_t handler;
   proton_engine_ref_counted_t refs;
 } proton_engine_print_handler_t;
@@ -77,6 +83,7 @@ static proton_engine_drag_handler_t g_drag_handler;
 static proton_engine_request_handler_t g_request_handler;
 static proton_engine_download_handler_t g_download_handler;
 static proton_engine_find_handler_t g_find_handler;
+static proton_engine_focus_handler_t g_focus_handler;
 static proton_engine_print_handler_t g_print_handler;
 static proton_engine_permission_handler_t g_permission_handler;
 static proton_engine_render_handler_t g_render_handler;
@@ -374,6 +381,10 @@ static void CEF_CALLBACK proton_engine_on_after_created(
     return;
   }
   proton_browser_lifecycle_on_after_created(lifecycle, browser);
+  if (proton_browser_lifecycle_role(lifecycle) == PROTON_BROWSER_ROLE_MAIN) {
+    proton_engine_window_forward_frame_focus(
+        (proton_engine_window_t *)proton_browser_lifecycle_owner(lifecycle));
+  }
   proton_engine_signal_wait_source(PROTON_WAIT_PLATFORM);
 }
 
@@ -454,6 +465,20 @@ static cef_find_handler_t *CEF_CALLBACK
 proton_engine_client_get_find_handler(cef_client_t *self) {
   (void)self;
   return &g_find_handler.handler;
+}
+
+static void CEF_CALLBACK proton_engine_on_got_focus(
+    cef_focus_handler_t *self, cef_browser_t *browser) {
+  (void)self;
+  proton_engine_window_note_browser_focus(browser);
+}
+
+static cef_focus_handler_t *CEF_CALLBACK
+proton_engine_client_get_focus_handler(cef_client_t *self) {
+  (void)self;
+  g_focus_handler.handler.base.add_ref(
+      (cef_base_ref_counted_t *)&g_focus_handler.handler);
+  return &g_focus_handler.handler;
 }
 
 static cef_size_t CEF_CALLBACK proton_engine_get_pdf_paper_size(
@@ -632,6 +657,11 @@ void proton_engine_init_handlers(void) {
       (cef_base_ref_counted_t *)&g_find_handler.handler.base,
       sizeof(g_find_handler.handler), &g_find_handler.refs);
   g_find_handler.handler.on_find_result = proton_engine_on_find_result;
+
+  proton_engine_init_ref_counted(
+      (cef_base_ref_counted_t *)&g_focus_handler.handler.base,
+      sizeof(g_focus_handler.handler), &g_focus_handler.refs);
+  g_focus_handler.handler.on_got_focus = proton_engine_on_got_focus;
 
   proton_engine_init_ref_counted(
       (cef_base_ref_counted_t *)&g_print_handler.handler.base,
@@ -904,6 +934,7 @@ proton_engine_client_t *proton_engine_client_create(
   client->client.get_download_handler =
       proton_engine_client_get_download_handler;
   client->client.get_find_handler = proton_engine_client_get_find_handler;
+  client->client.get_focus_handler = proton_engine_client_get_focus_handler;
   client->client.get_print_handler = proton_engine_client_get_print_handler;
   client->client.get_permission_handler =
       proton_engine_client_get_permission_handler;

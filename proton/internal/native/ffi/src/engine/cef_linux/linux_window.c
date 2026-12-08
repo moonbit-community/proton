@@ -49,27 +49,26 @@
 #include <stdlib.h>
 #include <string.h>
 
-int proton_engine_x11_window_is_focused(Display *display,
-                                        Window browser_window) {
-  if (display == NULL || browser_window == None) {
+static int proton_engine_x11_is_same_or_descendant(Display *display,
+                                                   Window candidate,
+                                                   Window ancestor) {
+  if (display == NULL || candidate == None || candidate == PointerRoot ||
+      ancestor == None) {
     return 0;
   }
-  Window focused = None;
-  int revert_to = RevertToNone;
-  XGetInputFocus(display, &focused, &revert_to);
-  if (focused == None || focused == PointerRoot) {
-    return 0;
+  if (candidate == ancestor) {
+    return 1;
   }
 
   GdkDisplay *gdk_display = gdk_x11_lookup_xdisplay(display);
   if (gdk_display != NULL) {
     gdk_x11_display_error_trap_push(gdk_display);
   }
-  int is_focused = 0;
-  Window current = focused;
+  int matched = 0;
+  Window current = candidate;
   while (current != None) {
-    if (current == browser_window) {
-      is_focused = 1;
+    if (current == ancestor) {
+      matched = 1;
       break;
     }
     Window root = None;
@@ -81,10 +80,7 @@ int proton_engine_x11_window_is_focused(Display *display,
     if (children != NULL) {
       XFree(children);
     }
-    if (!queried) {
-      break;
-    }
-    if (parent == None || parent == current) {
+    if (!queried || parent == None || parent == current) {
       break;
     }
     current = parent;
@@ -92,10 +88,353 @@ int proton_engine_x11_window_is_focused(Display *display,
   if (gdk_display != NULL) {
     XSync(display, False);
     if (gdk_x11_display_error_trap_pop(gdk_display) != 0) {
-      is_focused = 0;
+      matched = 0;
     }
   }
-  return is_focused;
+  return matched;
+}
+
+int proton_engine_x11_window_is_focused(Display *display,
+                                        Window browser_window) {
+  if (display == NULL || browser_window == None) {
+    return 0;
+  }
+  Window focused = None;
+  int revert_to = RevertToNone;
+  XGetInputFocus(display, &focused, &revert_to);
+  return proton_engine_x11_is_same_or_descendant(display, focused,
+                                                 browser_window);
+}
+
+static int proton_engine_window_x11_target_is_frame(
+    proton_engine_window_t *window, Display *display, Window target) {
+  if (window == NULL || window->headless || window->window == NULL ||
+      display == NULL || target == None || target == PointerRoot) {
+    return 0;
+  }
+  GdkWindow *top_gdk_window = gtk_widget_get_window(window->window);
+  if (top_gdk_window == NULL || !GDK_IS_X11_WINDOW(top_gdk_window)) {
+    return 0;
+  }
+  const Window top_xid = GDK_WINDOW_XID(top_gdk_window);
+  if (target == top_xid) {
+    return 1;
+  }
+  GdkWindow *host_gdk_window = window->browser_host != NULL
+                                   ? gtk_widget_get_window(window->browser_host)
+                                   : NULL;
+  const Window host_xid =
+      (host_gdk_window != NULL && GDK_IS_X11_WINDOW(host_gdk_window))
+          ? GDK_WINDOW_XID(host_gdk_window)
+          : None;
+  if (host_xid != None && target == host_xid) {
+    return 1;
+  }
+  GdkDisplay *gdk_display = gdk_x11_lookup_xdisplay(display);
+  if (gdk_display != NULL) {
+    gdk_x11_display_error_trap_push(gdk_display);
+  }
+  int is_frame = 0;
+  Window current = target;
+  while (current != None) {
+    Window root = None;
+    Window parent = None;
+    Window *children = NULL;
+    unsigned int child_count = 0;
+    const int queried = XQueryTree(display, current, &root, &parent, &children,
+                                   &child_count);
+    if (children != NULL) {
+      XFree(children);
+    }
+    if (!queried || parent == None || parent == current) {
+      break;
+    }
+    if (host_xid != None && parent == host_xid) {
+      // Descendants of browser_host are CEF main or child-view browsers.
+      is_frame = 0;
+      break;
+    }
+    if (parent == top_xid) {
+      is_frame = 1;
+      break;
+    }
+    current = parent;
+  }
+  if (gdk_display != NULL) {
+    XSync(display, False);
+    if (gdk_x11_display_error_trap_pop(gdk_display) != 0) {
+      is_frame = 0;
+    }
+  }
+  return is_frame;
+}
+
+void proton_engine_window_configure_x11_focus(proton_engine_window_t *window) {
+  if (window == NULL || window->headless || window->window == NULL) {
+    return;
+  }
+  GdkWindow *top_gdk_window = gtk_widget_get_window(window->window);
+  if (top_gdk_window == NULL || !GDK_IS_X11_WINDOW(top_gdk_window)) {
+    return;
+  }
+  GdkDisplay *gdk_display = gdk_window_get_display(top_gdk_window);
+  Display *display = GDK_WINDOW_XDISPLAY(top_gdk_window);
+  if (gdk_display == NULL || display == NULL) {
+    return;
+  }
+  const Window top_xid = GDK_WINDOW_XID(top_gdk_window);
+  const Window overlay_input_xid =
+      window->overlay_input_window != NULL &&
+              GDK_IS_X11_WINDOW(window->overlay_input_window)
+          ? GDK_WINDOW_XID(window->overlay_input_window)
+          : None;
+
+  gdk_x11_display_error_trap_push(gdk_display);
+  // Remove WM_TAKE_FOCUS so window managers assign X11 focus directly to the
+  // top-level instead of triggering GDK's redirection to its 1x1 focus window.
+  Atom take_focus = XInternAtom(display, "WM_TAKE_FOCUS", False);
+  Atom *protocols = NULL;
+  int protocol_count = 0;
+  if (take_focus != None &&
+      XGetWMProtocols(display, top_xid, &protocols, &protocol_count) &&
+      protocols != NULL) {
+    int has_take_focus = 0;
+    for (int i = 0; i < protocol_count; i++) {
+      if (protocols[i] == take_focus) {
+        has_take_focus = 1;
+        break;
+      }
+    }
+    if (has_take_focus) {
+      Atom *filtered =
+          (Atom *)malloc((size_t)protocol_count * sizeof(*filtered));
+      if (filtered != NULL) {
+        int filtered_count = 0;
+        for (int i = 0; i < protocol_count; i++) {
+          if (protocols[i] != take_focus) {
+            filtered[filtered_count++] = protocols[i];
+          }
+        }
+        (void)XSetWMProtocols(display, top_xid, filtered, filtered_count);
+        free(filtered);
+      }
+    }
+    XFree(protocols);
+  }
+
+  XWindowAttributes attributes;
+  if (XGetWindowAttributes(display, top_xid, &attributes) &&
+      (attributes.your_event_mask & FocusChangeMask) == 0) {
+    XSelectInput(display, top_xid, attributes.your_event_mask | FocusChangeMask);
+  }
+
+  // Also ensure core FocusChangeMask on GDK's 1x1 InputOnly focus window so
+  // focus placed there by gtk_window_present() or a WM still reaches our filter.
+  Window root = None;
+  Window parent = None;
+  Window *children = NULL;
+  unsigned int child_count = 0;
+  if (XQueryTree(display, top_xid, &root, &parent, &children, &child_count)) {
+    for (unsigned int i = 0; i < child_count; i++) {
+      if (children[i] == overlay_input_xid) {
+        continue;
+      }
+      XWindowAttributes child_attributes;
+      if (XGetWindowAttributes(display, children[i], &child_attributes) &&
+          child_attributes.class == InputOnly &&
+          child_attributes.width == 1 && child_attributes.height == 1 &&
+          (child_attributes.your_event_mask & FocusChangeMask) == 0) {
+        XSelectInput(display, children[i],
+                     child_attributes.your_event_mask | FocusChangeMask);
+      }
+    }
+    if (children != NULL) {
+      XFree(children);
+    }
+  }
+  XSync(display, False);
+  gdk_x11_display_error_trap_pop_ignored(gdk_display);
+}
+
+static void proton_engine_window_remember_browser_focus(
+    proton_engine_window_t *window) {
+  if (window == NULL || window->headless || window->browser_host == NULL) {
+    return;
+  }
+  GdkWindow *host_gdk_window = gtk_widget_get_window(window->browser_host);
+  if (host_gdk_window == NULL || !GDK_IS_X11_WINDOW(host_gdk_window)) {
+    return;
+  }
+  Display *display = GDK_WINDOW_XDISPLAY(host_gdk_window);
+  if (display == NULL) {
+    return;
+  }
+  Window focused = None;
+  int revert_to = RevertToNone;
+  XGetInputFocus(display, &focused, &revert_to);
+  if (focused == None || focused == PointerRoot) {
+    return;
+  }
+  for (proton_engine_view_t *view = window->views; view != NULL;
+       view = view->next) {
+    if (!view->closed && view->xwindow != 0 &&
+        proton_engine_x11_is_same_or_descendant(display, focused,
+                                                (Window)view->xwindow)) {
+      window->focused_view_id = view->native_id;
+      return;
+    }
+  }
+  cef_browser_t *main_browser = proton_engine_window_browser(window);
+  if (main_browser != NULL) {
+    cef_browser_host_t *host = main_browser->get_host(main_browser);
+    if (host != NULL) {
+      const Window main_xwindow = (Window)host->get_window_handle(host);
+      host->base.release((cef_base_ref_counted_t *)host);
+      if (main_xwindow != None &&
+          proton_engine_x11_is_same_or_descendant(display, focused,
+                                                  main_xwindow)) {
+        window->focused_view_id = 0;
+      }
+    }
+  }
+}
+
+void proton_engine_window_note_browser_focus(cef_browser_t *browser) {
+  proton_engine_view_t *view =
+      proton_engine_window_lookup_view_browser(browser);
+  if (view != NULL && view->window != NULL) {
+    view->window->focused_view_id = view->native_id;
+    return;
+  }
+  proton_engine_window_t *window = proton_engine_window_lookup_browser(browser);
+  if (window != NULL) {
+    window->focused_view_id = 0;
+  }
+}
+
+void proton_engine_window_restore_browser_focus(
+    proton_engine_window_t *window) {
+  if (window == NULL || window->closed || window->closing ||
+      window->destroy_requested || !window->enabled ||
+      proton_browser_lifecycle_state(window->browser_lifecycle) !=
+          PROTON_BROWSER_LIVE) {
+    return;
+  }
+  if (!window->headless) {
+    if (window->window == NULL ||
+        !gtk_widget_is_sensitive(window->window) ||
+        !gtk_widget_get_visible(window->window)) {
+      return;
+    }
+    GtkWidget *grab_widget = gtk_grab_get_current();
+    if (grab_widget != NULL && grab_widget != window->window) {
+      return;
+    }
+  }
+  cef_browser_t *browser = proton_engine_window_browser(window);
+  for (proton_engine_view_t *view = window->views; view != NULL;
+       view = view->next) {
+    if (view->native_id == window->focused_view_id && !view->closed &&
+        view->visible && (window->headless || view->xwindow != 0) &&
+        proton_browser_lifecycle_state(view->browser_lifecycle) ==
+            PROTON_BROWSER_LIVE) {
+      browser = proton_engine_view_browser(view);
+      break;
+    }
+  }
+  if (browser != NULL) {
+    cef_browser_host_t *host = browser->get_host(browser);
+    if (host != NULL) {
+      host->set_focus(host, 1);
+      host->base.release((cef_base_ref_counted_t *)host);
+    }
+  }
+}
+
+void proton_engine_window_forward_frame_focus(proton_engine_window_t *window) {
+  if (window == NULL || window->headless || window->window == NULL) {
+    return;
+  }
+  GdkWindow *top_gdk_window = gtk_widget_get_window(window->window);
+  if (top_gdk_window == NULL || !GDK_IS_X11_WINDOW(top_gdk_window)) {
+    return;
+  }
+  Display *display = GDK_WINDOW_XDISPLAY(top_gdk_window);
+  if (display == NULL) {
+    return;
+  }
+  Window focused = None;
+  int revert_to = RevertToNone;
+  XGetInputFocus(display, &focused, &revert_to);
+  if (!proton_engine_window_x11_target_is_frame(window, display, focused)) {
+    return;
+  }
+  proton_engine_window_restore_browser_focus(window);
+}
+
+static GdkFilterReturn proton_engine_window_focus_x11_filter(
+    GdkXEvent *xevent, GdkEvent *event, gpointer user_data) {
+  (void)event;
+  proton_engine_window_t *window = (proton_engine_window_t *)user_data;
+  XEvent *native_event = (XEvent *)xevent;
+  if (window == NULL || window->headless || window->window == NULL ||
+      native_event == NULL || native_event->type != FocusIn) {
+    return GDK_FILTER_CONTINUE;
+  }
+  const int mode = native_event->xfocus.mode;
+  const int detail = native_event->xfocus.detail;
+  if (mode == NotifyGrab || detail == NotifyPointer ||
+      detail == NotifyVirtual || detail == NotifyNonlinearVirtual) {
+    return GDK_FILTER_CONTINUE;
+  }
+  if (!proton_engine_window_x11_target_is_frame(
+          window, native_event->xfocus.display, native_event->xfocus.window)) {
+    return GDK_FILTER_CONTINUE;
+  }
+  proton_engine_window_forward_frame_focus(window);
+  return GDK_FILTER_CONTINUE;
+}
+
+static gboolean proton_engine_window_focus_in(GtkWidget *widget,
+                                              GdkEventFocus *event,
+                                              gpointer user_data) {
+  (void)widget;
+  (void)event;
+  proton_engine_window_forward_frame_focus((proton_engine_window_t *)user_data);
+  return FALSE;
+}
+
+static void proton_engine_window_mapped(GtkWidget *widget, gpointer user_data) {
+  (void)widget;
+  proton_engine_window_t *window = (proton_engine_window_t *)user_data;
+  proton_engine_window_configure_x11_focus(window);
+  proton_engine_window_forward_frame_focus(window);
+}
+
+void proton_engine_window_install_focus_handlers(
+    proton_engine_window_t *window) {
+  if (window == NULL || window->headless || window->window == NULL) {
+    return;
+  }
+  g_signal_connect(window->window, "focus-in-event",
+                   G_CALLBACK(proton_engine_window_focus_in), window);
+  g_signal_connect_after(window->window, "map",
+                         G_CALLBACK(proton_engine_window_mapped), window);
+  if (!window->focus_filter_installed) {
+    gdk_window_add_filter(NULL, proton_engine_window_focus_x11_filter, window);
+    window->focus_filter_installed = 1;
+  }
+  if (gtk_widget_get_realized(window->window)) {
+    proton_engine_window_configure_x11_focus(window);
+  }
+}
+
+void proton_engine_window_detach_focus_filter(proton_engine_window_t *window) {
+  if (window == NULL || !window->focus_filter_installed) {
+    return;
+  }
+  gdk_window_remove_filter(NULL, proton_engine_window_focus_x11_filter, window);
+  window->focus_filter_installed = 0;
 }
 
 static int32_t g_native_theme_published = 0;
@@ -282,6 +621,7 @@ static void proton_engine_on_window_destroy(GtkWidget *widget,
       window->menu_accel_group = NULL;
     }
     proton_engine_overlay_release_input_windows(window);
+    proton_engine_window_detach_focus_filter(window);
   }
   if (window != NULL && !window->closed) {
     if (proton_engine_window_browser(window) == NULL) {
@@ -470,8 +810,10 @@ static void proton_engine_window_state_notify(GObject *object,
 static void proton_engine_window_active_notify(GObject *object,
                                                GParamSpec *parameter,
                                                gpointer user_data) {
+  proton_engine_window_t *window = (proton_engine_window_t *)user_data;
   if (gtk_window_is_active(GTK_WINDOW(object))) {
     gtk_window_set_urgency_hint(GTK_WINDOW(object), FALSE);
+    proton_engine_window_forward_frame_focus(window);
   }
   proton_engine_window_state_notify(object, parameter, user_data);
 }
@@ -637,6 +979,7 @@ static int32_t proton_engine_window_create_browser(
                                          created_browser);
   proton_engine_window_list_add(window);
   proton_engine_sync_browser_bounds(window);
+  proton_engine_window_forward_frame_focus(window);
   return PROTON_OK;
 }
 
@@ -854,9 +1197,11 @@ int32_t proton_engine_window_create(
       g_signal_connect(window->window, "window-state-event",
                        G_CALLBACK(proton_engine_overlay_window_state), window);
     }
+    proton_engine_window_install_focus_handlers(window);
     gtk_widget_realize(window->window);
     gtk_widget_realize(window->browser_host);
     gtk_widget_show_all(window->window);
+    proton_engine_window_configure_x11_focus(window);
     if (window->titlebar_overlay) {
       proton_engine_overlay_update_maximize_button(window);
       proton_engine_overlay_update_input_shape(window);
@@ -868,6 +1213,7 @@ int32_t proton_engine_window_create(
                                                error_len);
   if (status != PROTON_OK) {
     proton_browser_lifecycle_creation_failed(window->browser_lifecycle);
+    proton_engine_window_detach_focus_filter(window);
     if (window->window != NULL) {
       gtk_widget_destroy(window->window);
     }
@@ -892,6 +1238,7 @@ int32_t proton_engine_window_destroy(proton_engine_window_t *window,
   if (window->closed && proton_engine_window_browser(window) == NULL) {
     window->destroy_requested = 1;
     proton_engine_window_close_views(window);
+    proton_engine_window_detach_focus_filter(window);
     if (window->window != NULL) {
       g_signal_handlers_disconnect_by_data(window->window, window);
       gtk_widget_destroy(window->window);
@@ -907,6 +1254,7 @@ int32_t proton_engine_window_destroy(proton_engine_window_t *window,
         proton_browser_lifecycle_browser_id(window->browser_lifecycle));
     window->destroy_requested = 1;
     window->closing = 1;
+    proton_engine_window_detach_focus_filter(window);
     proton_engine_window_close_views(window);
     proton_browser_lifecycle_request_close(window->browser_lifecycle, 1);
     return PROTON_OK;
@@ -914,6 +1262,7 @@ int32_t proton_engine_window_destroy(proton_engine_window_t *window,
   window->closed = 1;
   window->destroy_requested = 1;
   proton_engine_window_close_views(window);
+  proton_engine_window_detach_focus_filter(window);
   if (window->window != NULL) {
     g_signal_handlers_disconnect_by_data(window->window, window);
     gtk_widget_destroy(window->window);
@@ -942,7 +1291,9 @@ int32_t proton_engine_window_show(proton_engine_window_t *window,
     }
   } else {
     gtk_widget_show_all(window->window);
+    proton_engine_window_configure_x11_focus(window);
     gtk_window_present(GTK_WINDOW(window->window));
+    proton_engine_window_forward_frame_focus(window);
   }
   return PROTON_OK;
 }
@@ -955,6 +1306,7 @@ int32_t proton_engine_window_show_inactive(proton_engine_window_t *window,
   }
   if (window->headless) return proton_engine_window_show(window, error, error_len);
   gtk_widget_show_all(window->window);
+  proton_engine_window_configure_x11_focus(window);
   return PROTON_OK;
 }
 
@@ -1032,15 +1384,10 @@ int32_t proton_engine_window_focus(proton_engine_window_t *window,
     return PROTON_ERR_INVALID_ARGUMENT;
   }
   if (!window->headless) {
+    proton_engine_window_remember_browser_focus(window);
     gtk_window_present(GTK_WINDOW(window->window));
   }
-  if (proton_engine_window_browser(window) != NULL) {
-    cef_browser_host_t *host = proton_engine_window_browser(window)->get_host(proton_engine_window_browser(window));
-    if (host != NULL) {
-      host->set_focus(host, 1);
-      host->base.release((cef_base_ref_counted_t *)host);
-    }
-  }
+  proton_engine_window_restore_browser_focus(window);
   return PROTON_OK;
 }
 

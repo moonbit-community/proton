@@ -150,6 +150,16 @@ test "frame focus reaches CEF and restores the previously focused view" {
 }
 
 ///|
+#cfg(platform="linux")
+extern "C" fn linux_browser_focus_test() -> Int32 = "proton_test_linux_window_browser_focus"
+
+///|
+#cfg(platform="linux")
+test "Linux frame focus reaches CEF and restores the previously focused view" {
+  assert_eq(linux_browser_focus_test(), 0)
+}
+
+///|
 #cfg(platform="windows")
 extern "C" fn modal_resize_test() -> Int32 = "proton_test_window_modal_resize"
 
