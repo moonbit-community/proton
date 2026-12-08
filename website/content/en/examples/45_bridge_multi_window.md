@@ -2,7 +2,7 @@
 
 This example creates windows on demand within one application and grants command access to an explicit family of window IDs.
 
-[45_bridge_multi_window](https://github.com/moonbit-community/proton/tree/f15fa036200d52c3b9fa6628d5c83ac273ac748a/examples/45_bridge_multi_window) · Source files: [main.mbt](https://github.com/moonbit-community/proton/blob/f15fa036200d52c3b9fa6628d5c83ac273ac748a/examples/45_bridge_multi_window/main.mbt)
+[45_bridge_multi_window](https://github.com/moonbit-community/proton/tree/0f2a36eb8adeead9a29dce4f02ed66e75bb9915b/examples/45_bridge_multi_window) · Source files: [main.mbt](https://github.com/moonbit-community/proton/blob/0f2a36eb8adeead9a29dce4f02ed66e75bb9915b/examples/45_bridge_multi_window/main.mbt)
 
 ## Behavior
 

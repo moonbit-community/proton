@@ -2,7 +2,7 @@
 
 本例在主窗口侧栏旁放置一个子浏览器，展示主页面与可独立导航的浏览器视图之间的关系，以及如何显式设置子视图的边界。
 
-[53_view_minimal](https://github.com/moonbit-community/proton/tree/f15fa036200d52c3b9fa6628d5c83ac273ac748a/examples/53_view_minimal) · 关键文件：[main.mbt](https://github.com/moonbit-community/proton/blob/f15fa036200d52c3b9fa6628d5c83ac273ac748a/examples/53_view_minimal/main.mbt)
+[53_view_minimal](https://github.com/moonbit-community/proton/tree/0f2a36eb8adeead9a29dce4f02ed66e75bb9915b/examples/53_view_minimal) · 关键文件：[main.mbt](https://github.com/moonbit-community/proton/blob/0f2a36eb8adeead9a29dce4f02ed66e75bb9915b/examples/53_view_minimal/main.mbt)
 
 ## 行为
 

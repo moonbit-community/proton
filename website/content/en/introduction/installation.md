@@ -1,8 +1,8 @@
 # Environment requirements
 
-This book covers Proton 0.11.1. See the [release notes](../release-notes/releases.md) for changes and migration instructions.
+This book covers Proton 0.11.3. See the [release notes](../release-notes/releases.md) for changes and migration instructions.
 
-Proton 0.11.1 supports the following host build environments. Native builds and packages target the host operating system; cross-compilation is not provided by the Proton CLI.
+Proton 0.11.3 supports the following host build environments. Native builds and packages target the host operating system; cross-compilation is not provided by the Proton CLI.
 
 | Platform | Architecture | Build requirements |
 | --- | --- | --- |
@@ -21,7 +21,7 @@ NSIS is required only for NSIS output. Signing identities and notarization crede
 | Tool | Role | Installation or inspection |
 | --- | --- | --- |
 | MoonBit | Compiler, package manager and runtime tools | [Official installation](https://www.moonbitlang.com/download/); `moon version` |
-| Proton CLI | Project development and packaging | `moon install moonbit-community/proton_cli@0.11.1`; `proton_cli --version` |
+| Proton CLI | Project development and packaging | `moon install moonbit-community/proton_cli@0.11.3`; `proton_cli --version` |
 | Warren | Isomorphic frontend dev server and build | `moon install moonbit-community/warren@0.4.5`; `warren --help` |
 | Node.js / npm | Warren's JavaScript build tooling | [Node.js installation](https://nodejs.org/en/download); `node --version`, `npm --version` |
 
@@ -56,12 +56,12 @@ To create an application with these tools, follow the [minimal application tutor
 
 ## Source checkout and runtime
 
-Examples use the repository workspace at the 0.11.1 release commit. Install the [required tools](installation.md) and the matching CLI, then prepare its runtime:
+Examples use the repository workspace at the 0.11.3 release commit. Install the [required tools](installation.md) and the matching CLI, then prepare its runtime:
 
 ```sh
 git clone https://github.com/moonbit-community/proton.git
 cd proton
-git checkout f15fa036200d52c3b9fa6628d5c83ac273ac748a
+git checkout 0f2a36eb8adeead9a29dce4f02ed66e75bb9915b
 moon update
 proton_cli setup
 ```
