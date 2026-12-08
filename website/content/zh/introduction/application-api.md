@@ -578,6 +578,8 @@ let app = @proton.App(@proton.WindowConfig(
 
 App.session_partition(name) 选择应用 sessionData 目录下的持久 profile。这是应用启动配置，不是每窗口独立的无痕开关；运行时中的窗口使用该配置的 profile。保持应用 identifier 和 partition 稳定才能跨启动保留数据。
 
+启动时，Proton 会清除持久化配置中 Chromium 保存的窗口和标签页恢复记录。应用可以自行重新打开窗口，Cookie 和站点存储会保留。
+
 App.proxy(server, bypass?) 配置 Chromium 启动级代理，运行中不能修改。它控制浏览器流量，不会自动配置宿主内每一个 MoonBit 网络库。
 
 on_session_created 在应用启动钩子创建窗口前提供 partition 和解析后的数据路径。打包资源与浏览器 profile 是不同目录，不应将可写 profile 放入应用 bundle。

@@ -623,6 +623,8 @@ A browser session contains cookies, cache, authentication state and web storage.
 
 `App.session_partition(name)` selects a persistent profile below the application's sessionData directory. It is application startup configuration, not a per-window incognito switch. Windows in the application runtime use that configured profile. Use stable application identifiers and partition names to preserve data across launches.
 
+At startup, Proton clears the persistent profile’s saved Chromium window and tab records. The application can reopen its own windows while retaining cookies and site storage.
+
 `App.proxy(server, bypass?)` configures Chromium's startup-wide proxy. It cannot be changed during the run. This controls browser traffic; it does not configure every MoonBit networking library in the host.
 
 The `on_session_created` callback exposes the partition and resolved data path before application start hooks create their windows. Packaged resources and the browser profile are different paths; do not put writable profile data inside the application bundle.
