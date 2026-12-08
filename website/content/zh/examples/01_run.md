@@ -2,7 +2,7 @@
 
 本例直接使用 HTML 字符串启动原生窗口，展示应用入口最基本的三个部分：页面内容、应用标识和运行应用。
 
-[01_run](https://github.com/moonbit-community/proton/tree/f15fa036200d52c3b9fa6628d5c83ac273ac748a/examples/01_run) · 关键文件：[main.mbt](https://github.com/moonbit-community/proton/blob/f15fa036200d52c3b9fa6628d5c83ac273ac748a/examples/01_run/main.mbt)
+[01_run](https://github.com/moonbit-community/proton/tree/0f2a36eb8adeead9a29dce4f02ed66e75bb9915b/examples/01_run) · 关键文件：[main.mbt](https://github.com/moonbit-community/proton/blob/0f2a36eb8adeead9a29dce4f02ed66e75bb9915b/examples/01_run/main.mbt)
 
 ## 行为
 
