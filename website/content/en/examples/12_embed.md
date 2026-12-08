@@ -2,7 +2,7 @@
 
 This example keeps HTML in a separate source file and embeds it in the executable as a MoonBit string. It demonstrates how to maintain page content separately without requiring a runtime HTML file.
 
-[12_embed](https://github.com/moonbit-community/proton/tree/0f2a36eb8adeead9a29dce4f02ed66e75bb9915b/examples/12_embed) · Source files: [main.mbt](https://github.com/moonbit-community/proton/blob/0f2a36eb8adeead9a29dce4f02ed66e75bb9915b/examples/12_embed/main.mbt), [hello.html](https://github.com/moonbit-community/proton/blob/0f2a36eb8adeead9a29dce4f02ed66e75bb9915b/examples/12_embed/hello.html), [hello.mbt](https://github.com/moonbit-community/proton/blob/0f2a36eb8adeead9a29dce4f02ed66e75bb9915b/examples/12_embed/hello.mbt), [moon.pkg](https://github.com/moonbit-community/proton/blob/0f2a36eb8adeead9a29dce4f02ed66e75bb9915b/examples/12_embed/moon.pkg)
+[12_embed](https://github.com/moonbit-community/proton/tree/c6ca2079031a52f2d55c8cfa62d94ed1b2292ac4/examples/12_embed) · Source files: [main.mbt](https://github.com/moonbit-community/proton/blob/c6ca2079031a52f2d55c8cfa62d94ed1b2292ac4/examples/12_embed/main.mbt), [hello.html](https://github.com/moonbit-community/proton/blob/c6ca2079031a52f2d55c8cfa62d94ed1b2292ac4/examples/12_embed/hello.html), [hello.mbt](https://github.com/moonbit-community/proton/blob/c6ca2079031a52f2d55c8cfa62d94ed1b2292ac4/examples/12_embed/hello.mbt), [moon.pkg](https://github.com/moonbit-community/proton/blob/c6ca2079031a52f2d55c8cfa62d94ed1b2292ac4/examples/12_embed/moon.pkg)
 
 ## Behavior
 
