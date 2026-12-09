@@ -159,7 +159,6 @@ cef_browser_t *proton_engine_window_active_browser(
 int proton_engine_window_activate_menu_key(proton_engine_window_t *window,
                                            cef_browser_t *browser,
                                            const cef_key_event_t *event);
-void proton_engine_linux_key_diag_format(char *buf, size_t buf_len);
 
 cef_life_span_handler_t *CEF_CALLBACK
 proton_engine_client_get_life_span_handler(cef_client_t *self);

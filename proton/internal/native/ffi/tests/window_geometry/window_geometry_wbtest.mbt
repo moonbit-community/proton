@@ -233,7 +233,7 @@ async test "Linux CEF input survives repeated refocus, menu shortcuts, and child
     #|  input.addEventListener('input', () => { sync(); });
     #|  input.addEventListener('copy', () => { copies += 1; sync(); });
     #|  input.addEventListener('paste', () => { pastes += 1; sync(); });
-    #|  window.__MoonBit__.events.on('menu.command', (event) => {
+    #|  window.__MoonBit__.app.on('menu.command', (event) => {
     #|    if (event.payload && event.payload.command_id === 'state.enabled') {
     #|      enabledHits += 1;
     #|      sync();
