@@ -301,11 +301,11 @@ fn validate_relative_destination(value : String) -> Unit raise PackagePlanError 
 }
 
 ///|
-fn ascii_slug(value : String) -> String {
+fn executable_name(product_name : String) -> String {
   let mut output = ""
   let mut previous_dash = false
   let mut has_alnum = false
-  for char in value.trim().to_owned().to_lower() {
+  for char in product_name.trim().to_owned().to_lower() {
     let alnum = char.is_ascii_alphabetic() || char.is_ascii_digit()
     if alnum || char == '-' || char == '_' {
       output = output + char.to_string()
@@ -325,27 +325,6 @@ fn ascii_slug(value : String) -> String {
   }
   if has_alnum {
     output
-  } else {
-    ""
-  }
-}
-
-///|
-fn executable_name(product_name : String, identifier~ : String = "") -> String {
-  let slug = ascii_slug(product_name)
-  if slug != "" {
-    return slug
-  }
-  let tail = match identifier.rev_find(".") {
-    Some(index) =>
-      identifier
-      .unsafe_substring(start=index + 1, end=identifier.length())
-      .to_string()
-    None => identifier
-  }
-  let fallback = ascii_slug(tail)
-  if fallback != "" {
-    fallback
   } else {
     "app"
   }

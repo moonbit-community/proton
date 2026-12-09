@@ -100,14 +100,7 @@ test "executable names are stable and filesystem safe" {
   assert_eq(executable_name("My Proton App!"), "my-proton-app")
   assert_eq(executable_name("  ---  "), "app")
   assert_eq(executable_name("___"), "app")
-  assert_eq(
-    executable_name("开放探索", identifier="com.example.open-seek"),
-    "open-seek",
-  )
-  assert_eq(
-    executable_name("My Proton App!", identifier="com.example.ignored-fallback"),
-    "my-proton-app",
-  )
+  assert_eq(executable_name("开放探索"), "app")
 }
 
 ///|

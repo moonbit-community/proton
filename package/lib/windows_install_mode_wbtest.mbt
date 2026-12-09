@@ -420,7 +420,7 @@ test "NSIS installation scopes wire permissions contexts and pages" {
       #|  CreateShortCut "$DESKTOP\Demo App.lnk" "$INSTDIR\demo-app.exe"
       #|done:
       #|FunctionEnd
-      #|; Stop only executables running inside $INSTDIR, terminating the main host
+      #|; Stop only executables running inside $INSTDIR, terminating non-helper hosts
       #|; before sweeping remaining subprocesses so Chromium cannot respawn helpers.
       #|!macro ProtonStopInstalledProcesses
       #|  ${If} $INSTDIR != ""
@@ -457,14 +457,10 @@ test "NSIS installation scopes wire permissions contexts and pages" {
       #|              ${If} $R9 P<> 0
       #|                System::Call 'kernel32::QueryFullProcessImageNameW(p R9, i 0, w .r0, *i ${NSIS_MAX_STRLEN}) i .r1'
       #|                ${If} $1 != 0
-      #|                  ${If} $3 == 0
-      #|                    ${If} $0 == "$R4demo-app.exe"
-      #|                      System::Call 'kernel32::TerminateProcess(p R9, i 0) i .r1'
-      #|                      System::Call 'kernel32::WaitForSingleObject(p R9, i 5000) i .r1'
-      #|                    ${EndIf}
-      #|                  ${Else}
-      #|                    StrCpy $2 $0 $R5
-      #|                    ${If} $2 == $R4
+      #|                  StrCpy $2 $0 $R5
+      #|                  ${If} $2 == $R4
+      #|                    ${If} $3 != 0
+      #|                    ${OrIf} $0 != "$R4cef_process.exe"
       #|                      System::Call 'kernel32::TerminateProcess(p R9, i 0) i .r1'
       #|                      System::Call 'kernel32::WaitForSingleObject(p R9, i 5000) i .r1'
       #|                    ${EndIf}
@@ -530,9 +526,9 @@ test "NSIS installation scopes wire permissions contexts and pages" {
 }
 
 ///|
-test "non-ASCII product names derive executable stems from identifier and omit global taskkill" {
+test "non-ASCII product names keep the app.exe fallback, omit global taskkill, and reject Uninstall.exe collisions" {
   let spec = PackageSpec(
-    "build/open-seek.exe",
+    "build/app.exe",
     "开放探索",
     "com.example.open-seek",
     "1.0.0",
@@ -540,7 +536,7 @@ test "non-ASCII product names derive executable stems from identifier and omit g
     "C:\\Users\\张三\\dist",
     copyright="© 2026 开放探索",
   )
-  assert_true(windows_installer_path(spec).has_suffix("open-seek-setup.exe"))
+  assert_true(windows_installer_path(spec).has_suffix("app-setup.exe"))
   let script = windows_installer_script(spec, "C:\\Users\\张三\\stage")
   assert_true(script.contains("Name \"开放探索\""))
   assert_true(
@@ -553,16 +549,31 @@ test "non-ASCII product names derive executable stems from identifier and omit g
   )
   assert_true(
     script.contains(
-      "CreateShortCut \"$SMPROGRAMS\\开放探索.lnk\" \"$INSTDIR\\open-seek.exe\"",
+      "CreateShortCut \"$SMPROGRAMS\\开放探索.lnk\" \"$INSTDIR\\app.exe\"",
     ),
   )
   assert_true(
     script.contains(
-      "CreateShortCut \"$DESKTOP\\开放探索.lnk\" \"$INSTDIR\\open-seek.exe\"",
+      "CreateShortCut \"$DESKTOP\\开放探索.lnk\" \"$INSTDIR\\app.exe\"",
     ),
   )
-  assert_true(script.contains("${If} $0 == \"$R4open-seek.exe\""))
+  assert_true(script.contains("${OrIf} $0 != \"$R4cef_process.exe\""))
   assert_false(script.contains("taskkill"))
+  let colliding = PackageSpec(
+    "build/uninstall.exe",
+    "Uninstall",
+    "com.example.uninstall",
+    "1.0.0",
+    [Nsis],
+    "C:\\Users\\张三\\dist",
+  )
+  try validate_windows_installer_executable(colliding) catch {
+    InvalidConfiguration(detail~) =>
+      assert_true(detail.contains("Uninstall.exe"))
+    _ => fail("expected an InvalidConfiguration error for Uninstall.exe")
+  } noraise {
+    _ => fail("expected Uninstall.exe collision to be rejected")
+  }
 }
 
 ///|
@@ -583,9 +594,9 @@ async test "makensis compiles generated UTF-8 scripts with non-ASCII metadata wi
   let out = path_join(root, "输出-dist")
   ensure_dir(stage)
   ensure_dir(out)
-  write_text(path_join(stage, "open-seek.exe"), "stub")
+  write_text(path_join(stage, "app.exe"), "stub")
   let spec = PackageSpec(
-    path_join(stage, "open-seek.exe"),
+    path_join(stage, "app.exe"),
     "开放探索",
     "com.example.open-seek",
     "1.0.0",

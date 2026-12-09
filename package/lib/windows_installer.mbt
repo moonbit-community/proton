@@ -6,21 +6,35 @@
 let windows_installer_tool : String = "makensis"
 
 ///|
+fn validate_windows_installer_executable(
+  plan : PackageSpec,
+) -> Unit raise WindowsPackagingError {
+  if executable_name(plan.product_name) == "uninstall" {
+    raise InvalidConfiguration(
+      detail="Windows NSIS installer reserves Uninstall.exe; choose a product_name that does not produce uninstall.exe",
+    )
+  }
+}
+
+///|
 fn windows_installer_path(plan : PackageSpec) -> String {
-  let stem = executable_name(plan.product_name, identifier=plan.identifier)
-  resolve_path(plan.output, "\{stem}-setup.exe")
+  resolve_path(plan.output, "\{executable_name(plan.product_name)}-setup.exe")
 }
 
 ///|
 fn windows_installer_staging_path(plan : PackageSpec) -> String {
-  let stem = executable_name(plan.product_name, identifier=plan.identifier)
-  resolve_path(plan.output, ".\{stem}.staging-setup.exe")
+  resolve_path(
+    plan.output,
+    ".\{executable_name(plan.product_name)}.staging-setup.exe",
+  )
 }
 
 ///|
 fn windows_installer_script_path(plan : PackageSpec) -> String {
-  let stem = executable_name(plan.product_name, identifier=plan.identifier)
-  resolve_path(plan.output, ".\{stem}.installer.nsi")
+  resolve_path(
+    plan.output,
+    ".\{executable_name(plan.product_name)}.installer.nsi",
+  )
 }
 
 ///|
@@ -137,7 +151,7 @@ fn windows_installer_quote(value : String) -> String {
 /// `makensis` needs Windows tooling that only the packaging step has.
 fn windows_installer_script(plan : PackageSpec, source : String) -> String {
   let product = windows_installer_quote(plan.product_name)
-  let executable = "\{executable_name(plan.product_name, identifier=plan.identifier)}.exe"
+  let executable = "\{executable_name(plan.product_name)}.exe"
   let builder = StringBuilder()
   builder <+
     #|Unicode true
@@ -356,7 +370,7 @@ fn windows_installer_script(plan : PackageSpec, source : String) -> String {
     $|FunctionEnd
     $|
   builder <+
-    #|; Stop only executables running inside $INSTDIR, terminating the main host
+    #|; Stop only executables running inside $INSTDIR, terminating non-helper hosts
     #|; before sweeping remaining subprocesses so Chromium cannot respawn helpers.
     #|!macro ProtonStopInstalledProcesses
     #|  ${If} $INSTDIR != ""
@@ -393,18 +407,10 @@ fn windows_installer_script(plan : PackageSpec, source : String) -> String {
     #|              ${If} $R9 P<> 0
     #|                System::Call 'kernel32::QueryFullProcessImageNameW(p R9, i 0, w .r0, *i ${NSIS_MAX_STRLEN}) i .r1'
     #|                ${If} $1 != 0
-    #|                  ${If} $3 == 0
-    #|
-  builder <+
-    $|                    ${If} $0 == "$R4\{executable}"
-    $|
-  builder <+
-    #|                      System::Call 'kernel32::TerminateProcess(p R9, i 0) i .r1'
-    #|                      System::Call 'kernel32::WaitForSingleObject(p R9, i 5000) i .r1'
-    #|                    ${EndIf}
-    #|                  ${Else}
-    #|                    StrCpy $2 $0 $R5
-    #|                    ${If} $2 == $R4
+    #|                  StrCpy $2 $0 $R5
+    #|                  ${If} $2 == $R4
+    #|                    ${If} $3 != 0
+    #|                    ${OrIf} $0 != "$R4cef_process.exe"
     #|                      System::Call 'kernel32::TerminateProcess(p R9, i 0) i .r1'
     #|                      System::Call 'kernel32::WaitForSingleObject(p R9, i 5000) i .r1'
     #|                    ${EndIf}
@@ -476,6 +482,7 @@ async fn create_windows_installer(
   source : String,
   announce : Bool,
 ) -> Unit {
+  validate_windows_installer_executable(plan)
   let installer = windows_installer_path(plan)
   let staging = windows_installer_staging_path(plan)
   let script = windows_installer_script_path(plan)

@@ -7,28 +7,17 @@ priv struct WindowsSigningConfig {
 
 ///|
 fn windows_app_path(spec : PackageSpec) -> String {
-  path_join(
-    spec.output,
-    executable_name(spec.product_name, identifier=spec.identifier),
-  )
+  path_join(spec.output, executable_name(spec.product_name))
 }
 
 ///|
 fn windows_staging_path(spec : PackageSpec) -> String {
-  path_join(
-    spec.output,
-    "." +
-    executable_name(spec.product_name, identifier=spec.identifier) +
-    ".staging",
-  )
+  path_join(spec.output, "." + executable_name(spec.product_name) + ".staging")
 }
 
 ///|
 fn windows_zip_path(spec : PackageSpec) -> String {
-  path_join(
-    spec.output,
-    executable_name(spec.product_name, identifier=spec.identifier) + ".zip",
-  )
+  path_join(spec.output, executable_name(spec.product_name) + ".zip")
 }
 
 ///|
@@ -175,12 +164,14 @@ async fn package_windows(
   guard path_is_file(spec.executable) else {
     raise PackagePlanError::MissingExecutable(path=spec.executable)
   }
+  if spec.formats.contains(Nsis) {
+    validate_windows_installer_executable(spec)
+  }
   let staging = windows_staging_path(spec)
   remove_tree(staging)
   ensure_dir(staging)
   errdefer discard_tree(staging)
-  let name = executable_name(spec.product_name, identifier=spec.identifier) +
-    ".exe"
+  let name = executable_name(spec.product_name) + ".exe"
   let staged_executable = path_join(staging, name)
   copy_file(spec.executable, staged_executable)
   copy_payloads(spec, path_join(staging, "Resources"), staging, staging)

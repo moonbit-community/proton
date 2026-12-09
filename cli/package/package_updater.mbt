@@ -173,19 +173,23 @@ fn encode_uri_path_segment(name : String) -> String {
 
 ///|
 fn shell_display_arg(value : String) -> String {
-  let mut needs_quotes = value == ""
+  if value == "" {
+    return "''"
+  }
+  let mut bare_safe = true
   for char in value {
-    if char == ' ' || char == '\t' || char == '"' || char == '\'' {
-      needs_quotes = true
+    let safe = char.is_ascii_alphabetic() ||
+      char.is_ascii_digit() ||
+      char is ('.' | '_' | '-' | '+' | ':')
+    if !safe {
+      bare_safe = false
       break
     }
   }
-  if needs_quotes {
-    "\"" +
-    value.replace_all(old="\\", new="\\\\").replace_all(old="\"", new="\\\"") +
-    "\""
-  } else {
+  if bare_safe {
     value
+  } else {
+    "'" + value.replace_all(old="'", new="'\\''") + "'"
   }
 }
 
