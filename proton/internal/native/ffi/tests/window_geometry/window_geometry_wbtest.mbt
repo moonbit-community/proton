@@ -218,13 +218,17 @@ async test "Linux CEF input survives repeated refocus, menu shortcuts, and child
     #|<script>
     #|  const input = document.getElementById('editor');
     #|  let focused = 0;
+    #|  let downs = 0;
     #|  let enabledHits = 0;
     #|  let zoomHits = 0;
     #|  let copies = 0;
     #|  let pastes = 0;
     #|  function sync() {
-    #|    document.title = `f=${focused};v=${input.value};e=${enabledHits};z=${zoomHits};c=${copies};p=${pastes}`;
+    #|    document.title = focused
+    #|      ? `f=${focused};v=${input.value};e=${enabledHits};z=${zoomHits};c=${copies};p=${pastes}`
+    #|      : `f=0;d=${downs};v=${input.value}`;
     #|  }
+    #|  window.addEventListener('mousedown', () => { downs += 1; sync(); });
     #|  input.addEventListener('focus', () => { focused = 1; sync(); });
     #|  input.addEventListener('input', () => { sync(); });
     #|  input.addEventListener('copy', () => { copies += 1; sync(); });
@@ -238,10 +242,10 @@ async test "Linux CEF input survives repeated refocus, menu shortcuts, and child
     #|      sync();
     #|    }
     #|  });
-    #|  sync();
+    #|  requestAnimationFrame(() => requestAnimationFrame(sync));
     #|</script>
   let child_page =
-    #|data:text/html,<!doctype html><style>html,body{margin:0;width:250px;height:240px;overflow:hidden}input{position:fixed;inset:0;width:250px;height:240px;border:0}</style><input id='child' type='text'><script>const input=document.getElementById('child');let focused=0;let pastes=0;function sync(){document.title='c:f='+focused+';v='+input.value+';p='+pastes;}input.addEventListener('focus',()=>{focused=1;sync();});input.addEventListener('input',()=>{sync();});input.addEventListener('paste',()=>{pastes+=1;sync();});sync();</script>
+    #|data:text/html,<!doctype html><style>html,body{margin:0;width:250px;height:240px;overflow:hidden}input{position:fixed;inset:0;width:250px;height:240px;border:0}</style><input id='child' type='text'><script>const input=document.getElementById('child');let focused=0;let downs=0;let pastes=0;function sync(){document.title=focused?'c:f='+focused+';v='+input.value+';p='+pastes:'c:f=0;d='+downs+';v='+input.value;}window.addEventListener('mousedown',()=>{downs+=1;sync();});input.addEventListener('focus',()=>{focused=1;sync();});input.addEventListener('input',()=>{sync();});input.addEventListener('paste',()=>{pastes+=1;sync();});requestAnimationFrame(()=>requestAnimationFrame(sync));</script>
   let app = @proton.App(
       @proton.WindowConfig(
         "Linux focus and menu test",
@@ -314,13 +318,15 @@ async test "Linux CEF input survives repeated refocus, menu shortcuts, and child
           return
         }
         @async.sleep(50)
-        let click_rc = linux_click_host_point(120, 120)
-        if click_rc != 0 {
-          linux_log_focus_state()
-          failure.val = "main click failed at line \{click_rc}"
-          return
-        }
         for i = 0; i < 200 && !main_title.val.has_prefix("f=1;"); i = i + 1 {
+          if i % 10 == 0 {
+            let click_rc = linux_click_host_point(120, 120)
+            if click_rc != 0 {
+              linux_log_focus_state()
+              failure.val = "main click failed at line \{click_rc}"
+              return
+            }
+          }
           @async.sleep(25)
         }
         if !main_title.val.has_prefix("f=1;") {
@@ -517,12 +523,6 @@ async test "Linux CEF input survives repeated refocus, menu shortcuts, and child
           failure.val = "child view did not become ready: child=\{child_title.val}"
           return
         }
-        let child_click = linux_click_host_point(375, 120)
-        if child_click != 0 {
-          linux_log_focus_state()
-          failure.val = "child click failed at line \{child_click}"
-          return
-        }
         for i = 0
             i < 200 &&
            (
@@ -530,6 +530,14 @@ async test "Linux CEF input survives repeated refocus, menu shortcuts, and child
              !linux_first_view_has_x11_focus()
            )
             i = i + 1 {
+          if i % 10 == 0 {
+            let child_click = linux_click_host_point(375, 120)
+            if child_click != 0 {
+              linux_log_focus_state()
+              failure.val = "child click failed at line \{child_click}"
+              return
+            }
+          }
           @async.sleep(25)
         }
         if !child_title.val.has_prefix("c:f=1;") ||

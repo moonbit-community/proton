@@ -1902,16 +1902,28 @@ void proton_test_linux_log_focus_state(void) {
   XGetInputFocus(display, &focused, &revert_to);
   Window view_xid =
       window->views != NULL ? (Window)window->views->xwindow : None;
+  XWindowAttributes top_a = {0};
+  XWindowAttributes host_a = {0};
+  XWindowAttributes main_a = {0};
+  XGetWindowAttributes(display, top_xid, &top_a);
+  XGetWindowAttributes(display, host_xid, &host_a);
+  XGetWindowAttributes(display, browser_xid, &main_a);
+  Window qroot = None;
+  Window qchild = None;
+  int rx = 0, ry = 0, wx = 0, wy = 0;
+  unsigned int mask = 0;
+  XQueryPointer(display, DefaultRootWindow(display), &qroot, &qchild, &rx, &ry,
+                &wx, &wy, &mask);
   fprintf(stderr,
-          "linux focus debug: focused=0x%lx revert=%d top=0x%lx host=0x%lx "
-          "main=0x%lx view=0x%lx focused_view_id=%llu cached_top=0x%lx "
-          "cached_gdk=0x%lx filter=%d\n",
-          (unsigned long)focused, revert_to, (unsigned long)top_xid,
-          (unsigned long)host_xid, (unsigned long)browser_xid,
+          "linux focus debug: focused=0x%lx revert=%d top=0x%lx(%d,%d,%dx%d) "
+          "host=0x%lx(%d,%d,%dx%d) main=0x%lx(%d,%d,%dx%d) view=0x%lx "
+          "focused_view_id=%llu ptr=(%d,%d,child=0x%lx) filter=%d\n",
+          (unsigned long)focused, revert_to, (unsigned long)top_xid, top_a.x,
+          top_a.y, top_a.width, top_a.height, (unsigned long)host_xid, host_a.x,
+          host_a.y, host_a.width, host_a.height, (unsigned long)browser_xid,
+          main_a.x, main_a.y, main_a.width, main_a.height,
           (unsigned long)view_xid, (unsigned long long)window->focused_view_id,
-          (unsigned long)window->x11_top_window,
-          (unsigned long)window->x11_gdk_focus_window,
-          window->focus_filter_installed);
+          rx, ry, (unsigned long)qchild, window->focus_filter_installed);
   fflush(stderr);
 }
 
