@@ -64,7 +64,7 @@ These fields belong to the `package` object in `proton.project.json`.
 | Field | Type | Default / meaning |
 | --- | --- | --- |
 | `product_name` | string | Required display name |
-| `copyright` | string | Optional (unreleased). Sets the **Copyright** field in the Windows NSIS setup executable’s file properties. |
+| `copyright` | string | Optional (0.11.5+). Sets the **Copyright** field in the Windows NSIS setup executable’s file properties. |
 | `version` | string | Required application version; independent of Proton's version |
 | `formats` | string array | Host defaults when omitted |
 | `icons` | string array | Empty; icon paths relative to configuration directory |

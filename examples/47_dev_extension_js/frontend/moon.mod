@@ -1,6 +1,6 @@
 name = "moonbit-community/proton/examples/dev_extension_frontend"
 
-version = "0.11.4"
+version = "0.11.5"
 
 license = "Apache-2.0"
 

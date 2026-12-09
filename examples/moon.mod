@@ -1,12 +1,12 @@
 name = "moonbit-community/proton/examples"
 
-version = "0.11.4"
+version = "0.11.5"
 
 import {
   "moonbitlang/x@0.5.9",
-  "moonbit-community/proton_ext@0.11.4",
-  "moonbit-community/proton_contract@0.11.4",
-  "moonbit-community/proton@0.11.4",
+  "moonbit-community/proton_ext@0.11.5",
+  "moonbit-community/proton_contract@0.11.5",
+  "moonbit-community/proton@0.11.5",
 }
 
 readme = "README.md"

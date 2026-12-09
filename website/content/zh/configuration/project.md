@@ -63,7 +63,7 @@
 | 字段 | 类型 | 默认值与含义 |
 | --- | --- | --- |
 | `product_name` | string | 必填，显示名称 |
-| `copyright` | string | 可选（尚未发布）。设置 Windows NSIS 安装程序文件属性中的“版权”字段。 |
+| `copyright` | string | 可选（0.11.5 起）。设置 Windows NSIS 安装程序文件属性中的“版权”字段。 |
 | `version` | string | 必填，应用版本，独立于 Proton 版本 |
 | `formats` | string array | 省略时使用宿主平台默认格式 |
 | `icons` | string array | 空；图标路径相对于配置文件目录 |
