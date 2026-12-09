@@ -23,7 +23,7 @@ moonx moonbit-community/moon-new my-app \
 
 Use `templates/isomorphic` for the Rabbita app. Read the generated module's `moon.mod` (under `backend/` in the isomorphic template) for its Proton version. Install `moonbit-community/proton_cli@<version>` with `moon install`, keeping all Proton dependencies on that release. Use a MoonBit toolchain compatible with that release. The isomorphic frontend also needs Node.js, npm and the Warren version in the generated README.
 
-Proton 0.11.4 uses MoonBit prebuild scripts for native builds. Use the `latest` toolchain with `.mbtx` prebuild support and bundled `moonbitlang/core/async`.
+Proton 0.11.5 uses MoonBit prebuild scripts for native builds. Use the `latest` toolchain with `.mbtx` prebuild support and bundled `moonbitlang/core/async`.
 
 ## Change the application
 

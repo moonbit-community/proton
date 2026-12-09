@@ -1,8 +1,8 @@
 # 运行环境要求
 
-本书面向 Proton 0.11.4。版本变更和迁移步骤见[发布说明](../release-notes/releases.md)。
+本书面向 Proton 0.11.5。版本变更和迁移步骤见[发布说明](../release-notes/releases.md)。
 
-Proton 0.11.4 支持以下宿主构建环境。原生构建与打包面向当前操作系统，Proton CLI 不提供跨操作系统交叉编译流程。
+Proton 0.11.5 支持以下宿主构建环境。原生构建与打包面向当前操作系统，Proton CLI 不提供跨操作系统交叉编译流程。
 
 | 平台 | 架构 | 构建要求 |
 | --- | --- | --- |
@@ -21,7 +21,7 @@ NSIS 仅用于 NSIS 格式产物。签名身份和公证凭据属于分发要求
 | 工具 | 职责 | 安装或检查 |
 | --- | --- | --- |
 | MoonBit | 编译器、包管理器和运行工具 | [官方安装](https://www.moonbitlang.com/download/)；`moon version` |
-| Proton CLI | 项目开发与打包 | `moon install moonbit-community/proton_cli@0.11.4`；`proton_cli --version` |
+| Proton CLI | 项目开发与打包 | `moon install moonbit-community/proton_cli@0.11.5`；`proton_cli --version` |
 | Warren | isomorphic 前端开发服务器与构建 | `moon install moonbit-community/warren@0.4.5`；`warren --help` |
 | Node.js / npm | Warren 的 JavaScript 构建工具 | [Node.js 安装](https://nodejs.org/en/download)；`node --version`、`npm --version` |
 
@@ -54,12 +54,12 @@ CLI 和应用依赖应保持相同 Proton 发行版本。
 
 ## 源码与运行时
 
-示例使用 0.11.4 发布提交的仓库工作区。安装[所需工具](installation.md)及匹配的 CLI，并准备该版本的运行时。
+示例使用 0.11.5 发布提交的仓库工作区。安装[所需工具](installation.md)及匹配的 CLI，并准备该版本的运行时。
 
 ```sh
 git clone https://github.com/moonbit-community/proton.git
 cd proton
-git checkout c6ca2079031a52f2d55c8cfa62d94ed1b2292ac4
+git checkout f621e8ce2a37d2723fab051c6f4c36aa5387f474
 moon update
 proton_cli setup
 ```
