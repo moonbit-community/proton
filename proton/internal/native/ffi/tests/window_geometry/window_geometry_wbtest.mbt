@@ -191,6 +191,10 @@ extern "C" fn linux_first_view_has_x11_focus() -> Bool = "proton_test_linux_firs
 
 ///|
 #cfg(not(platform="windows"))
+extern "C" fn linux_log_focus_state() -> Unit = "proton_test_linux_log_focus_state"
+
+///|
+#cfg(not(platform="windows"))
 extern "C" fn linux_send_key(keysym : Int32, modifiers : Int32) -> Int32 = "proton_test_linux_send_key"
 
 ///|
@@ -273,22 +277,6 @@ async test "Linux CEF input survives repeated refocus, menu shortcuts, and child
   app.setup_window(context => {
     ignore(
       context
-      .handle()
-      .add_view(
-        "child",
-        @proton.view(child_page, x=250, y=0, width=250, height=240),
-      ) catch {
-        err => {
-          failure.val = "failed to add child view: " + err.message()
-          context.handle().close() catch {
-            _ => ()
-          }
-          return
-        }
-      },
-    )
-    ignore(
-      context
       .task_group()
       .spawn(no_wait=true, () => {
         defer (context.handle().close() catch { _ => () })
@@ -296,28 +284,24 @@ async test "Linux CEF input survives repeated refocus, menu shortcuts, and child
             i < 400 &&
            (
              !main_loaded.val ||
-             !child_loaded.val ||
              !main_title.val.has_prefix("f=") ||
-             !child_title.val.has_prefix("c:f=") ||
-             !linux_browser_ready() ||
-             !linux_first_view_ready()
+             !linux_browser_ready()
            )
             i = i + 1 {
           @async.sleep(25)
         }
         if !main_loaded.val ||
-          !child_loaded.val ||
           !main_title.val.has_prefix("f=") ||
-          !child_title.val.has_prefix("c:f=") ||
-          !linux_browser_ready() ||
-          !linux_first_view_ready() {
-          failure.val = "browsers did not become ready: main=\{main_title.val} child=\{child_title.val}"
+          !linux_browser_ready() {
+          linux_log_focus_state()
+          failure.val = "main browser did not become ready: main=\{main_title.val}"
           return
         }
         // On bare Xvfb (no window manager), focus the newly mapped top-level
         // frame so the window is active before clicking the page input.
         let initial_focus = linux_refocus_frame()
         if initial_focus != 0 {
+          linux_log_focus_state()
           failure.val = "initial frame activation failed at line \{initial_focus}"
           return
         }
@@ -325,12 +309,14 @@ async test "Linux CEF input survives repeated refocus, menu shortcuts, and child
           @async.sleep(25)
         }
         if !linux_browser_has_x11_focus() {
+          linux_log_focus_state()
           failure.val = "browser did not receive initial X11 focus"
           return
         }
         @async.sleep(50)
         let click_rc = linux_click_host_point(120, 120)
         if click_rc != 0 {
+          linux_log_focus_state()
           failure.val = "main click failed at line \{click_rc}"
           return
         }
@@ -338,6 +324,7 @@ async test "Linux CEF input survives repeated refocus, menu shortcuts, and child
           @async.sleep(25)
         }
         if !main_title.val.has_prefix("f=1;") {
+          linux_log_focus_state()
           failure.val = "main input did not gain focus after click: \{main_title.val}"
           return
         }
@@ -499,9 +486,40 @@ async test "Linux CEF input survives repeated refocus, menu shortcuts, and child
           failure.val = "main input did not update to sentinel: \{main_title.val}"
           return
         }
-        // Focus child WebContentsView input and send Ctrl+V: only child changes.
+        // Add child WebContentsView, focus its input, and send Ctrl+V: only child changes.
+        ignore(
+          context
+          .handle()
+          .add_view(
+            "child",
+            @proton.view(child_page, x=250, y=0, width=250, height=240),
+          ) catch {
+            err => {
+              failure.val = "failed to add child view: " + err.message()
+              return
+            }
+          },
+        )
+        for i = 0
+            i < 400 &&
+           (
+             !child_loaded.val ||
+             !child_title.val.has_prefix("c:f=") ||
+             !linux_first_view_ready()
+           )
+            i = i + 1 {
+          @async.sleep(25)
+        }
+        if !child_loaded.val ||
+          !child_title.val.has_prefix("c:f=") ||
+          !linux_first_view_ready() {
+          linux_log_focus_state()
+          failure.val = "child view did not become ready: child=\{child_title.val}"
+          return
+        }
         let child_click = linux_click_host_point(375, 120)
         if child_click != 0 {
+          linux_log_focus_state()
           failure.val = "child click failed at line \{child_click}"
           return
         }
@@ -516,11 +534,13 @@ async test "Linux CEF input survives repeated refocus, menu shortcuts, and child
         }
         if !child_title.val.has_prefix("c:f=1;") ||
           !linux_first_view_has_x11_focus() {
+          linux_log_focus_state()
           failure.val = "child input did not gain DOM+X11 focus: \{child_title.val}"
           return
         }
         let paste_rc = linux_send_key(118, 1)
         if paste_rc != 0 {
+          linux_log_focus_state()
           failure.val = "Ctrl+V failed at line \{paste_rc}"
           return
         }
@@ -528,6 +548,7 @@ async test "Linux CEF input survives repeated refocus, menu shortcuts, and child
           @async.sleep(25)
         }
         if child_title.val != "c:f=1;v=abc;p=1" {
+          linux_log_focus_state()
           failure.val = "child input did not receive Ctrl+V paste: main=\{main_title.val} child=\{child_title.val}"
           return
         }

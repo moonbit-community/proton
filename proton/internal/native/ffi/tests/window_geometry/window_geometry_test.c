@@ -1886,6 +1886,35 @@ cleanup:
   return result;
 }
 
+void proton_test_linux_log_focus_state(void) {
+  proton_engine_window_t *window = NULL;
+  Display *display = NULL;
+  Window top_xid = None;
+  Window host_xid = None;
+  Window browser_xid = None;
+  if (!proton_linux_active_browser_x11(&window, &display, &top_xid, &host_xid,
+                                       &browser_xid)) {
+    fprintf(stderr, "linux focus debug: active browser unavailable\n");
+    return;
+  }
+  Window focused = None;
+  int revert_to = RevertToNone;
+  XGetInputFocus(display, &focused, &revert_to);
+  Window view_xid =
+      window->views != NULL ? (Window)window->views->xwindow : None;
+  fprintf(stderr,
+          "linux focus debug: focused=0x%lx revert=%d top=0x%lx host=0x%lx "
+          "main=0x%lx view=0x%lx focused_view_id=%llu cached_top=0x%lx "
+          "cached_gdk=0x%lx filter=%d\n",
+          (unsigned long)focused, revert_to, (unsigned long)top_xid,
+          (unsigned long)host_xid, (unsigned long)browser_xid,
+          (unsigned long)view_xid, (unsigned long long)window->focused_view_id,
+          (unsigned long)window->x11_top_window,
+          (unsigned long)window->x11_gdk_focus_window,
+          window->focus_filter_installed);
+  fflush(stderr);
+}
+
 int32_t proton_test_linux_first_view_has_x11_focus(void) {
   proton_engine_window_t *window = NULL;
   Display *display = NULL;
@@ -1958,6 +1987,7 @@ int32_t proton_test_linux_click_host_point(int32_t x, int32_t y) {
   return 0;
 }
 int32_t proton_test_linux_refocus_frame(void) { return 0; }
+void proton_test_linux_log_focus_state(void) {}
 int32_t proton_test_linux_browser_has_x11_focus(void) { return 0; }
 int32_t proton_test_linux_first_view_has_x11_focus(void) { return 0; }
 int32_t proton_test_linux_send_key(int32_t keysym, int32_t modifiers) {
