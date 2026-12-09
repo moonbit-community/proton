@@ -44,6 +44,8 @@ Changing the mode is not an installation-scope migration. Updates to an existing
 
 **0.11.2+** The NSIS finish page offers **Create a desktop shortcut**, selected by default. The shortcut uses the chosen installation scope. Silent installs and automatic updates skip this page and leave desktop shortcuts alone.
 
+**Unreleased:** Manual NSIS reinstalls and uninstalls stop only executables running inside the target installation directory instead of terminating processes globally by executable name. When `package.product_name` contains no ASCII letters or digits, packaged executable and artifact stems fall back to the last component of `identifier` instead of `app`.
+
 ## Minimum macOS version
 
 minimum_system_version only writes macOS LSMinimumSystemVersion metadata. It does not make a binary built against a newer SDK/CEF compatible with older systems. Validate the complete artifact on the minimum supported OS; compilation alone is insufficient.

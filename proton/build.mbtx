@@ -199,10 +199,11 @@ async fn main {
     }
     ("windows", "x86_64") => {
       let (sdk, common) = cef_sdk("win32-x64")
+      let stub = "/utf-8 " + common
       links.push({ "package": proton, "link_flags": windows_app_flags() })
       let cef = quote(sdk + "/Release/libcef.lib")
       let libs = "\{cef} user32.lib shell32.lib shlwapi.lib ole32.lib uuid.lib comctl32.lib dwmapi.lib shcore.lib gdi32.lib advapi32.lib"
-      (common, "", "", libs)
+      (stub, "", "", libs)
     }
     ("linux", "x86_64") => {
       let (sdk, common) = cef_sdk("linux-x64")

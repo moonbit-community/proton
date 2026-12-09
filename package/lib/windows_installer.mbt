@@ -7,23 +7,20 @@ let windows_installer_tool : String = "makensis"
 
 ///|
 fn windows_installer_path(plan : PackageSpec) -> String {
-  resolve_path(plan.output, "\{executable_name(plan.product_name)}-setup.exe")
+  let stem = executable_name(plan.product_name, identifier=plan.identifier)
+  resolve_path(plan.output, "\{stem}-setup.exe")
 }
 
 ///|
 fn windows_installer_staging_path(plan : PackageSpec) -> String {
-  resolve_path(
-    plan.output,
-    ".\{executable_name(plan.product_name)}.staging-setup.exe",
-  )
+  let stem = executable_name(plan.product_name, identifier=plan.identifier)
+  resolve_path(plan.output, ".\{stem}.staging-setup.exe")
 }
 
 ///|
 fn windows_installer_script_path(plan : PackageSpec) -> String {
-  resolve_path(
-    plan.output,
-    ".\{executable_name(plan.product_name)}.installer.nsi",
-  )
+  let stem = executable_name(plan.product_name, identifier=plan.identifier)
+  resolve_path(plan.output, ".\{stem}.installer.nsi")
 }
 
 ///|
@@ -140,7 +137,7 @@ fn windows_installer_quote(value : String) -> String {
 /// `makensis` needs Windows tooling that only the packaging step has.
 fn windows_installer_script(plan : PackageSpec, source : String) -> String {
   let product = windows_installer_quote(plan.product_name)
-  let executable = "\{executable_name(plan.product_name)}.exe"
+  let executable = "\{executable_name(plan.product_name, identifier=plan.identifier)}.exe"
   let builder = StringBuilder()
   builder <+
     #|Unicode true
@@ -310,9 +307,7 @@ fn windows_installer_script(plan : PackageSpec, source : String) -> String {
     $|      ${EndIf}
     $|    ${EndIf}
     $|  ${Else}
-    $|    nsExec::Exec 'taskkill /F /T /IM "\{executable}"'
-    $|    Pop $0
-    $|    Sleep 500
+    $|    Call ProtonStopInstalledProcesses
     $|  ${EndIf}
     $|  ClearErrors
     $|  Rename "$INSTDIR" "$INSTDIR.proton-previous"
@@ -360,9 +355,86 @@ fn windows_installer_script(plan : PackageSpec, source : String) -> String {
     $|done:
     $|FunctionEnd
     $|
+  builder <+
+    #|; Stop only executables running inside $INSTDIR, terminating the main host
+    #|; before sweeping remaining subprocesses so Chromium cannot respawn helpers.
+    #|!macro ProtonStopInstalledProcesses
+    #|  ${If} $INSTDIR != ""
+    #|    StrCpy $R0 $INSTDIR
+    #|    System::Call 'kernel32::GetLongPathNameW(w R0, w .R4, i ${NSIS_MAX_STRLEN}) i .r0'
+    #|    ${If} $0 == 0
+    #|    ${OrIf} $0 >= ${NSIS_MAX_STRLEN}
+    #|      StrCpy $R4 $R0
+    #|    ${EndIf}
+    #|    StrCpy $0 $R4 "" -1
+    #|    ${If} $0 != "\"
+    #|      StrCpy $R4 "$R4\"
+    #|    ${EndIf}
+    #|    StrLen $R5 $R4
+    #|    System::Alloc 65536
+    #|    Pop $R1
+    #|    ${If} $R1 P<> 0
+    #|      System::Call 'kernel32::GetCurrentProcessId() i .R2'
+    #|      StrCpy $3 0
+    #|      ${While} $3 < 2
+    #|        System::Call 'kernel32::K32EnumProcesses(p R1, i 65536, *i .R3) i .r0'
+    #|        ${If} $0 != 0
+    #|          IntOp $R3 $R3 / 4
+    #|          StrCpy $R6 0
+    #|          ${While} $R6 < $R3
+    #|            System::Int64Op $R6 * 4
+    #|            Pop $R7
+    #|            System::Int64Op $R1 + $R7
+    #|            Pop $R7
+    #|            System::Call '*$R7(i .R8)'
+    #|            ${If} $R8 != 0
+    #|            ${AndIf} $R8 != $R2
+    #|              System::Call 'kernel32::OpenProcess(i 0x101001, i 0, i R8) p .R9'
+    #|              ${If} $R9 P<> 0
+    #|                System::Call 'kernel32::QueryFullProcessImageNameW(p R9, i 0, w .r0, *i ${NSIS_MAX_STRLEN}) i .r1'
+    #|                ${If} $1 != 0
+    #|                  ${If} $3 == 0
+    #|
+  builder <+
+    $|                    ${If} $0 == "$R4\{executable}"
+    $|
+  builder <+
+    #|                      System::Call 'kernel32::TerminateProcess(p R9, i 0) i .r1'
+    #|                      System::Call 'kernel32::WaitForSingleObject(p R9, i 5000) i .r1'
+    #|                    ${EndIf}
+    #|                  ${Else}
+    #|                    StrCpy $2 $0 $R5
+    #|                    ${If} $2 == $R4
+    #|                      System::Call 'kernel32::TerminateProcess(p R9, i 0) i .r1'
+    #|                      System::Call 'kernel32::WaitForSingleObject(p R9, i 5000) i .r1'
+    #|                    ${EndIf}
+    #|                  ${EndIf}
+    #|                ${EndIf}
+    #|                System::Call 'kernel32::CloseHandle(p R9)'
+    #|              ${EndIf}
+    #|            ${EndIf}
+    #|            IntOp $R6 $R6 + 1
+    #|          ${EndWhile}
+    #|        ${EndIf}
+    #|        IntOp $3 $3 + 1
+    #|      ${EndWhile}
+    #|      System::Free $R1
+    #|    ${EndIf}
+    #|  ${EndIf}
+    #|!macroend
+    #|
+    #|Function ProtonStopInstalledProcesses
+    #|  !insertmacro ProtonStopInstalledProcesses
+    #|FunctionEnd
+    #|
+    #|Function un.ProtonStopInstalledProcesses
+    #|  !insertmacro ProtonStopInstalledProcesses
+    #|FunctionEnd
+    #|
+    #|
+  builder <+
     $|Section "Uninstall"
-    $|  nsExec::Exec 'taskkill /F /IM "\{executable}"'
-    $|  Pop $0
+    $|  Call un.ProtonStopInstalledProcesses
     $|  Delete "$SMPROGRAMS\\\{product}.lnk"
     $|  ; A same-named desktop shortcut may belong to another installation.
     $|  StrCpy $4 "$DESKTOP\\\{product}.lnk"
@@ -421,7 +493,7 @@ async fn create_windows_installer(
   }
   let output = @process.run(
     windows_installer_tool,
-    ["/V2", "/INPUTCHARSET", "UTF8", script],
+    ["/V2", "/INPUTCHARSET", "UTF8", "/OUTPUTCHARSET", "UTF8", script],
     stdout=Collect,
     stderr=DuplicateStdout,
   ) catch {
@@ -438,7 +510,7 @@ async fn create_windows_installer(
       detail="exit code " +
         code.to_string() +
         ": " +
-        (output.stdout_text() catch { _ => "non-UTF-8 output" }),
+        decode_windows_tool_output(output),
     )
   }
   guard path_exists(staging) else {

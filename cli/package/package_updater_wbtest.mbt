@@ -109,3 +109,32 @@ test "updater metadata selects an artifact returned by the packager" {
     Some("/tmp/draw.AppImage"),
   )
 }
+
+///|
+test "percent-encodes spaces and UTF-8 bytes in updater artifact URLs" {
+  assert_eq(encode_uri_path_segment("Draw.app.zip"), "Draw.app.zip")
+  assert_eq(
+    encode_uri_path_segment("开放探索 Preview#1?.app.zip"),
+    "%E5%BC%80%E6%94%BE%E6%8E%A2%E7%B4%A2%20Preview%231%3F.app.zip",
+  )
+  let fragment = updater_fragment_json(
+    "darwin-arm64",
+    "1.2.3",
+    "2026-12-09T00:00:00Z",
+    "https://example.com/releases/" +
+    encode_uri_path_segment("开放探索 Preview.app.zip"),
+    2048L,
+    "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+  )
+  assert_true(
+    fragment.contains(
+      "\"url\": \"https://example.com/releases/%E5%BC%80%E6%94%BE%E6%8E%A2%E7%B4%A2%20Preview.app.zip\"",
+    ),
+  )
+  verify_fragment_decodes(fragment)
+  assert_eq(shell_display_arg("Draw.app.zip"), "Draw.app.zip")
+  assert_eq(
+    shell_display_arg("开放探索 Preview.app.zip"),
+    "\"开放探索 Preview.app.zip\"",
+  )
+}

@@ -38,7 +38,9 @@ For reusable configuration, pass `--config package.json`:
 Supported host-native formats are macOS `app`, `zip`, and `dmg`; Windows
 `app`, `zip`, and `nsis`; and Linux `appimage`.
 When no format is specified, macOS and Windows produce `app` and `zip`, while
-Linux produces `appimage`.
+Linux produces `appimage`. Packaged executable and archive stems are slugified
+from `product_name`, falling back to the last component of `identifier` when
+`product_name` contains no ASCII letters or digits.
 
 For Windows NSIS installers, the optional JSON `copyright` string sets the
 `LegalCopyright` entry in the setup executable’s version information.

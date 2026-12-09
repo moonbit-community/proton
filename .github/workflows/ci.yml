@@ -198,6 +198,60 @@ jobs:
               throw "NSIS installer copyright mismatch: expected '$notice', got '$actual'"
             }
           }
+          $unicodeOut = Join-Path $env:RUNNER_TEMP "proton-nsis-输出-测试"
+          $pingExe = Join-Path $env:SystemRoot "System32\ping.exe"
+          moon -C package run . --target native -- `
+            --executable $pingExe `
+            --config $config --product-name "开放探索" `
+            --identifier "dev.proton.open-seek" `
+            --version "1.0.0" `
+            --format nsis --format zip `
+            --output $unicodeOut
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $unicodeInstaller = Join-Path $unicodeOut "open-seek-setup.exe"
+          $unicodeZip = Join-Path $unicodeOut "open-seek.zip"
+          if (-not (Test-Path -LiteralPath $unicodeInstaller)) {
+            throw "Non-ASCII NSIS installer was not produced: $unicodeInstaller"
+          }
+          if (-not (Test-Path -LiteralPath $unicodeZip)) {
+            throw "Non-ASCII ZIP archive was not produced: $unicodeZip"
+          }
+          $productName = (Get-Item -LiteralPath $unicodeInstaller).VersionInfo.ProductName
+          if ($productName -cne "开放探索") {
+            throw "NSIS installer ProductName mismatch: expected '开放探索', got '$productName'"
+          }
+          $installTarget = Join-Path $unicodeOut "已安装应用"
+          $unrelatedDir = Join-Path $unicodeOut "无关程序"
+          New-Item -ItemType Directory -Path $installTarget, $unrelatedDir -Force | Out-Null
+          Copy-Item -LiteralPath $pingExe -Destination (Join-Path $installTarget "open-seek.exe")
+          Copy-Item -LiteralPath $pingExe -Destination (Join-Path $installTarget "cef_process.exe")
+          Copy-Item -LiteralPath $pingExe -Destination (Join-Path $unrelatedDir "open-seek.exe")
+          $installedApp = $null
+          $installedHelper = $null
+          $unrelatedApp = $null
+          try {
+            $installedApp = Start-Process -FilePath (Join-Path $installTarget "open-seek.exe") -ArgumentList "-n", "120", "127.0.0.1" -PassThru -WindowStyle Hidden
+            $installedHelper = Start-Process -FilePath (Join-Path $installTarget "cef_process.exe") -ArgumentList "-n", "120", "127.0.0.1" -PassThru -WindowStyle Hidden
+            $unrelatedApp = Start-Process -FilePath (Join-Path $unrelatedDir "open-seek.exe") -ArgumentList "-n", "120", "127.0.0.1" -PassThru -WindowStyle Hidden
+            Start-Sleep -Milliseconds 300
+            $setupRun = Start-Process -FilePath $unicodeInstaller -ArgumentList "/S /D=$installTarget" -Wait -PassThru
+            if ($setupRun.ExitCode -ne 0) {
+              throw "Silent NSIS reinstall failed with exit code $($setupRun.ExitCode)"
+            }
+            if (-not $installedApp.HasExited -or -not $installedHelper.HasExited) {
+              throw "NSIS reinstall did not stop processes inside the installation directory"
+            }
+            if ($unrelatedApp.HasExited) {
+              throw "NSIS reinstall terminated an unrelated process with the same executable name"
+            }
+          }
+          finally {
+            foreach ($proc in @($installedApp, $installedHelper, $unrelatedApp)) {
+              if ($proc -and -not $proc.HasExited) {
+                Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+              }
+            }
+          }
 
       - name: Verify generated files
         run: node scripts/verify_generated.mjs

@@ -7,17 +7,28 @@ priv struct WindowsSigningConfig {
 
 ///|
 fn windows_app_path(spec : PackageSpec) -> String {
-  path_join(spec.output, executable_name(spec.product_name))
+  path_join(
+    spec.output,
+    executable_name(spec.product_name, identifier=spec.identifier),
+  )
 }
 
 ///|
 fn windows_staging_path(spec : PackageSpec) -> String {
-  path_join(spec.output, "." + executable_name(spec.product_name) + ".staging")
+  path_join(
+    spec.output,
+    "." +
+    executable_name(spec.product_name, identifier=spec.identifier) +
+    ".staging",
+  )
 }
 
 ///|
 fn windows_zip_path(spec : PackageSpec) -> String {
-  path_join(spec.output, executable_name(spec.product_name) + ".zip")
+  path_join(
+    spec.output,
+    executable_name(spec.product_name, identifier=spec.identifier) + ".zip",
+  )
 }
 
 ///|
@@ -45,6 +56,11 @@ fn windows_signing_config() -> WindowsSigningConfig raise WindowsPackagingError 
 }
 
 ///|
+fn decode_windows_tool_output(output : @process.ProcessResult) -> String {
+  @utf8.decode_lossy(output.stdout_binary())
+}
+
+///|
 async fn run_signtool(args : Array[String], stage : String) -> Unit {
   let output = @process.run(
     "signtool",
@@ -66,7 +82,7 @@ async fn run_signtool(args : Array[String], stage : String) -> Unit {
       detail="exit code " +
         code.to_string() +
         ": " +
-        (output.stdout_text() catch { _ => "non-UTF-8 output" }),
+        decode_windows_tool_output(output),
     )
   }
 }
@@ -116,6 +132,7 @@ async fn create_windows_zip(source : String, destination : String) -> Unit {
   errdefer discard_tree(staging)
   let script =
     #|& {
+    #|  [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
     #|  $ErrorActionPreference = "Stop"
     #|  Compress-Archive -LiteralPath $env:PROTON_PACKAGE_ZIP_SOURCE -DestinationPath $env:PROTON_PACKAGE_ZIP_DESTINATION -Force
     #|}
@@ -143,7 +160,7 @@ async fn create_windows_zip(source : String, destination : String) -> Unit {
       detail="exit code " +
         code.to_string() +
         ": " +
-        (output.stdout_text() catch { _ => "non-UTF-8 output" }),
+        decode_windows_tool_output(output),
     )
   }
   promote(staging, destination)
@@ -162,7 +179,8 @@ async fn package_windows(
   remove_tree(staging)
   ensure_dir(staging)
   errdefer discard_tree(staging)
-  let name = executable_name(spec.product_name) + ".exe"
+  let name = executable_name(spec.product_name, identifier=spec.identifier) +
+    ".exe"
   let staged_executable = path_join(staging, name)
   copy_file(spec.executable, staged_executable)
   copy_payloads(spec, path_join(staging, "Resources"), staging, staging)

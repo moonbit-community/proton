@@ -1,5 +1,9 @@
 # Release Notes
 
+## Unreleased
+
+When `package.product_name` contains no ASCII letters or digits, packaged executables and artifact filenames now derive their stem from the last component of `identifier` instead of falling back to `app`. Windows NSIS installers and uninstallers stop only executables running inside the target installation directory rather than terminating processes system-wide by executable name.
+
 ## 0.11.5
 
 Set `package.copyright` in `proton.project.json` to include your copyright notice in the Windows NSIS installer’s file properties.

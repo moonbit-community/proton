@@ -1,5 +1,9 @@
 # Release Notes
 
+## 尚未发布
+
+当 `package.product_name` 不含 ASCII 字母或数字时，打包后的可执行文件与产物文件名现在从 `identifier` 的最后一段派生，不再回退为 `app`。Windows NSIS 安装程序与卸载程序只停止目标安装目录内运行的可执行文件，不再按可执行文件名在全系统范围终止进程。
+
 ## 0.11.5
 
 在 `proton.project.json` 中设置 `package.copyright`，即可在 Windows NSIS 安装程序的文件属性中显示应用的版权声明。

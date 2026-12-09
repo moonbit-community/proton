@@ -420,10 +420,79 @@ test "NSIS installation scopes wire permissions contexts and pages" {
       #|  CreateShortCut "$DESKTOP\Demo App.lnk" "$INSTDIR\demo-app.exe"
       #|done:
       #|FunctionEnd
+      #|; Stop only executables running inside $INSTDIR, terminating the main host
+      #|; before sweeping remaining subprocesses so Chromium cannot respawn helpers.
+      #|!macro ProtonStopInstalledProcesses
+      #|  ${If} $INSTDIR != ""
+      #|    StrCpy $R0 $INSTDIR
+      #|    System::Call 'kernel32::GetLongPathNameW(w R0, w .R4, i ${NSIS_MAX_STRLEN}) i .r0'
+      #|    ${If} $0 == 0
+      #|    ${OrIf} $0 >= ${NSIS_MAX_STRLEN}
+      #|      StrCpy $R4 $R0
+      #|    ${EndIf}
+      #|    StrCpy $0 $R4 "" -1
+      #|    ${If} $0 != "\"
+      #|      StrCpy $R4 "$R4\"
+      #|    ${EndIf}
+      #|    StrLen $R5 $R4
+      #|    System::Alloc 65536
+      #|    Pop $R1
+      #|    ${If} $R1 P<> 0
+      #|      System::Call 'kernel32::GetCurrentProcessId() i .R2'
+      #|      StrCpy $3 0
+      #|      ${While} $3 < 2
+      #|        System::Call 'kernel32::K32EnumProcesses(p R1, i 65536, *i .R3) i .r0'
+      #|        ${If} $0 != 0
+      #|          IntOp $R3 $R3 / 4
+      #|          StrCpy $R6 0
+      #|          ${While} $R6 < $R3
+      #|            System::Int64Op $R6 * 4
+      #|            Pop $R7
+      #|            System::Int64Op $R1 + $R7
+      #|            Pop $R7
+      #|            System::Call '*$R7(i .R8)'
+      #|            ${If} $R8 != 0
+      #|            ${AndIf} $R8 != $R2
+      #|              System::Call 'kernel32::OpenProcess(i 0x101001, i 0, i R8) p .R9'
+      #|              ${If} $R9 P<> 0
+      #|                System::Call 'kernel32::QueryFullProcessImageNameW(p R9, i 0, w .r0, *i ${NSIS_MAX_STRLEN}) i .r1'
+      #|                ${If} $1 != 0
+      #|                  ${If} $3 == 0
+      #|                    ${If} $0 == "$R4demo-app.exe"
+      #|                      System::Call 'kernel32::TerminateProcess(p R9, i 0) i .r1'
+      #|                      System::Call 'kernel32::WaitForSingleObject(p R9, i 5000) i .r1'
+      #|                    ${EndIf}
+      #|                  ${Else}
+      #|                    StrCpy $2 $0 $R5
+      #|                    ${If} $2 == $R4
+      #|                      System::Call 'kernel32::TerminateProcess(p R9, i 0) i .r1'
+      #|                      System::Call 'kernel32::WaitForSingleObject(p R9, i 5000) i .r1'
+      #|                    ${EndIf}
+      #|                  ${EndIf}
+      #|                ${EndIf}
+      #|                System::Call 'kernel32::CloseHandle(p R9)'
+      #|              ${EndIf}
+      #|            ${EndIf}
+      #|            IntOp $R6 $R6 + 1
+      #|          ${EndWhile}
+      #|        ${EndIf}
+      #|        IntOp $3 $3 + 1
+      #|      ${EndWhile}
+      #|      System::Free $R1
+      #|    ${EndIf}
+      #|  ${EndIf}
+      #|!macroend
+      #|
+      #|Function ProtonStopInstalledProcesses
+      #|  !insertmacro ProtonStopInstalledProcesses
+      #|FunctionEnd
+      #|
+      #|Function un.ProtonStopInstalledProcesses
+      #|  !insertmacro ProtonStopInstalledProcesses
+      #|FunctionEnd
       #|
       #|Section "Uninstall"
-      #|  nsExec::Exec 'taskkill /F /IM "demo-app.exe"'
-      #|  Pop $0
+      #|  Call un.ProtonStopInstalledProcesses
       #|  Delete "$SMPROGRAMS\Demo App.lnk"
       #|  ; A same-named desktop shortcut may belong to another installation.
       #|  StrCpy $4 "$DESKTOP\Demo App.lnk"
@@ -458,4 +527,93 @@ test "NSIS installation scopes wire permissions contexts and pages" {
       #|
     ),
   )
+}
+
+///|
+test "non-ASCII product names derive executable stems from identifier and omit global taskkill" {
+  let spec = PackageSpec(
+    "build/open-seek.exe",
+    "开放探索",
+    "com.example.open-seek",
+    "1.0.0",
+    [Nsis],
+    "C:\\Users\\张三\\dist",
+    copyright="© 2026 开放探索",
+  )
+  assert_true(windows_installer_path(spec).has_suffix("open-seek-setup.exe"))
+  let script = windows_installer_script(spec, "C:\\Users\\张三\\stage")
+  assert_true(script.contains("Name \"开放探索\""))
+  assert_true(
+    script.contains("VIAddVersionKey \"ProductName\" \"开放探索\""),
+  )
+  assert_true(
+    script.contains(
+      "VIAddVersionKey \"LegalCopyright\" \"© 2026 开放探索\"",
+    ),
+  )
+  assert_true(
+    script.contains(
+      "CreateShortCut \"$SMPROGRAMS\\开放探索.lnk\" \"$INSTDIR\\open-seek.exe\"",
+    ),
+  )
+  assert_true(
+    script.contains(
+      "CreateShortCut \"$DESKTOP\\开放探索.lnk\" \"$INSTDIR\\open-seek.exe\"",
+    ),
+  )
+  assert_true(script.contains("${If} $0 == \"$R4open-seek.exe\""))
+  assert_false(script.contains("taskkill"))
+}
+
+///|
+#cfg(target="native")
+async test "makensis compiles generated UTF-8 scripts with non-ASCII metadata without warnings" {
+  let probe = @process.run(
+    "makensis",
+    ["-VERSION"],
+    stdout=Discard,
+    stderr=Discard,
+  ) catch {
+    _ => return
+  }
+  guard probe.exit_code == 0 else { return }
+  let root = @async_fs.tmpdir(prefix="proton-nsis-utf8-")
+  defer discard_tree(root)
+  let stage = path_join(root, "测试-stage")
+  let out = path_join(root, "输出-dist")
+  ensure_dir(stage)
+  ensure_dir(out)
+  write_text(path_join(stage, "open-seek.exe"), "stub")
+  let spec = PackageSpec(
+    path_join(stage, "open-seek.exe"),
+    "开放探索",
+    "com.example.open-seek",
+    "1.0.0",
+    [Nsis],
+    out,
+    copyright="© 2026 开放探索",
+  )
+  if @path.sep == '\\' {
+    create_windows_installer(spec, stage, false)
+    assert_true(path_is_file(windows_installer_path(spec)))
+    return
+  }
+  let raw_script = windows_installer_script(spec, stage).replace(
+    old="File /r \"\{windows_installer_quote(stage)}\\*.*\"",
+    new="File /r \"\{windows_installer_quote(stage)}/*\"",
+  )
+  let script_path = windows_installer_script_path(spec)
+  write_text(script_path, raw_script)
+  let result = @process.run(
+    "makensis",
+    ["-WX", "-V2", "-INPUTCHARSET", "UTF8", script_path],
+    stdout=Collect,
+    stderr=DuplicateStdout,
+  )
+  if result.exit_code != 0 {
+    fail("makensis failed: " + decode_windows_tool_output(result))
+  }
+  let binary = @async_fs.read_binary(windows_installer_staging_path(spec))
+  // UTF-16LE encoding of "开放探索": U+5F00 U+653E U+63A2 U+7D22
+  assert_true(binary.find(b"\x00\x5f\x3e\x65\xa2\x63\x22\x7d") is Some(_))
 }

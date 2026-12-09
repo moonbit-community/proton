@@ -143,6 +143,18 @@ test "rejects a platform entry whose fields are malformed" {
       expectation="must be an https URL",
     ),
   )
+  for
+    invalid_url in [
+      "https://", "https:///app.zip", "https://example.com/My App.app.zip", "https://example.com/开放探索.app.zip",
+    ] {
+    assert_eq(
+      parse_failure(with_url(invalid_url)),
+      InvalidField(
+        path="manifest.platforms.darwin-arm64.url",
+        expectation="must be an https URL",
+      ),
+    )
+  }
   let with_size = fn(size : String) {
     manifest_json(
       (

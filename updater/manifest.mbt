@@ -184,7 +184,7 @@ fn parse_platform(
     raise InvalidField(path="\{path}.kind", expectation="must be \"full\"")
   }
   let url = required_string(fields, "url", path)
-  guard url.has_prefix("https://") else {
+  guard is_https_uri(url) else {
     raise InvalidField(path="\{path}.url", expectation="must be an https URL")
   }
   let size = match fields.get("size") {
@@ -255,6 +255,27 @@ fn required_int32(
     Some(_) =>
       raise InvalidField(path="\{path}.\{name}", expectation="must be a number")
   }
+}
+
+///|
+fn is_https_uri(url : String) -> Bool {
+  guard url.strip_prefix("https://") is Some(rest) else { return false }
+  guard !rest.is_empty() &&
+    !rest.has_prefix("/") &&
+    !rest.has_prefix("?") &&
+    !rest.has_prefix("#") else {
+    return false
+  }
+  for character in rest {
+    let code = character.to_int()
+    if code <= 0x20 || code >= 0x7f {
+      return false
+    }
+    if character is ('"' | '<' | '>' | '\\' | '^' | '`' | '{' | '|' | '}') {
+      return false
+    }
+  }
+  true
 }
 
 ///|

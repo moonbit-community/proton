@@ -44,6 +44,8 @@ Proton CLI 将项目组装为分发产物，包含可执行文件、前端资源
 
 **0.11.2+** NSIS 安装完成页默认勾选“创建桌面快捷方式”（Create a desktop shortcut）。快捷方式按所选安装范围创建在个人或公共桌面。静默安装和自动更新会跳过完成页，保留桌面快捷方式的现状。
 
+**尚未发布：** 手动覆盖安装与卸载 NSIS 应用时，只停止目标安装目录内运行的可执行文件，不再按可执行文件名在全系统范围终止进程。当 `package.product_name` 不含 ASCII 字母或数字时，打包后的可执行文件与产物文件名从 `identifier` 的最后一段派生，不再回退为 `app`。
+
 ## macOS 最低版本
 
 minimum_system_version 只写 macOS 的 LSMinimumSystemVersion 元数据，不能使较新 SDK／CEF 编译出的应用自动兼容旧系统。最低系统支持需要在目标系统上验证整个产物，而不只是编译通过。

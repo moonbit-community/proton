@@ -1,6 +1,11 @@
 ///|
 fn macos_staging_root(spec : PackageSpec) -> String {
-  path_join(spec.output, "." + executable_name(spec.product_name) + ".staging")
+  path_join(
+    spec.output,
+    "." +
+    executable_name(spec.product_name, identifier=spec.identifier) +
+    ".staging",
+  )
 }
 
 ///|
@@ -579,7 +584,7 @@ async fn package_macos(
   for directory in [macos, resources, frameworks] {
     ensure_dir(directory)
   }
-  let name = executable_name(spec.product_name)
+  let name = executable_name(spec.product_name, identifier=spec.identifier)
   let staged_executable = path_join(macos, name)
   copy_file(spec.executable, staged_executable)
   @async_fs.chmod(staged_executable, 0o755)

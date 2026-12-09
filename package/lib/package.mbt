@@ -301,16 +301,18 @@ fn validate_relative_destination(value : String) -> Unit raise PackagePlanError 
 }
 
 ///|
-fn executable_name(product_name : String) -> String {
+fn ascii_slug(value : String) -> String {
   let mut output = ""
   let mut previous_dash = false
-  for char in product_name.trim().to_owned().to_lower() {
-    if char.is_ascii_alphabetic() ||
-      char.is_ascii_digit() ||
-      char == '-' ||
-      char == '_' {
+  let mut has_alnum = false
+  for char in value.trim().to_owned().to_lower() {
+    let alnum = char.is_ascii_alphabetic() || char.is_ascii_digit()
+    if alnum || char == '-' || char == '_' {
       output = output + char.to_string()
       previous_dash = false
+      if alnum {
+        has_alnum = true
+      }
     } else if !previous_dash && output != "" {
       output = output + "-"
       previous_dash = true
@@ -321,10 +323,31 @@ fn executable_name(product_name : String) -> String {
       .unsafe_substring(start=0, end=output.length() - 1)
       .to_string()
   }
-  if output == "" {
-    "app"
-  } else {
+  if has_alnum {
     output
+  } else {
+    ""
+  }
+}
+
+///|
+fn executable_name(product_name : String, identifier~ : String = "") -> String {
+  let slug = ascii_slug(product_name)
+  if slug != "" {
+    return slug
+  }
+  let tail = match identifier.rev_find(".") {
+    Some(index) =>
+      identifier
+      .unsafe_substring(start=index + 1, end=identifier.length())
+      .to_string()
+    None => identifier
+  }
+  let fallback = ascii_slug(tail)
+  if fallback != "" {
+    fallback
+  } else {
+    "app"
   }
 }
 

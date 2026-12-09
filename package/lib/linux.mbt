@@ -1,6 +1,11 @@
 ///|
 fn linux_appdir_path(spec : PackageSpec) -> String {
-  path_join(spec.output, "." + executable_name(spec.product_name) + ".AppDir")
+  path_join(
+    spec.output,
+    "." +
+    executable_name(spec.product_name, identifier=spec.identifier) +
+    ".AppDir",
+  )
 }
 
 ///|
@@ -105,7 +110,7 @@ async fn package_linux(
   let appdir = linux_appdir_path(spec)
   remove_tree(appdir)
   errdefer discard_tree(appdir)
-  let name = executable_name(spec.product_name)
+  let name = executable_name(spec.product_name, identifier=spec.identifier)
   let bin = path_join(appdir, "usr/bin")
   let resources = path_join(
     appdir,
