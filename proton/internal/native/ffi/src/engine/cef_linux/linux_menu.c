@@ -608,6 +608,35 @@ static guint proton_linux_fallback_keyval_from_cef_event(
   }
 }
 
+static struct {
+  int calls;
+  int mod_calls;
+  int type;
+  uint32_t modifiers;
+  int vk;
+  int native_code;
+  unsigned int unmod;
+  int has_accel;
+  guint keyval;
+  guint consumed;
+  guint accel_mods;
+  int activated;
+} g_key_diag;
+
+void proton_engine_linux_key_diag_format(char *buf, size_t buf_len) {
+  if (buf == NULL || buf_len == 0) {
+    return;
+  }
+  snprintf(buf, buf_len,
+           "calls=%d mod_calls=%d type=%d mods=0x%x vk=0x%x native=%d "
+           "unmod=0x%x has_accel=%d keyval=0x%x consumed=0x%x accel_mods=0x%x "
+           "activated=%d",
+           g_key_diag.calls, g_key_diag.mod_calls, g_key_diag.type,
+           g_key_diag.modifiers, g_key_diag.vk, g_key_diag.native_code,
+           g_key_diag.unmod, g_key_diag.has_accel, g_key_diag.keyval,
+           g_key_diag.consumed, g_key_diag.accel_mods, g_key_diag.activated);
+}
+
 static gboolean proton_linux_try_activate_keymap_accel(
     GtkWindow *gtk_window,
     GdkKeymap *keymap,
@@ -641,6 +670,9 @@ static gboolean proton_linux_try_activate_keymap_accel(
   }
   const GdkModifierType accel_mods =
       (state & ~consumed_modifiers) & default_mod_mask;
+  g_key_diag.keyval = lower;
+  g_key_diag.consumed = (guint)consumed_modifiers;
+  g_key_diag.accel_mods = (guint)accel_mods;
   if (accel_mods != 0 &&
       gtk_accel_groups_activate(G_OBJECT(gtk_window), lower, accel_mods)) {
     return TRUE;
@@ -656,6 +688,19 @@ static gboolean proton_linux_try_activate_keymap_accel(
 int proton_engine_window_activate_menu_key(proton_engine_window_t *window,
                                            cef_browser_t *browser,
                                            const cef_key_event_t *event) {
+  g_key_diag.calls++;
+  if (event != NULL &&
+      (event->modifiers & (EVENTFLAG_CONTROL_DOWN | EVENTFLAG_ALT_DOWN |
+                           EVENTFLAG_COMMAND_DOWN)) != 0) {
+    g_key_diag.mod_calls++;
+    g_key_diag.type = (int)event->type;
+    g_key_diag.modifiers = event->modifiers;
+    g_key_diag.vk = event->windows_key_code;
+    g_key_diag.native_code = event->native_key_code;
+    g_key_diag.unmod = (unsigned int)event->unmodified_character;
+    g_key_diag.has_accel = (window != NULL && window->menu_accel_group != NULL);
+    g_key_diag.activated = 0;
+  }
   if (window == NULL || window->headless || window->window == NULL ||
       window->menu_accel_group == NULL || event == NULL) {
     return 0;
@@ -726,6 +771,7 @@ int proton_engine_window_activate_menu_key(proton_engine_window_t *window,
     }
   }
   window->menu_action_browser = previous_browser;
+  g_key_diag.activated = activated ? 1 : 0;
   if (!activated) {
     return 0;
   }

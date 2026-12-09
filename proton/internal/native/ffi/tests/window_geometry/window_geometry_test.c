@@ -1914,16 +1914,19 @@ void proton_test_linux_log_focus_state(void) {
   unsigned int mask = 0;
   XQueryPointer(display, DefaultRootWindow(display), &qroot, &qchild, &rx, &ry,
                 &wx, &wy, &mask);
+  char key_diag[256] = {0};
+  proton_engine_linux_key_diag_format(key_diag, sizeof(key_diag));
   fprintf(stderr,
           "linux focus debug: focused=0x%lx revert=%d top=0x%lx(%d,%d,%dx%d) "
           "host=0x%lx(%d,%d,%dx%d) main=0x%lx(%d,%d,%dx%d) view=0x%lx "
-          "focused_view_id=%llu ptr=(%d,%d,child=0x%lx) filter=%d\n",
+          "focused_view_id=%llu ptr=(%d,%d,child=0x%lx) filter=%d key=(%s)\n",
           (unsigned long)focused, revert_to, (unsigned long)top_xid, top_a.x,
           top_a.y, top_a.width, top_a.height, (unsigned long)host_xid, host_a.x,
           host_a.y, host_a.width, host_a.height, (unsigned long)browser_xid,
           main_a.x, main_a.y, main_a.width, main_a.height,
           (unsigned long)view_xid, (unsigned long long)window->focused_view_id,
-          rx, ry, (unsigned long)qchild, window->focus_filter_installed);
+          rx, ry, (unsigned long)qchild, window->focus_filter_installed,
+          key_diag);
   fflush(stderr);
 }
 

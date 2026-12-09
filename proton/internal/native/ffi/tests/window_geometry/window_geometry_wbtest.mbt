@@ -402,12 +402,14 @@ async test "Linux CEF input survives repeated refocus, menu shortcuts, and child
           @async.sleep(25)
         }
         if main_title.val != "f=1;v=ab;e=1;z=0;c=0;p=0" {
+          linux_log_focus_state()
           failure.val = "Ctrl+E did not invoke state.enabled once: \{main_title.val}"
           return
         }
         // US keyboard Ctrl++ is Ctrl+Shift+= (XK_equal = 61, Ctrl|Shift = 3).
         let plus_rc = linux_send_key(61, 3)
         if plus_rc != 0 {
+          linux_log_focus_state()
           failure.val = "Ctrl+Shift+= shortcut failed at line \{plus_rc}"
           return
         }
@@ -417,6 +419,7 @@ async test "Linux CEF input survives repeated refocus, menu shortcuts, and child
           @async.sleep(25)
         }
         if main_title.val != "f=1;v=ab;e=1;z=1;c=0;p=0" {
+          linux_log_focus_state()
           failure.val = "Ctrl++ did not invoke state.zoom_in once: \{main_title.val}"
           return
         }
