@@ -1,6 +1,6 @@
 # Release Notes
 
-## 尚未发布
+## 0.11.5
 
 在 `proton.project.json` 中设置 `package.copyright`，即可在 Windows NSIS 安装程序的文件属性中显示应用的版权声明。
 

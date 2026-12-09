@@ -1,6 +1,6 @@
 # Release Notes
 
-## Unreleased
+## 0.11.5
 
 Set `package.copyright` in `proton.project.json` to include your copyright notice in the Windows NSIS installer’s file properties.
 
