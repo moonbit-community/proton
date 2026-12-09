@@ -505,7 +505,7 @@ static int CEF_CALLBACK proton_engine_on_pre_key_event(
       window = view->window;
     }
   }
-  return proton_engine_window_activate_menu_key(window, event);
+  return proton_engine_window_activate_menu_key(window, browser, event);
 }
 
 static cef_keyboard_handler_t *CEF_CALLBACK

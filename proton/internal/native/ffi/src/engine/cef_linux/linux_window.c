@@ -277,6 +277,26 @@ void proton_engine_window_note_browser_focus(cef_browser_t *browser) {
   }
 }
 
+cef_browser_t *proton_engine_window_active_browser(
+    proton_engine_window_t *window) {
+  if (window == NULL) {
+    return NULL;
+  }
+  for (proton_engine_view_t *view = window->views; view != NULL;
+       view = view->next) {
+    if (view->native_id == window->focused_view_id && !view->closed &&
+        view->visible && (window->headless || view->xwindow != 0) &&
+        proton_browser_lifecycle_state(view->browser_lifecycle) ==
+            PROTON_BROWSER_LIVE) {
+      cef_browser_t *view_browser = proton_engine_view_browser(view);
+      if (view_browser != NULL) {
+        return view_browser;
+      }
+    }
+  }
+  return proton_engine_window_browser(window);
+}
+
 void proton_engine_window_restore_browser_focus(
     proton_engine_window_t *window) {
   if (window == NULL || window->closed || window->closing ||
@@ -296,17 +316,7 @@ void proton_engine_window_restore_browser_focus(
       return;
     }
   }
-  cef_browser_t *browser = proton_engine_window_browser(window);
-  for (proton_engine_view_t *view = window->views; view != NULL;
-       view = view->next) {
-    if (view->native_id == window->focused_view_id && !view->closed &&
-        view->visible && (window->headless || view->xwindow != 0) &&
-        proton_browser_lifecycle_state(view->browser_lifecycle) ==
-            PROTON_BROWSER_LIVE) {
-      browser = proton_engine_view_browser(view);
-      break;
-    }
-  }
+  cef_browser_t *browser = proton_engine_window_active_browser(window);
   if (browser != NULL) {
     cef_browser_host_t *host = browser->get_host(browser);
     if (host != NULL) {

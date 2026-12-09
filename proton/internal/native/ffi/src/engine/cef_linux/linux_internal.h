@@ -128,6 +128,7 @@ struct proton_engine_window {
   Window x11_browser_host_window;
   Window x11_gdk_focus_window;
   uint64_t focused_view_id;
+  cef_browser_t *menu_action_browser;
   int focus_filter_installed;
   int closed;
   int closing;
@@ -153,7 +154,10 @@ void proton_engine_window_forward_frame_focus(proton_engine_window_t *window);
 void proton_engine_window_restore_browser_focus(
     proton_engine_window_t *window);
 void proton_engine_window_note_browser_focus(cef_browser_t *browser);
+cef_browser_t *proton_engine_window_active_browser(
+    proton_engine_window_t *window);
 int proton_engine_window_activate_menu_key(proton_engine_window_t *window,
+                                           cef_browser_t *browser,
                                            const cef_key_event_t *event);
 
 cef_life_span_handler_t *CEF_CALLBACK

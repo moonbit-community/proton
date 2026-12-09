@@ -6,6 +6,8 @@
 #include "../cef_common/message.h"
 
 #include <gdk/gdkkeysyms.h>
+#include <gdk/gdkx.h>
+#include <X11/XKBlib.h>
 
 #include <ctype.h>
 #include <stdio.h>
@@ -349,18 +351,30 @@ static void proton_engine_menu_command_activated(const char *command_id,
                                      window->public_window_id);
 }
 
+static cef_browser_t *proton_engine_menu_edit_target_browser(
+    proton_engine_window_t *window) {
+  if (window == NULL) {
+    return NULL;
+  }
+  if (window->menu_action_browser != NULL) {
+    return window->menu_action_browser;
+  }
+  return proton_engine_window_active_browser(window);
+}
+
 static void proton_engine_menu_apply_edit_role(
     proton_engine_window_t *window,
     const char *role) {
-  if (window == NULL || proton_engine_window_browser(window) == NULL || role == NULL) {
+  cef_browser_t *browser = proton_engine_menu_edit_target_browser(window);
+  if (browser == NULL || role == NULL) {
     return;
   }
   cef_frame_t *frame =
-      proton_engine_window_browser(window)->get_focused_frame != NULL
-          ? proton_engine_window_browser(window)->get_focused_frame(proton_engine_window_browser(window))
+      browser->get_focused_frame != NULL
+          ? browser->get_focused_frame(browser)
           : NULL;
-  if (frame == NULL) {
-    frame = proton_engine_window_browser(window)->get_main_frame(proton_engine_window_browser(window));
+  if (frame == NULL && browser->get_main_frame != NULL) {
+    frame = browser->get_main_frame(browser);
   }
   if (frame == NULL) {
     return;
@@ -555,26 +569,14 @@ int32_t proton_engine_window_popup_menu(
   return PROTON_OK;
 }
 
-static guint proton_linux_keyval_from_cef_event(GdkDisplay *gdk_display,
-                                                const cef_key_event_t *event) {
+static guint proton_linux_fallback_keyval_from_cef_event(
+    const cef_key_event_t *event) {
   if (event == NULL) {
     return 0;
   }
   if (event->unmodified_character >= 0x20) {
     guint keyval = gdk_unicode_to_keyval((guint32)event->unmodified_character);
     if (keyval != 0) {
-      return gdk_keyval_to_lower(keyval);
-    }
-  }
-  if (event->native_key_code > 0 && event->native_key_code <= 255 &&
-      gdk_display != NULL) {
-    GdkKeymap *keymap = gdk_keymap_get_for_display(gdk_display);
-    guint keyval = 0;
-    if (keymap != NULL &&
-        gdk_keymap_translate_keyboard_state(
-            keymap, (guint)event->native_key_code, (GdkModifierType)0, 0,
-            &keyval, NULL, NULL, NULL) &&
-        keyval != 0) {
       return gdk_keyval_to_lower(keyval);
     }
   }
@@ -606,7 +608,53 @@ static guint proton_linux_keyval_from_cef_event(GdkDisplay *gdk_display,
   }
 }
 
+static gboolean proton_linux_try_activate_keymap_accel(
+    GtkWindow *gtk_window,
+    GdkKeymap *keymap,
+    guint hardware_keycode,
+    GdkModifierType state,
+    gint group,
+    GdkModifierType default_mod_mask,
+    int *out_translated) {
+  guint translated_keyval = 0;
+  GdkModifierType consumed_modifiers = 0;
+  if (!gdk_keymap_translate_keyboard_state(
+          keymap, hardware_keycode, state, group, &translated_keyval, NULL,
+          NULL, &consumed_modifiers) ||
+      translated_keyval == 0) {
+    return FALSE;
+  }
+  if (out_translated != NULL) {
+    *out_translated = 1;
+  }
+  guint lower = translated_keyval;
+  guint upper = translated_keyval;
+  gdk_keyval_convert_case(translated_keyval, &lower, &upper);
+  /* For cased letters (for example Ctrl+Shift+Z -> 'Z'), GTK registers the
+     accelerator using the lowercase keyval with GDK_SHIFT_MASK. Folding to
+     lowercase undoes the case shift, so keep Shift in the modifier mask. For
+     uncased shifted symbols (for example US Ctrl+Shift+= -> '+'), Shift was
+     consumed to produce the symbol itself and must be stripped so it matches
+     <Control>plus. */
+  if (lower != upper) {
+    consumed_modifiers &= ~GDK_SHIFT_MASK;
+  }
+  const GdkModifierType accel_mods =
+      (state & ~consumed_modifiers) & default_mod_mask;
+  if (accel_mods != 0 &&
+      gtk_accel_groups_activate(G_OBJECT(gtk_window), lower, accel_mods)) {
+    return TRUE;
+  }
+  const GdkModifierType raw_mods = state & default_mod_mask;
+  if (raw_mods != 0 && raw_mods != accel_mods &&
+      gtk_accel_groups_activate(G_OBJECT(gtk_window), lower, raw_mods)) {
+    return TRUE;
+  }
+  return FALSE;
+}
+
 int proton_engine_window_activate_menu_key(proton_engine_window_t *window,
+                                           cef_browser_t *browser,
                                            const cef_key_event_t *event) {
   if (window == NULL || window->headless || window->window == NULL ||
       window->menu_accel_group == NULL || event == NULL) {
@@ -615,32 +663,70 @@ int proton_engine_window_activate_menu_key(proton_engine_window_t *window,
   if (event->type != KEYEVENT_RAWKEYDOWN) {
     return 0;
   }
-  GdkModifierType modifiers = 0;
+  GdkModifierType state = 0;
   if ((event->modifiers & EVENTFLAG_CONTROL_DOWN) != 0) {
-    modifiers |= GDK_CONTROL_MASK;
+    state |= GDK_CONTROL_MASK;
   }
   if ((event->modifiers & EVENTFLAG_SHIFT_DOWN) != 0) {
-    modifiers |= GDK_SHIFT_MASK;
+    state |= GDK_SHIFT_MASK;
   }
   if ((event->modifiers & EVENTFLAG_ALT_DOWN) != 0) {
-    modifiers |= GDK_MOD1_MASK;
+    state |= GDK_MOD1_MASK;
   }
   if ((event->modifiers & EVENTFLAG_COMMAND_DOWN) != 0) {
-    modifiers |= GDK_SUPER_MASK;
+    state |= GDK_SUPER_MASK;
   }
-  if ((modifiers & (GDK_CONTROL_MASK | GDK_MOD1_MASK | GDK_SUPER_MASK)) == 0) {
+  if ((event->modifiers & EVENTFLAG_CAPS_LOCK_ON) != 0) {
+    state |= GDK_LOCK_MASK;
+  }
+  if ((event->modifiers & EVENTFLAG_ALTGR_DOWN) != 0) {
+    state |= GDK_MOD5_MASK;
+  }
+  if ((state & (GDK_CONTROL_MASK | GDK_MOD1_MASK | GDK_SUPER_MASK)) == 0) {
     return 0;
   }
   GdkWindow *top_gdk_window = gtk_widget_get_window(window->window);
   GdkDisplay *gdk_display = top_gdk_window != NULL
                                 ? gdk_window_get_display(top_gdk_window)
                                 : gdk_display_get_default();
-  const guint keyval = proton_linux_keyval_from_cef_event(gdk_display, event);
-  if (keyval == 0) {
-    return 0;
+  GdkKeymap *keymap =
+      gdk_display != NULL ? gdk_keymap_get_for_display(gdk_display) : NULL;
+  const GdkModifierType default_mod_mask =
+      gtk_accelerator_get_default_mod_mask();
+  cef_browser_t *previous_browser = window->menu_action_browser;
+  window->menu_action_browser = browser;
+  gboolean activated = FALSE;
+  int translated = 0;
+  if (keymap != NULL && event->native_key_code > 0 &&
+      event->native_key_code <= 255) {
+    gint group = 0;
+    if (GDK_IS_X11_DISPLAY(gdk_display)) {
+      Display *xdisplay = GDK_DISPLAY_XDISPLAY(gdk_display);
+      XkbStateRec xkb_state;
+      if (xdisplay != NULL &&
+          XkbGetState(xdisplay, XkbUseCoreKbd, &xkb_state) == Success) {
+        group = (gint)xkb_state.group;
+      }
+    }
+    activated = proton_linux_try_activate_keymap_accel(
+        GTK_WINDOW(window->window), keymap, (guint)event->native_key_code,
+        state, group, default_mod_mask, &translated);
+    if (!activated && group != 0) {
+      activated = proton_linux_try_activate_keymap_accel(
+          GTK_WINDOW(window->window), keymap, (guint)event->native_key_code,
+          state, 0, default_mod_mask, &translated);
+    }
   }
-  modifiers &= gtk_accelerator_get_default_mod_mask();
-  if (!gtk_accel_groups_activate(G_OBJECT(window->window), keyval, modifiers)) {
+  if (!activated && !translated) {
+    const guint keyval = proton_linux_fallback_keyval_from_cef_event(event);
+    const GdkModifierType accel_mods = state & default_mod_mask;
+    if (keyval != 0 && accel_mods != 0) {
+      activated = gtk_accel_groups_activate(G_OBJECT(window->window), keyval,
+                                            accel_mods);
+    }
+  }
+  window->menu_action_browser = previous_browser;
+  if (!activated) {
     return 0;
   }
   proton_engine_signal_wait_source(PROTON_WAIT_EVENT | PROTON_WAIT_PLATFORM);

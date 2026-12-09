@@ -161,11 +161,29 @@ test "Linux frame focus reaches CEF and restores the previously focused view" {
 
 ///|
 #cfg(platform="linux")
+extern "C" fn linux_menu_accel_and_edit_routing_test() -> Int32 = "proton_test_linux_menu_accelerators_and_edit_routing"
+
+///|
+#cfg(platform="linux")
+test "Linux menu shortcuts respect consumed Shift and route edits to the originating browser" {
+  assert_eq(linux_menu_accel_and_edit_routing_test(), 0)
+}
+
+///|
+#cfg(platform="linux")
 extern "C" fn linux_browser_ready() -> Bool = "proton_test_linux_browser_ready"
 
 ///|
 #cfg(platform="linux")
+extern "C" fn linux_first_view_ready() -> Bool = "proton_test_linux_first_view_ready"
+
+///|
+#cfg(platform="linux")
 extern "C" fn linux_click_browser_center() -> Int32 = "proton_test_linux_click_browser_center"
+
+///|
+#cfg(platform="linux")
+extern "C" fn linux_click_host_point(x : Int32, y : Int32) -> Int32 = "proton_test_linux_click_host_point"
 
 ///|
 #cfg(platform="linux")
@@ -177,7 +195,7 @@ extern "C" fn linux_browser_has_x11_focus() -> Bool = "proton_test_linux_browser
 
 ///|
 #cfg(platform="linux")
-extern "C" fn linux_send_key(keysym : Int32, control : Int32) -> Int32 = "proton_test_linux_send_key"
+extern "C" fn linux_send_key(keysym : Int32, modifiers : Int32) -> Int32 = "proton_test_linux_send_key"
 
 ///|
 #cfg(platform="linux")
@@ -192,15 +210,19 @@ async test "Linux CEF input survives repeated frame refocus and preserves menu s
     #|<script>
     #|  const input = document.getElementById('editor');
     #|  let focused = 0;
-    #|  let menuHits = 0;
+    #|  let enabledHits = 0;
+    #|  let zoomHits = 0;
     #|  function sync() {
-    #|    document.title = `f=${focused};v=${input.value};m=${menuHits}`;
+    #|    document.title = `f=${focused};v=${input.value};e=${enabledHits};z=${zoomHits}`;
     #|  }
     #|  input.addEventListener('focus', () => { focused = 1; sync(); });
     #|  input.addEventListener('input', () => { sync(); });
     #|  window.__MoonBit__.events.on('menu.command', (event) => {
     #|    if (event.payload && event.payload.command_id === 'state.enabled') {
-    #|      menuHits += 1;
+    #|      enabledHits += 1;
+    #|      sync();
+    #|    } else if (event.payload && event.payload.command_id === 'state.zoom_in') {
+    #|      zoomHits += 1;
     #|      sync();
     #|    }
     #|  });
@@ -219,7 +241,9 @@ async test "Linux CEF input survives repeated frame refocus and preserves menu s
       @proton.MenuBar(menus=[
         @proton.Menu("State", items=[
           @proton.MenuItem::command("state.enabled", "Toggle", key="e"),
+          @proton.MenuItem::command("state.zoom_in", "Zoom In", key="plus"),
         ]),
+        @proton.Menu::role(Edit),
       ]),
     )
   let loaded = Ref(false)
@@ -284,10 +308,10 @@ async test "Linux CEF input survives repeated frame refocus and preserves menu s
           failure.val = "first keystroke failed at line \{key1}"
           return
         }
-        for i = 0; i < 200 && title_state.val != "f=1;v=a;m=0"; i = i + 1 {
+        for i = 0; i < 200 && title_state.val != "f=1;v=a;e=0;z=0"; i = i + 1 {
           @async.sleep(25)
         }
-        if title_state.val != "f=1;v=a;m=0" {
+        if title_state.val != "f=1;v=a;e=0;z=0" {
           failure.val = "first keystroke did not reach input: \{title_state.val}"
           return
         }
@@ -309,10 +333,10 @@ async test "Linux CEF input survives repeated frame refocus and preserves menu s
           failure.val = "second keystroke failed at line \{key2}"
           return
         }
-        for i = 0; i < 200 && title_state.val != "f=1;v=ab;m=0"; i = i + 1 {
+        for i = 0; i < 200 && title_state.val != "f=1;v=ab;e=0;z=0"; i = i + 1 {
           @async.sleep(25)
         }
-        if title_state.val != "f=1;v=ab;m=0" {
+        if title_state.val != "f=1;v=ab;e=0;z=0" {
           failure.val = "second keystroke did not reach input: \{title_state.val}"
           return
         }
@@ -321,11 +345,24 @@ async test "Linux CEF input survives repeated frame refocus and preserves menu s
           failure.val = "Ctrl+E shortcut failed at line \{shortcut_rc}"
           return
         }
-        for i = 0; i < 200 && title_state.val != "f=1;v=ab;m=1"; i = i + 1 {
+        for i = 0; i < 200 && title_state.val != "f=1;v=ab;e=1;z=0"; i = i + 1 {
           @async.sleep(25)
         }
-        if title_state.val != "f=1;v=ab;m=1" {
+        if title_state.val != "f=1;v=ab;e=1;z=0" {
           failure.val = "Ctrl+E did not invoke state.enabled once: \{title_state.val}"
+          return
+        }
+        // US keyboard Ctrl++ is Ctrl+Shift+= (XK_equal = 61, modifiers = Ctrl|Shift = 3).
+        let plus_rc = linux_send_key(61, 3)
+        if plus_rc != 0 {
+          failure.val = "Ctrl+Shift+= shortcut failed at line \{plus_rc}"
+          return
+        }
+        for i = 0; i < 200 && title_state.val != "f=1;v=ab;e=1;z=1"; i = i + 1 {
+          @async.sleep(25)
+        }
+        if title_state.val != "f=1;v=ab;e=1;z=1" {
+          failure.val = "Ctrl++ did not invoke state.zoom_in once: \{title_state.val}"
           return
         }
         let key3 = linux_send_key(99, 0)
@@ -333,11 +370,38 @@ async test "Linux CEF input survives repeated frame refocus and preserves menu s
           failure.val = "third keystroke failed at line \{key3}"
           return
         }
-        for i = 0; i < 200 && title_state.val != "f=1;v=abc;m=1"; i = i + 1 {
+        for i = 0; i < 200 && title_state.val != "f=1;v=abc;e=1;z=1"; i = i + 1 {
           @async.sleep(25)
         }
-        if title_state.val != "f=1;v=abc;m=1" {
+        if title_state.val != "f=1;v=abc;e=1;z=1" {
           failure.val = "post-shortcut state mismatch: \{title_state.val}"
+          return
+        }
+        // Undo via Ctrl+Z (XK_z = 122, modifiers = Ctrl = 1).
+        let undo_rc = linux_send_key(122, 1)
+        if undo_rc != 0 {
+          failure.val = "Ctrl+Z undo failed at line \{undo_rc}"
+          return
+        }
+        for i = 0; i < 200 && title_state.val == "f=1;v=abc;e=1;z=1"; i = i + 1 {
+          @async.sleep(25)
+        }
+        if title_state.val == "f=1;v=abc;e=1;z=1" ||
+          !title_state.val.has_suffix(";e=1;z=1") {
+          failure.val = "Ctrl+Z did not undo input: \{title_state.val}"
+          return
+        }
+        // Redo via Ctrl+Shift+Z (XK_z = 122, modifiers = Ctrl|Shift = 3).
+        let redo_rc = linux_send_key(122, 3)
+        if redo_rc != 0 {
+          failure.val = "Ctrl+Shift+Z redo failed at line \{redo_rc}"
+          return
+        }
+        for i = 0; i < 200 && title_state.val != "f=1;v=abc;e=1;z=1"; i = i + 1 {
+          @async.sleep(25)
+        }
+        if title_state.val != "f=1;v=abc;e=1;z=1" {
+          failure.val = "Ctrl+Shift+Z did not redo input: \{title_state.val}"
           return
         }
       }),
@@ -345,7 +409,180 @@ async test "Linux CEF input survives repeated frame refocus and preserves menu s
   })
   app.run()
   assert_eq(failure.val, "")
-  assert_eq(title_state.val, "f=1;v=abc;m=1")
+  assert_eq(title_state.val, "f=1;v=abc;e=1;z=1")
+}
+
+///|
+#cfg(platform="linux")
+async test "Linux CEF Ctrl+V routes paste only to the focused child WebContentsView" {
+  let main_page =
+    #|<!doctype html>
+    #|<style>
+    #|html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; }
+    #|input { position: fixed; left: 0; top: 0; width: 240px; height: 100%; border: 0; }
+    #|</style>
+    #|<input id="main" type="text">
+    #|<script>
+    #|  const input = document.getElementById('main');
+    #|  let focused = 0;
+    #|  let copies = 0;
+    #|  let pastes = 0;
+    #|  function sync() {
+    #|    document.title = `m:f=${focused};v=${input.value};c=${copies};p=${pastes}`;
+    #|  }
+    #|  input.addEventListener('focus', () => { focused = 1; sync(); });
+    #|  input.addEventListener('input', () => { sync(); });
+    #|  input.addEventListener('copy', () => { copies += 1; sync(); });
+    #|  input.addEventListener('paste', () => { pastes += 1; sync(); });
+    #|  sync();
+    #|</script>
+  let child_page =
+    #|data:text/html,<!doctype html><style>html,body{margin:0;width:250px;height:240px;overflow:hidden}input{position:fixed;inset:0;width:250px;height:240px;border:0}</style><input id='child' type='text'><script>const input=document.getElementById('child');let focused=0;let pastes=0;function sync(){document.title='c:f='+focused+';v='+input.value+';p='+pastes;}input.addEventListener('focus',()=>{focused=1;sync();});input.addEventListener('input',()=>{sync();});input.addEventListener('paste',()=>{pastes+=1;sync();});sync();</script>
+  let app = @proton.App(
+      @proton.WindowConfig(
+        "Linux child view paste routing test",
+        Html(main_page),
+        width=500,
+        height=300,
+      ),
+    )
+    ..identifier("dev.proton.test-linux-child-paste")
+    ..menu(@proton.MenuBar(menus=[@proton.Menu::role(Edit)]))
+  let main_loaded = Ref(false)
+  let child_loaded = Ref(false)
+  let main_title = Ref("")
+  let child_title = Ref("")
+  let failure = Ref("")
+  app.on_web_contents_event(fn(contents, event) noraise {
+    match (contents.view_id(), event) {
+      (None, DidFinishLoad) => main_loaded.val = true
+      (None, TitleUpdated(title~)) => main_title.val = title
+      (Some("child"), DidFinishLoad) => child_loaded.val = true
+      (Some("child"), TitleUpdated(title~)) => child_title.val = title
+      _ => ()
+    }
+  })
+  app.setup_window(context => {
+    ignore(
+      context
+      .handle()
+      .add_view(
+        "child",
+        @proton.view(child_page, x=250, y=0, width=250, height=240),
+      ) catch {
+        err => {
+          failure.val = "failed to add child view: \{err}"
+          context.handle().close() catch {
+            _ => ()
+          }
+          return
+        }
+      },
+    )
+    ignore(
+      context
+      .task_group()
+      .spawn(no_wait=true, () => {
+        defer (context.handle().close() catch { _ => () })
+        for i = 0
+            i < 400 &&
+           (
+             !main_loaded.val ||
+             !child_loaded.val ||
+             !main_title.val.has_prefix("m:f=") ||
+             !child_title.val.has_prefix("c:f=") ||
+             !linux_browser_ready() ||
+             !linux_first_view_ready()
+           )
+            i = i + 1 {
+          @async.sleep(25)
+        }
+        if !main_loaded.val ||
+          !child_loaded.val ||
+          !main_title.val.has_prefix("m:f=") ||
+          !child_title.val.has_prefix("c:f=") ||
+          !linux_browser_ready() ||
+          !linux_first_view_ready() {
+          failure.val = "browsers did not become ready: main=\{main_title.val} child=\{child_title.val}"
+          return
+        }
+        let main_click = linux_click_host_point(120, 120)
+        if main_click != 0 {
+          failure.val = "main click failed at line \{main_click}"
+          return
+        }
+        for i = 0; i < 200 && !main_title.val.has_prefix("m:f=1;"); i = i + 1 {
+          @async.sleep(25)
+        }
+        if !main_title.val.has_prefix("m:f=1;") {
+          failure.val = "main input did not gain focus: \{main_title.val}"
+          return
+        }
+        if linux_send_key(120, 0) != 0 || linux_send_key(121, 0) != 0 {
+          failure.val = "failed to type into main input"
+          return
+        }
+        for i = 0; i < 200 && main_title.val != "m:f=1;v=xy;c=0;p=0"; i = i + 1 {
+          @async.sleep(25)
+        }
+        if main_title.val != "m:f=1;v=xy;c=0;p=0" {
+          failure.val = "main input did not receive typed text: \{main_title.val}"
+          return
+        }
+        if linux_send_key(97, 1) != 0 || linux_send_key(99, 1) != 0 {
+          failure.val = "failed to select/copy from main input"
+          return
+        }
+        for i = 0; i < 200 && main_title.val != "m:f=1;v=xy;c=1;p=0"; i = i + 1 {
+          @async.sleep(25)
+        }
+        if main_title.val != "m:f=1;v=xy;c=1;p=0" {
+          failure.val = "Ctrl+C did not copy from main input: \{main_title.val}"
+          return
+        }
+        if linux_send_key(109, 0) != 0 {
+          failure.val = "failed to replace selection in main input"
+          return
+        }
+        for i = 0; i < 200 && main_title.val != "m:f=1;v=m;c=1;p=0"; i = i + 1 {
+          @async.sleep(25)
+        }
+        if main_title.val != "m:f=1;v=m;c=1;p=0" {
+          failure.val = "main input did not update to sentinel value: \{main_title.val}"
+          return
+        }
+        let child_click = linux_click_host_point(375, 120)
+        if child_click != 0 {
+          failure.val = "child click failed at line \{child_click}"
+          return
+        }
+        for i = 0; i < 200 && !child_title.val.has_prefix("c:f=1;"); i = i + 1 {
+          @async.sleep(25)
+        }
+        if !child_title.val.has_prefix("c:f=1;") {
+          failure.val = "child input did not gain focus: \{child_title.val}"
+          return
+        }
+        let paste_rc = linux_send_key(118, 1)
+        if paste_rc != 0 {
+          failure.val = "Ctrl+V failed at line \{paste_rc}"
+          return
+        }
+        for i = 0; i < 200 && child_title.val != "c:f=1;v=xy;p=1"; i = i + 1 {
+          @async.sleep(25)
+        }
+        if child_title.val != "c:f=1;v=xy;p=1" {
+          failure.val = "child input did not receive Ctrl+V paste: main=\{main_title.val} child=\{child_title.val}"
+          return
+        }
+        @async.sleep(100)
+      }),
+    )
+  })
+  app.run()
+  assert_eq(failure.val, "")
+  assert_eq(child_title.val, "c:f=1;v=xy;p=1")
+  assert_eq(main_title.val, "m:f=1;v=m;c=1;p=0")
 }
 
 ///|
