@@ -318,20 +318,35 @@ async test "Linux CEF input survives repeated refocus, menu shortcuts, and child
           return
         }
         @async.sleep(50)
+        // Verify #560's core user flow: a single click into the active window
+        // must focus the page input and accept native typing immediately.
+        let click_rc = linux_click_host_point(120, 120)
+        if click_rc != 0 {
+          linux_log_focus_state()
+          failure.val = "main click failed at line \{click_rc}"
+          return
+        }
         for i = 0; i < 200 && !main_title.val.has_prefix("f=1;"); i = i + 1 {
-          if i % 10 == 0 {
-            let click_rc = linux_click_host_point(120, 120)
-            if click_rc != 0 {
-              linux_log_focus_state()
-              failure.val = "main click failed at line \{click_rc}"
-              return
-            }
-          }
           @async.sleep(25)
         }
         if !main_title.val.has_prefix("f=1;") {
           linux_log_focus_state()
-          failure.val = "main input did not gain focus after click: \{main_title.val}"
+          failure.val = "main input did not gain focus after single click: \{main_title.val}"
+          return
+        }
+        let key0 = linux_send_key(97, 0)
+        if key0 != 0 {
+          failure.val = "initial keystroke failed at line \{key0}"
+          return
+        }
+        for i = 0
+            i < 200 && main_title.val != "f=1;v=a;e=0;z=0;c=0;p=0"
+            i = i + 1 {
+          @async.sleep(25)
+        }
+        if main_title.val != "f=1;v=a;e=0;z=0;c=0;p=0" {
+          linux_log_focus_state()
+          failure.val = "initial keystroke after single click did not reach input: \{main_title.val}"
           return
         }
         // First GTK top-level refocus must return X11 keyboard focus to CEF.
@@ -348,18 +363,18 @@ async test "Linux CEF input survives repeated refocus, menu shortcuts, and child
           return
         }
         @async.sleep(50)
-        let key1 = linux_send_key(97, 0)
+        let key1 = linux_send_key(98, 0)
         if key1 != 0 {
-          failure.val = "first keystroke failed at line \{key1}"
+          failure.val = "first post-refocus keystroke failed at line \{key1}"
           return
         }
         for i = 0
-            i < 200 && main_title.val != "f=1;v=a;e=0;z=0;c=0;p=0"
+            i < 200 && main_title.val != "f=1;v=ab;e=0;z=0;c=0;p=0"
             i = i + 1 {
           @async.sleep(25)
         }
-        if main_title.val != "f=1;v=a;e=0;z=0;c=0;p=0" {
-          failure.val = "first keystroke did not reach input: \{main_title.val}"
+        if main_title.val != "f=1;v=ab;e=0;z=0;c=0;p=0" {
+          failure.val = "first post-refocus keystroke did not reach input: \{main_title.val}"
           return
         }
         // Second GTK top-level refocus verifies repeated refocus (#560).
@@ -376,18 +391,18 @@ async test "Linux CEF input survives repeated refocus, menu shortcuts, and child
           return
         }
         @async.sleep(50)
-        let key2 = linux_send_key(98, 0)
+        let key2 = linux_send_key(99, 0)
         if key2 != 0 {
-          failure.val = "second keystroke failed at line \{key2}"
+          failure.val = "second post-refocus keystroke failed at line \{key2}"
           return
         }
         for i = 0
-            i < 200 && main_title.val != "f=1;v=ab;e=0;z=0;c=0;p=0"
+            i < 200 && main_title.val != "f=1;v=abc;e=0;z=0;c=0;p=0"
             i = i + 1 {
           @async.sleep(25)
         }
-        if main_title.val != "f=1;v=ab;e=0;z=0;c=0;p=0" {
-          failure.val = "second keystroke did not reach input: \{main_title.val}"
+        if main_title.val != "f=1;v=abc;e=0;z=0;c=0;p=0" {
+          failure.val = "second post-refocus keystroke did not reach input: \{main_title.val}"
           return
         }
         // Ctrl+E triggers the native menu command once without typing 'e'.
@@ -397,11 +412,11 @@ async test "Linux CEF input survives repeated refocus, menu shortcuts, and child
           return
         }
         for i = 0
-            i < 200 && main_title.val != "f=1;v=ab;e=1;z=0;c=0;p=0"
+            i < 200 && main_title.val != "f=1;v=abc;e=1;z=0;c=0;p=0"
             i = i + 1 {
           @async.sleep(25)
         }
-        if main_title.val != "f=1;v=ab;e=1;z=0;c=0;p=0" {
+        if main_title.val != "f=1;v=abc;e=1;z=0;c=0;p=0" {
           linux_log_focus_state()
           failure.val = "Ctrl+E did not invoke state.enabled once: \{main_title.val}"
           return
@@ -414,26 +429,26 @@ async test "Linux CEF input survives repeated refocus, menu shortcuts, and child
           return
         }
         for i = 0
-            i < 200 && main_title.val != "f=1;v=ab;e=1;z=1;c=0;p=0"
-            i = i + 1 {
-          @async.sleep(25)
-        }
-        if main_title.val != "f=1;v=ab;e=1;z=1;c=0;p=0" {
-          linux_log_focus_state()
-          failure.val = "Ctrl++ did not invoke state.zoom_in once: \{main_title.val}"
-          return
-        }
-        let key3 = linux_send_key(99, 0)
-        if key3 != 0 {
-          failure.val = "third keystroke failed at line \{key3}"
-          return
-        }
-        for i = 0
             i < 200 && main_title.val != "f=1;v=abc;e=1;z=1;c=0;p=0"
             i = i + 1 {
           @async.sleep(25)
         }
         if main_title.val != "f=1;v=abc;e=1;z=1;c=0;p=0" {
+          linux_log_focus_state()
+          failure.val = "Ctrl++ did not invoke state.zoom_in once: \{main_title.val}"
+          return
+        }
+        let key3 = linux_send_key(100, 0)
+        if key3 != 0 {
+          failure.val = "post-shortcut keystroke failed at line \{key3}"
+          return
+        }
+        for i = 0
+            i < 200 && main_title.val != "f=1;v=abcd;e=1;z=1;c=0;p=0"
+            i = i + 1 {
+          @async.sleep(25)
+        }
+        if main_title.val != "f=1;v=abcd;e=1;z=1;c=0;p=0" {
           failure.val = "post-shortcut state mismatch: \{main_title.val}"
           return
         }
@@ -444,11 +459,11 @@ async test "Linux CEF input survives repeated refocus, menu shortcuts, and child
           return
         }
         for i = 0
-            i < 200 && main_title.val == "f=1;v=abc;e=1;z=1;c=0;p=0"
+            i < 200 && main_title.val == "f=1;v=abcd;e=1;z=1;c=0;p=0"
             i = i + 1 {
           @async.sleep(25)
         }
-        if main_title.val == "f=1;v=abc;e=1;z=1;c=0;p=0" ||
+        if main_title.val == "f=1;v=abcd;e=1;z=1;c=0;p=0" ||
           !main_title.val.has_suffix(";e=1;z=1;c=0;p=0") {
           failure.val = "Ctrl+Z did not undo input: \{main_title.val}"
           return
@@ -460,25 +475,25 @@ async test "Linux CEF input survives repeated refocus, menu shortcuts, and child
           return
         }
         for i = 0
-            i < 200 && main_title.val != "f=1;v=abc;e=1;z=1;c=0;p=0"
+            i < 200 && main_title.val != "f=1;v=abcd;e=1;z=1;c=0;p=0"
             i = i + 1 {
           @async.sleep(25)
         }
-        if main_title.val != "f=1;v=abc;e=1;z=1;c=0;p=0" {
+        if main_title.val != "f=1;v=abcd;e=1;z=1;c=0;p=0" {
           failure.val = "Ctrl+Shift+Z did not redo input: \{main_title.val}"
           return
         }
-        // Copy "abc" from main input, then replace main input with sentinel "m".
+        // Copy "abcd" from main input, then replace main input with sentinel "m".
         if linux_send_key(97, 1) != 0 || linux_send_key(99, 1) != 0 {
           failure.val = "failed to select/copy from main input"
           return
         }
         for i = 0
-            i < 200 && main_title.val != "f=1;v=abc;e=1;z=1;c=1;p=0"
+            i < 200 && main_title.val != "f=1;v=abcd;e=1;z=1;c=1;p=0"
             i = i + 1 {
           @async.sleep(25)
         }
-        if main_title.val != "f=1;v=abc;e=1;z=1;c=1;p=0" {
+        if main_title.val != "f=1;v=abcd;e=1;z=1;c=1;p=0" {
           failure.val = "Ctrl+C did not copy from main input: \{main_title.val}"
           return
         }
@@ -526,6 +541,13 @@ async test "Linux CEF input survives repeated refocus, menu shortcuts, and child
           failure.val = "child view did not become ready: child=\{child_title.val}"
           return
         }
+        @async.sleep(50)
+        let child_click = linux_click_host_point(375, 120)
+        if child_click != 0 {
+          linux_log_focus_state()
+          failure.val = "child click failed at line \{child_click}"
+          return
+        }
         for i = 0
             i < 200 &&
            (
@@ -533,20 +555,12 @@ async test "Linux CEF input survives repeated refocus, menu shortcuts, and child
              !linux_first_view_has_x11_focus()
            )
             i = i + 1 {
-          if i % 10 == 0 {
-            let child_click = linux_click_host_point(375, 120)
-            if child_click != 0 {
-              linux_log_focus_state()
-              failure.val = "child click failed at line \{child_click}"
-              return
-            }
-          }
           @async.sleep(25)
         }
         if !child_title.val.has_prefix("c:f=1;") ||
           !linux_first_view_has_x11_focus() {
           linux_log_focus_state()
-          failure.val = "child input did not gain DOM+X11 focus: \{child_title.val}"
+          failure.val = "child input did not gain DOM+X11 focus after single click: \{child_title.val}"
           return
         }
         let paste_rc = linux_send_key(118, 1)
@@ -555,10 +569,10 @@ async test "Linux CEF input survives repeated refocus, menu shortcuts, and child
           failure.val = "Ctrl+V failed at line \{paste_rc}"
           return
         }
-        for i = 0; i < 200 && child_title.val != "c:f=1;v=abc;p=1"; i = i + 1 {
+        for i = 0; i < 200 && child_title.val != "c:f=1;v=abcd;p=1"; i = i + 1 {
           @async.sleep(25)
         }
-        if child_title.val != "c:f=1;v=abc;p=1" {
+        if child_title.val != "c:f=1;v=abcd;p=1" {
           linux_log_focus_state()
           failure.val = "child input did not receive Ctrl+V paste: main=\{main_title.val} child=\{child_title.val}"
           return
@@ -569,14 +583,17 @@ async test "Linux CEF input survives repeated refocus, menu shortcuts, and child
   })
   app.run()
   assert_eq(failure.val, "")
-  assert_eq(child_title.val, "c:f=1;v=abc;p=1")
+  assert_eq(child_title.val, "c:f=1;v=abcd;p=1")
   assert_eq(main_title.val, "f=1;v=m;e=1;z=1;c=1;p=0")
 }
 
 ///|
+// Keep this GTK X11 focus-changing test under the same dedicated Xvfb opt-in
+// as the XTest scenario so ordinary local desktop runs do not alter the user's
+// X11 keyboard focus.
 #cfg(not(platform="windows"))
 test "Linux frame focus reaches CEF and restores the previously focused view" {
-  if !linux_platform_supported() {
+  if !linux_platform_supported() || !linux_xtest_enabled() {
     return
   }
   assert_eq(linux_browser_focus_test(), 0)
