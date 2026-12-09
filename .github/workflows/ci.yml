@@ -226,7 +226,7 @@ jobs:
           MOONBIT_CLIPBOARD_RUN_INTEGRATION_TESTS: "1"
         run: |
           if [ "${{ matrix.os }}" = "ubuntu-latest" ]; then
-            xvfb-run -a moon test --target native --no-parallelize --diagnostic-limit 80
+            PROTON_RUN_LINUX_XTEST_TESTS=1 xvfb-run -a moon test --target native --no-parallelize --diagnostic-limit 80
           else
             moon test --target native --no-parallelize --diagnostic-limit 80
           fi

@@ -155,6 +155,10 @@ extern "C" fn linux_platform_supported() -> Bool = "proton_test_linux_platform_s
 
 ///|
 #cfg(not(platform="windows"))
+extern "C" fn linux_xtest_enabled() -> Bool = "proton_test_linux_xtest_enabled"
+
+///|
+#cfg(not(platform="windows"))
 extern "C" fn linux_browser_focus_test() -> Int32 = "proton_test_linux_window_browser_focus"
 
 ///|
@@ -188,9 +192,12 @@ extern "C" fn linux_send_key(keysym : Int32, modifiers : Int32) -> Int32 = "prot
 ///|
 // Keep the real-CEF test before GTK-only unit tests so CEF initializes before
 // GTK starts process-global threads, and run a single CEF session per process.
+// Gate XTest pointer/keyboard/clipboard injection behind an opt-in env var so
+// ordinary local desktop `moon test` runs stay non-intrusive while CI enables
+// it inside its dedicated Xvfb display.
 #cfg(not(platform="windows"))
 async test "Linux CEF input survives repeated refocus, menu shortcuts, and child view paste" {
-  if !linux_platform_supported() {
+  if !linux_platform_supported() || !linux_xtest_enabled() {
     return
   }
   let main_page =
@@ -268,7 +275,7 @@ async test "Linux CEF input survives repeated refocus, menu shortcuts, and child
         @proton.view(child_page, x=250, y=0, width=250, height=240),
       ) catch {
         err => {
-          failure.val = "failed to add child view: \{err}"
+          failure.val = "failed to add child view: " + err.message()
           context.handle().close() catch {
             _ => ()
           }

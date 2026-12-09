@@ -1269,6 +1269,11 @@ static Window linux_focus_test_find_gdk_focus_window(Display *display,
 
 int32_t proton_test_linux_platform_supported(void) { return 1; }
 
+int32_t proton_test_linux_xtest_enabled(void) {
+  const char *flag = getenv("PROTON_RUN_LINUX_XTEST_TESTS");
+  return flag != NULL && strcmp(flag, "1") == 0 ? 1 : 0;
+}
+
 /* Real GTK/X11 windows and production Linux focus handlers, with only CEF's
  * browser/host interface substituted. */
 int32_t proton_test_linux_window_browser_focus(void) {
@@ -1923,6 +1928,7 @@ cleanup:
 #include <stdint.h>
 
 int32_t proton_test_linux_platform_supported(void) { return 0; }
+int32_t proton_test_linux_xtest_enabled(void) { return 0; }
 int32_t proton_test_linux_window_browser_focus(void) { return 0; }
 int32_t proton_test_linux_menu_accelerators_and_edit_routing(void) { return 0; }
 int32_t proton_test_linux_browser_ready(void) { return 0; }
