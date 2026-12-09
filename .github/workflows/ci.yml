@@ -193,8 +193,9 @@ jobs:
             if (-not (Test-Path -LiteralPath $installer)) {
               throw "NSIS updater installer was not produced: $installer"
             }
-            if ((Get-Item $installer).VersionInfo.LegalCopyright -cne $notice) {
-              throw "NSIS installer did not preserve the configured copyright"
+            $actual = (Get-Item $installer).VersionInfo.LegalCopyright
+            if ($actual -cne $notice) {
+              throw "NSIS installer copyright mismatch: expected '$notice', got '$actual'"
             }
           }
 

@@ -421,7 +421,7 @@ async fn create_windows_installer(
   }
   let output = @process.run(
     windows_installer_tool,
-    ["/V2", script],
+    ["/V2", "/INPUTCHARSET", "UTF8", script],
     stdout=Collect,
     stderr=DuplicateStdout,
   ) catch {
