@@ -1477,6 +1477,10 @@ cleanup:
     gtk_widget_destroy(window.window);
     linux_focus_test_pump(gdk_display, display);
   }
+  if (display != NULL) {
+    XSetInputFocus(display, PointerRoot, RevertToPointerRoot, CurrentTime);
+    XSync(display, False);
+  }
   proton_browser_registry_destroy(registry);
   return result;
 }
@@ -1861,7 +1865,9 @@ int32_t proton_test_linux_click_host_point(int32_t x, int32_t y) {
   Window child = None;
   CHECK(XTranslateCoordinates(display, host_xid, DefaultRootWindow(display), x,
                               y, &root_x, &root_y, &child));
-  CHECK(xtest.fake_motion_event(display, -1, root_x, root_y, CurrentTime));
+  CHECK(xtest.fake_motion_event(display, DefaultScreen(display), root_x, root_y,
+                                CurrentTime));
+  XSync(display, False);
   CHECK(xtest.fake_button_event(display, 1, True, CurrentTime));
   CHECK(xtest.fake_button_event(display, 1, False, CurrentTime));
   XSync(display, False);
@@ -1878,6 +1884,19 @@ int32_t proton_test_linux_refocus_frame(void) {
   XSync(display, False);
 cleanup:
   return result;
+}
+
+int32_t proton_test_linux_first_view_has_x11_focus(void) {
+  proton_engine_window_t *window = NULL;
+  Display *display = NULL;
+  if (!proton_linux_active_browser_x11(&window, &display, NULL, NULL, NULL)) {
+    return 0;
+  }
+  proton_engine_view_t *view = window->views;
+  if (view == NULL || view->closed || view->xwindow == 0) {
+    return 0;
+  }
+  return proton_engine_x11_window_is_focused(display, (Window)view->xwindow);
 }
 
 int32_t proton_test_linux_browser_has_x11_focus(void) {
@@ -1940,6 +1959,7 @@ int32_t proton_test_linux_click_host_point(int32_t x, int32_t y) {
 }
 int32_t proton_test_linux_refocus_frame(void) { return 0; }
 int32_t proton_test_linux_browser_has_x11_focus(void) { return 0; }
+int32_t proton_test_linux_first_view_has_x11_focus(void) { return 0; }
 int32_t proton_test_linux_send_key(int32_t keysym, int32_t modifiers) {
   (void)keysym;
   (void)modifiers;

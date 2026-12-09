@@ -187,6 +187,10 @@ extern "C" fn linux_browser_has_x11_focus() -> Bool = "proton_test_linux_browser
 
 ///|
 #cfg(not(platform="windows"))
+extern "C" fn linux_first_view_has_x11_focus() -> Bool = "proton_test_linux_first_view_has_x11_focus"
+
+///|
+#cfg(not(platform="windows"))
 extern "C" fn linux_send_key(keysym : Int32, modifiers : Int32) -> Int32 = "proton_test_linux_send_key"
 
 ///|
@@ -310,6 +314,21 @@ async test "Linux CEF input survives repeated refocus, menu shortcuts, and child
           failure.val = "browsers did not become ready: main=\{main_title.val} child=\{child_title.val}"
           return
         }
+        // On bare Xvfb (no window manager), focus the newly mapped top-level
+        // frame so the window is active before clicking the page input.
+        let initial_focus = linux_refocus_frame()
+        if initial_focus != 0 {
+          failure.val = "initial frame activation failed at line \{initial_focus}"
+          return
+        }
+        for i = 0; i < 200 && !linux_browser_has_x11_focus(); i = i + 1 {
+          @async.sleep(25)
+        }
+        if !linux_browser_has_x11_focus() {
+          failure.val = "browser did not receive initial X11 focus"
+          return
+        }
+        @async.sleep(50)
         let click_rc = linux_click_host_point(120, 120)
         if click_rc != 0 {
           failure.val = "main click failed at line \{click_rc}"
@@ -486,11 +505,18 @@ async test "Linux CEF input survives repeated refocus, menu shortcuts, and child
           failure.val = "child click failed at line \{child_click}"
           return
         }
-        for i = 0; i < 200 && !child_title.val.has_prefix("c:f=1;"); i = i + 1 {
+        for i = 0
+            i < 200 &&
+           (
+             !child_title.val.has_prefix("c:f=1;") ||
+             !linux_first_view_has_x11_focus()
+           )
+            i = i + 1 {
           @async.sleep(25)
         }
-        if !child_title.val.has_prefix("c:f=1;") {
-          failure.val = "child input did not gain focus: \{child_title.val}"
+        if !child_title.val.has_prefix("c:f=1;") ||
+          !linux_first_view_has_x11_focus() {
+          failure.val = "child input did not gain DOM+X11 focus: \{child_title.val}"
           return
         }
         let paste_rc = linux_send_key(118, 1)
