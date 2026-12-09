@@ -1,5 +1,9 @@
 # Release Notes
 
+## Unreleased
+
+Set `package.copyright` in `proton.project.json` to include your copyright notice in the Windows NSIS installer’s file properties.
+
 ## 0.11.4
 
 After an unclean exit, relaunching a Proton app with a persistent profile no longer opens an extra Chromium window. Cookies and site storage are preserved.

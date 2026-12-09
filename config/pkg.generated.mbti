@@ -125,6 +125,7 @@ pub struct HttpUrl {
 pub(all) struct PackageConfig {
   product_name : String
   version : String
+  copyright : String?
   formats : Array[String]
   icons : Array[String]
   prepare : String?
@@ -136,7 +137,7 @@ pub(all) struct PackageConfig {
   minimum_system_version : String?
   nsis_install_mode : String?
 }
-pub fn PackageConfig::PackageConfig(String, String, formats? : Array[String], icons? : Array[String], prepare? : String?, resources? : Array[String], sign? : SignConfig?, url_schemes? : Array[String], document_types? : Array[DocumentType], output? : String, minimum_system_version? : String?, nsis_install_mode? : String?) -> Self
+pub fn PackageConfig::PackageConfig(String, String, copyright? : String, formats? : Array[String], icons? : Array[String], prepare? : String?, resources? : Array[String], sign? : SignConfig?, url_schemes? : Array[String], document_types? : Array[DocumentType], output? : String, minimum_system_version? : String?, nsis_install_mode? : String?) -> Self
 pub fn PackageConfig::equal(Self, Self) -> Bool
 pub fn PackageConfig::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn PackageConfig::not_equal(Self, Self) -> Bool

@@ -194,6 +194,7 @@ pub struct PackageSpec {
   product_name : String
   identifier : String
   version : String
+  copyright : String?
   formats : Array[PackageFormat]
   output : String
   payloads : Array[Payload]
@@ -205,7 +206,7 @@ pub struct PackageSpec {
   sign : Bool
   notarize : Bool
 }
-pub fn PackageSpec::PackageSpec(String, String, String, String, Array[PackageFormat], String, payloads? : Array[Payload], icons? : Array[String], url_schemes? : Array[String], document_types? : Array[DocumentType], macos_minimum_system_version? : String, nsis_install_mode? : NsisInstallMode, sign? : Bool, notarize? : Bool) -> Self
+pub fn PackageSpec::PackageSpec(String, String, String, String, Array[PackageFormat], String, copyright? : String, payloads? : Array[Payload], icons? : Array[String], url_schemes? : Array[String], document_types? : Array[DocumentType], macos_minimum_system_version? : String, nsis_install_mode? : NsisInstallMode, sign? : Bool, notarize? : Bool) -> Self
 pub fn PackageSpec::equal(Self, Self) -> Bool
 pub fn PackageSpec::not_equal(Self, Self) -> Bool
 pub fn PackageSpec::to_repr(Self) -> @debug.Repr
