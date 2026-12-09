@@ -106,67 +106,17 @@ int proton_engine_x11_window_is_focused(Display *display,
                                                  browser_window);
 }
 
-static int proton_engine_window_x11_target_is_frame(
-    proton_engine_window_t *window, Display *display, Window target) {
-  if (window == NULL || window->headless || window->window == NULL ||
-      display == NULL || target == None || target == PointerRoot) {
+static int proton_engine_window_x11_target_is_cached_frame(
+    const proton_engine_window_t *window, Window target) {
+  if (window == NULL || target == None || target == PointerRoot) {
     return 0;
   }
-  GdkWindow *top_gdk_window = gtk_widget_get_window(window->window);
-  if (top_gdk_window == NULL || !GDK_IS_X11_WINDOW(top_gdk_window)) {
-    return 0;
-  }
-  const Window top_xid = GDK_WINDOW_XID(top_gdk_window);
-  if (target == top_xid) {
-    return 1;
-  }
-  GdkWindow *host_gdk_window = window->browser_host != NULL
-                                   ? gtk_widget_get_window(window->browser_host)
-                                   : NULL;
-  const Window host_xid =
-      (host_gdk_window != NULL && GDK_IS_X11_WINDOW(host_gdk_window))
-          ? GDK_WINDOW_XID(host_gdk_window)
-          : None;
-  if (host_xid != None && target == host_xid) {
-    return 1;
-  }
-  GdkDisplay *gdk_display = gdk_x11_lookup_xdisplay(display);
-  if (gdk_display != NULL) {
-    gdk_x11_display_error_trap_push(gdk_display);
-  }
-  int is_frame = 0;
-  Window current = target;
-  while (current != None) {
-    Window root = None;
-    Window parent = None;
-    Window *children = NULL;
-    unsigned int child_count = 0;
-    const int queried = XQueryTree(display, current, &root, &parent, &children,
-                                   &child_count);
-    if (children != NULL) {
-      XFree(children);
-    }
-    if (!queried || parent == None || parent == current) {
-      break;
-    }
-    if (host_xid != None && parent == host_xid) {
-      // Descendants of browser_host are CEF main or child-view browsers.
-      is_frame = 0;
-      break;
-    }
-    if (parent == top_xid) {
-      is_frame = 1;
-      break;
-    }
-    current = parent;
-  }
-  if (gdk_display != NULL) {
-    XSync(display, False);
-    if (gdk_x11_display_error_trap_pop(gdk_display) != 0) {
-      is_frame = 0;
-    }
-  }
-  return is_frame;
+  return (window->x11_top_window != None &&
+          target == window->x11_top_window) ||
+         (window->x11_browser_host_window != None &&
+          target == window->x11_browser_host_window) ||
+         (window->x11_gdk_focus_window != None &&
+          target == window->x11_gdk_focus_window);
 }
 
 void proton_engine_window_configure_x11_focus(proton_engine_window_t *window) {
@@ -183,6 +133,17 @@ void proton_engine_window_configure_x11_focus(proton_engine_window_t *window) {
     return;
   }
   const Window top_xid = GDK_WINDOW_XID(top_gdk_window);
+  GdkWindow *host_gdk_window = window->browser_host != NULL
+                                   ? gtk_widget_get_window(window->browser_host)
+                                   : NULL;
+  const Window host_xid =
+      (host_gdk_window != NULL && GDK_IS_X11_WINDOW(host_gdk_window))
+          ? GDK_WINDOW_XID(host_gdk_window)
+          : None;
+  window->x11_top_window = top_xid;
+  window->x11_browser_host_window = host_xid;
+  window->x11_gdk_focus_window = None;
+
   const Window overlay_input_xid =
       window->overlay_input_window != NULL &&
               GDK_IS_X11_WINDOW(window->overlay_input_window)
@@ -228,24 +189,28 @@ void proton_engine_window_configure_x11_focus(proton_engine_window_t *window) {
     XSelectInput(display, top_xid, attributes.your_event_mask | FocusChangeMask);
   }
 
-  // Also ensure core FocusChangeMask on GDK's 1x1 InputOnly focus window so
-  // focus placed there by gtk_window_present() or a WM still reaches our filter.
+  // Record GDK's 1x1 InputOnly focus window and ensure core FocusChangeMask so
+  // focus placed there by gtk_window_present() or a WM still reaches our filter
+  // without walking the X11 window tree on unrelated events.
   Window root = None;
   Window parent = None;
   Window *children = NULL;
   unsigned int child_count = 0;
   if (XQueryTree(display, top_xid, &root, &parent, &children, &child_count)) {
     for (unsigned int i = 0; i < child_count; i++) {
-      if (children[i] == overlay_input_xid) {
+      if (children[i] == overlay_input_xid || children[i] == host_xid) {
         continue;
       }
       XWindowAttributes child_attributes;
       if (XGetWindowAttributes(display, children[i], &child_attributes) &&
           child_attributes.class == InputOnly &&
-          child_attributes.width == 1 && child_attributes.height == 1 &&
-          (child_attributes.your_event_mask & FocusChangeMask) == 0) {
-        XSelectInput(display, children[i],
-                     child_attributes.your_event_mask | FocusChangeMask);
+          child_attributes.width == 1 && child_attributes.height == 1) {
+        window->x11_gdk_focus_window = children[i];
+        if ((child_attributes.your_event_mask & FocusChangeMask) == 0) {
+          XSelectInput(display, children[i],
+                       child_attributes.your_event_mask | FocusChangeMask);
+        }
+        break;
       }
     }
     if (children != NULL) {
@@ -345,6 +310,29 @@ void proton_engine_window_restore_browser_focus(
   if (browser != NULL) {
     cef_browser_host_t *host = browser->get_host(browser);
     if (host != NULL) {
+      // Chrome child windows on Linux are hosted via Views without CefWindowX11,
+      // so SetFocus(true) alone may leave X11 input focus on the GTK frame on
+      // repeated refocuses. Explicitly transfer X11 focus when viewable, then
+      // notify CEF so WebContents and IME state stay synchronized.
+      if (!window->headless) {
+        const Window browser_xid = (Window)host->get_window_handle(host);
+        GdkWindow *top_gdk_window = gtk_widget_get_window(window->window);
+        if (browser_xid != None && top_gdk_window != NULL &&
+            GDK_IS_X11_WINDOW(top_gdk_window)) {
+          GdkDisplay *gdk_display = gdk_window_get_display(top_gdk_window);
+          Display *display = GDK_WINDOW_XDISPLAY(top_gdk_window);
+          if (gdk_display != NULL && display != NULL) {
+            gdk_x11_display_error_trap_push(gdk_display);
+            XWindowAttributes browser_attrs;
+            if (XGetWindowAttributes(display, browser_xid, &browser_attrs) &&
+                browser_attrs.map_state == IsViewable) {
+              XSetInputFocus(display, browser_xid, RevertToParent, CurrentTime);
+            }
+            XSync(display, False);
+            gdk_x11_display_error_trap_pop_ignored(gdk_display);
+          }
+        }
+      }
       host->set_focus(host, 1);
       host->base.release((cef_base_ref_counted_t *)host);
     }
@@ -363,10 +351,13 @@ void proton_engine_window_forward_frame_focus(proton_engine_window_t *window) {
   if (display == NULL) {
     return;
   }
+  if (window->x11_top_window == None || window->x11_gdk_focus_window == None) {
+    proton_engine_window_configure_x11_focus(window);
+  }
   Window focused = None;
   int revert_to = RevertToNone;
   XGetInputFocus(display, &focused, &revert_to);
-  if (!proton_engine_window_x11_target_is_frame(window, display, focused)) {
+  if (!proton_engine_window_x11_target_is_cached_frame(window, focused)) {
     return;
   }
   proton_engine_window_restore_browser_focus(window);
@@ -387,8 +378,9 @@ static GdkFilterReturn proton_engine_window_focus_x11_filter(
       detail == NotifyVirtual || detail == NotifyNonlinearVirtual) {
     return GDK_FILTER_CONTINUE;
   }
-  if (!proton_engine_window_x11_target_is_frame(
-          window, native_event->xfocus.display, native_event->xfocus.window)) {
+  // Reject unrelated windows using cached XIDs before making any X11 call.
+  if (!proton_engine_window_x11_target_is_cached_frame(
+          window, native_event->xfocus.window)) {
     return GDK_FILTER_CONTINUE;
   }
   proton_engine_window_forward_frame_focus(window);
@@ -430,11 +422,17 @@ void proton_engine_window_install_focus_handlers(
 }
 
 void proton_engine_window_detach_focus_filter(proton_engine_window_t *window) {
-  if (window == NULL || !window->focus_filter_installed) {
+  if (window == NULL) {
     return;
   }
-  gdk_window_remove_filter(NULL, proton_engine_window_focus_x11_filter, window);
-  window->focus_filter_installed = 0;
+  if (window->focus_filter_installed) {
+    gdk_window_remove_filter(NULL, proton_engine_window_focus_x11_filter,
+                             window);
+    window->focus_filter_installed = 0;
+  }
+  window->x11_top_window = None;
+  window->x11_browser_host_window = None;
+  window->x11_gdk_focus_window = None;
 }
 
 static int32_t g_native_theme_published = 0;

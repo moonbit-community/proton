@@ -1,5 +1,9 @@
 # Release Notes
 
+## Unreleased
+
+Linux windows on X11 and Xwayland desktops (including GNOME Wayland sessions) now forward native frame focus to the active page or child view. Clicking inside a page or switching back to the window keeps keyboard input reaching web content, while native menu bar shortcuts continue to work while the page has focus.
+
 ## 0.11.3
 
 Proton builds with MoonBit 0.1.20261207. On the JavaScript target, a pending `Client::invoke` resumes when the command reply arrives.

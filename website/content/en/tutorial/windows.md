@@ -74,4 +74,6 @@ Set `WindowConfig.close_handler` for an asynchronous close decision: return `Win
 
 Native window decorations and available controls differ across platforms. Check the [window API](https://github.com/moonbit-community/proton/blob/0f2a36eb8adeead9a29dce4f02ed66e75bb9915b/proton/pkg.generated.mbti) before relying on platform-specific methods. Keep frontend titlebar layout and native configuration together when using an overlay titlebar.
 
+On Linux desktops (including Wayland sessions running through Xwayland, such as GNOME), Proton forwards native window-frame focus to the active main page or child view so keyboard input continues to reach the page across clicks and window reactivation, while keeping native menu bar shortcuts active.
+
 A secondary page is also a separate capability target. Grant only the host operations it needs; see [native capabilities](capabilities.md).

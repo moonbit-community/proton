@@ -1063,12 +1063,14 @@ cleanup:
 
 #elif defined(__linux__)
 
+#include <dlfcn.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include <gdk/gdkx.h>
 #include <gtk/gtk.h>
 #include <X11/Xlib.h>
+#include <X11/keysym.h>
 
 #include "../../src/engine/cef_linux/linux_internal.h"
 
@@ -1135,9 +1137,9 @@ static void CEF_CALLBACK linux_focus_test_set_focus(cef_browser_host_t *self,
                                                     int focus) {
   linux_focus_test_host_t *host = (linux_focus_test_host_t *)self;
   if (focus) {
+    // Intentionally do not call XSetInputFocus here: production code must
+    // transfer X11 focus itself even when CEF's Chrome child path skips it.
     host->focus_calls++;
-    XSetInputFocus(host->display, host->content, RevertToParent, CurrentTime);
-    XSync(host->display, False);
   }
 }
 
@@ -1334,10 +1336,14 @@ int32_t proton_test_linux_window_browser_focus(void) {
   CHECK(main_browser.host.focus_calls == 2);
   CHECK(linux_focus_test_get_input_focus(display) == main_content);
 
-  // Focus landing on GDK's 1x1 focus window must also forward to the browser.
+  // Focus landing on GDK's 1x1 focus window must also forward to the browser,
+  // and cached XIDs must match the frame windows.
   Window gdk_focus_window =
       linux_focus_test_find_gdk_focus_window(display, top_xid, host_xid);
   CHECK(gdk_focus_window != None);
+  CHECK(window.x11_top_window == top_xid);
+  CHECK(window.x11_browser_host_window == host_xid);
+  CHECK(window.x11_gdk_focus_window == gdk_focus_window);
   XSetInputFocus(display, gdk_focus_window, RevertToParent, CurrentTime);
   linux_focus_test_pump(gdk_display, display);
   CHECK(main_browser.host.focus_calls == 3);
@@ -1421,6 +1427,203 @@ cleanup:
     linux_focus_test_pump(gdk_display, display);
   }
   proton_browser_registry_destroy(registry);
+  return result;
+}
+
+typedef Bool (*proton_xtest_query_extension_fn)(Display *, int *, int *, int *,
+                                                int *);
+typedef int (*proton_xtest_fake_key_event_fn)(Display *, unsigned int, Bool,
+                                              unsigned long);
+typedef int (*proton_xtest_fake_button_event_fn)(Display *, unsigned int, Bool,
+                                                 unsigned long);
+typedef int (*proton_xtest_fake_motion_event_fn)(Display *, int, int, int,
+                                                 unsigned long);
+
+typedef struct {
+  int loaded;
+  int available;
+  proton_xtest_query_extension_fn query_extension;
+  proton_xtest_fake_key_event_fn fake_key_event;
+  proton_xtest_fake_button_event_fn fake_button_event;
+  proton_xtest_fake_motion_event_fn fake_motion_event;
+} proton_linux_xtest_api_t;
+
+static int proton_linux_load_xtest(Display *display,
+                                   proton_linux_xtest_api_t *out) {
+  static proton_linux_xtest_api_t cached = {0};
+  if (display == NULL || out == NULL) {
+    return 0;
+  }
+  if (!cached.loaded) {
+    cached.loaded = 1;
+    void *handle = dlopen("libXtst.so.6", RTLD_LAZY);
+    if (handle == NULL) {
+      handle = dlopen("libXtst.so", RTLD_LAZY);
+    }
+    if (handle != NULL) {
+      cached.query_extension = (proton_xtest_query_extension_fn)dlsym(
+          handle, "XTestQueryExtension");
+      cached.fake_key_event =
+          (proton_xtest_fake_key_event_fn)dlsym(handle, "XTestFakeKeyEvent");
+      cached.fake_button_event = (proton_xtest_fake_button_event_fn)dlsym(
+          handle, "XTestFakeButtonEvent");
+      cached.fake_motion_event = (proton_xtest_fake_motion_event_fn)dlsym(
+          handle, "XTestFakeMotionEvent");
+      int event_base = 0;
+      int error_base = 0;
+      int major = 0;
+      int minor = 0;
+      if (cached.query_extension != NULL && cached.fake_key_event != NULL &&
+          cached.fake_button_event != NULL &&
+          cached.fake_motion_event != NULL &&
+          cached.query_extension(display, &event_base, &error_base, &major,
+                                 &minor)) {
+        cached.available = 1;
+      }
+    }
+  }
+  *out = cached;
+  return cached.available;
+}
+
+static int proton_linux_active_browser_x11(proton_engine_window_t **out_window,
+                                           Display **out_display,
+                                           Window *out_top_xid,
+                                           Window *out_host_xid,
+                                           Window *out_browser_xid) {
+  proton_engine_window_t *window = proton_engine_windows_head();
+  if (window == NULL || window->headless || window->window == NULL ||
+      window->browser_host == NULL) {
+    return 0;
+  }
+  cef_browser_t *browser = proton_engine_window_browser(window);
+  if (browser == NULL) {
+    return 0;
+  }
+  GdkWindow *top_gdk = gtk_widget_get_window(window->window);
+  GdkWindow *host_gdk = gtk_widget_get_window(window->browser_host);
+  if (top_gdk == NULL || host_gdk == NULL || !GDK_IS_X11_WINDOW(top_gdk) ||
+      !GDK_IS_X11_WINDOW(host_gdk)) {
+    return 0;
+  }
+  Display *display = GDK_WINDOW_XDISPLAY(top_gdk);
+  if (display == NULL) {
+    return 0;
+  }
+  cef_browser_host_t *host = browser->get_host(browser);
+  if (host == NULL) {
+    return 0;
+  }
+  Window browser_xid = (Window)host->get_window_handle(host);
+  host->base.release(&host->base);
+  if (browser_xid == None) {
+    return 0;
+  }
+  if (out_window != NULL) *out_window = window;
+  if (out_display != NULL) *out_display = display;
+  if (out_top_xid != NULL) *out_top_xid = GDK_WINDOW_XID(top_gdk);
+  if (out_host_xid != NULL) *out_host_xid = GDK_WINDOW_XID(host_gdk);
+  if (out_browser_xid != NULL) *out_browser_xid = browser_xid;
+  return 1;
+}
+
+int32_t proton_test_linux_browser_ready(void) {
+  proton_engine_window_t *window = NULL;
+  Display *display = NULL;
+  Window top_xid = None;
+  Window host_xid = None;
+  Window browser_xid = None;
+  if (!proton_linux_active_browser_x11(&window, &display, &top_xid, &host_xid,
+                                       &browser_xid)) {
+    return 0;
+  }
+  GdkDisplay *gdk_display = gdk_x11_lookup_xdisplay(display);
+  if (gdk_display != NULL) {
+    gdk_x11_display_error_trap_push(gdk_display);
+  }
+  XWindowAttributes host_attrs = {0};
+  XWindowAttributes browser_attrs = {0};
+  int ready = XGetWindowAttributes(display, host_xid, &host_attrs) &&
+              XGetWindowAttributes(display, browser_xid, &browser_attrs) &&
+              host_attrs.map_state == IsViewable &&
+              browser_attrs.map_state == IsViewable && host_attrs.width > 0 &&
+              host_attrs.height > 0 && browser_attrs.width > 0 &&
+              browser_attrs.height > 0;
+  if (gdk_display != NULL) {
+    XSync(display, False);
+    if (gdk_x11_display_error_trap_pop(gdk_display) != 0) {
+      ready = 0;
+    }
+  }
+  return ready;
+}
+
+int32_t proton_test_linux_click_browser_center(void) {
+  int result = 0;
+  Display *display = NULL;
+  Window host_xid = None;
+  CHECK(proton_linux_active_browser_x11(NULL, &display, NULL, &host_xid, NULL));
+  proton_linux_xtest_api_t xtest = {0};
+  CHECK(proton_linux_load_xtest(display, &xtest));
+  XWindowAttributes host_attrs = {0};
+  CHECK(XGetWindowAttributes(display, host_xid, &host_attrs));
+  CHECK(host_attrs.width > 0 && host_attrs.height > 0);
+  int root_x = 0;
+  int root_y = 0;
+  Window child = None;
+  CHECK(XTranslateCoordinates(display, host_xid, DefaultRootWindow(display),
+                              host_attrs.width / 2, host_attrs.height / 2,
+                              &root_x, &root_y, &child));
+  CHECK(xtest.fake_motion_event(display, -1, root_x, root_y, CurrentTime));
+  CHECK(xtest.fake_button_event(display, 1, True, CurrentTime));
+  CHECK(xtest.fake_button_event(display, 1, False, CurrentTime));
+  XSync(display, False);
+cleanup:
+  return result;
+}
+
+int32_t proton_test_linux_refocus_frame(void) {
+  int result = 0;
+  Display *display = NULL;
+  Window top_xid = None;
+  CHECK(proton_linux_active_browser_x11(NULL, &display, &top_xid, NULL, NULL));
+  XSetInputFocus(display, top_xid, RevertToParent, CurrentTime);
+  XSync(display, False);
+cleanup:
+  return result;
+}
+
+int32_t proton_test_linux_browser_has_x11_focus(void) {
+  Display *display = NULL;
+  Window browser_xid = None;
+  if (!proton_linux_active_browser_x11(NULL, &display, NULL, NULL,
+                                       &browser_xid)) {
+    return 0;
+  }
+  return proton_engine_x11_window_is_focused(display, browser_xid);
+}
+
+int32_t proton_test_linux_send_key(int32_t keysym, int32_t control) {
+  int result = 0;
+  Display *display = NULL;
+  CHECK(proton_linux_active_browser_x11(NULL, &display, NULL, NULL, NULL));
+  proton_linux_xtest_api_t xtest = {0};
+  CHECK(proton_linux_load_xtest(display, &xtest));
+  KeyCode key_code = XKeysymToKeycode(display, (KeySym)keysym);
+  CHECK(key_code != 0);
+  KeyCode ctrl_code = 0;
+  if (control != 0) {
+    ctrl_code = XKeysymToKeycode(display, XK_Control_L);
+    CHECK(ctrl_code != 0);
+    CHECK(xtest.fake_key_event(display, ctrl_code, True, CurrentTime));
+  }
+  CHECK(xtest.fake_key_event(display, key_code, True, CurrentTime));
+  CHECK(xtest.fake_key_event(display, key_code, False, CurrentTime));
+  if (control != 0) {
+    CHECK(xtest.fake_key_event(display, ctrl_code, False, CurrentTime));
+  }
+  XSync(display, False);
+cleanup:
   return result;
 }
 

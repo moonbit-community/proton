@@ -25,6 +25,7 @@
 #include "include/capi/cef_download_handler_capi.h"
 #include "include/capi/cef_find_handler_capi.h"
 #include "include/capi/cef_focus_handler_capi.h"
+#include "include/capi/cef_keyboard_handler_capi.h"
 #include "include/capi/cef_frame_capi.h"
 #include "include/capi/cef_life_span_handler_capi.h"
 #include "include/capi/cef_load_handler_capi.h"
@@ -62,6 +63,11 @@ typedef struct {
 } proton_engine_focus_handler_t;
 
 typedef struct {
+  cef_keyboard_handler_t handler;
+  proton_engine_ref_counted_t refs;
+} proton_engine_keyboard_handler_t;
+
+typedef struct {
   cef_print_handler_t handler;
   proton_engine_ref_counted_t refs;
 } proton_engine_print_handler_t;
@@ -84,6 +90,7 @@ static proton_engine_request_handler_t g_request_handler;
 static proton_engine_download_handler_t g_download_handler;
 static proton_engine_find_handler_t g_find_handler;
 static proton_engine_focus_handler_t g_focus_handler;
+static proton_engine_keyboard_handler_t g_keyboard_handler;
 static proton_engine_print_handler_t g_print_handler;
 static proton_engine_permission_handler_t g_permission_handler;
 static proton_engine_render_handler_t g_render_handler;
@@ -481,6 +488,34 @@ proton_engine_client_get_focus_handler(cef_client_t *self) {
   return &g_focus_handler.handler;
 }
 
+static int CEF_CALLBACK proton_engine_on_pre_key_event(
+    cef_keyboard_handler_t *self,
+    cef_browser_t *browser,
+    const cef_key_event_t *event,
+    cef_event_handle_t os_event,
+    int *is_keyboard_shortcut) {
+  (void)self;
+  (void)os_event;
+  (void)is_keyboard_shortcut;
+  proton_engine_window_t *window = proton_engine_window_lookup_browser(browser);
+  if (window == NULL) {
+    proton_engine_view_t *view =
+        proton_engine_window_lookup_view_browser(browser);
+    if (view != NULL) {
+      window = view->window;
+    }
+  }
+  return proton_engine_window_activate_menu_key(window, event);
+}
+
+static cef_keyboard_handler_t *CEF_CALLBACK
+proton_engine_client_get_keyboard_handler(cef_client_t *self) {
+  (void)self;
+  g_keyboard_handler.handler.base.add_ref(
+      (cef_base_ref_counted_t *)&g_keyboard_handler.handler);
+  return &g_keyboard_handler.handler;
+}
+
 static cef_size_t CEF_CALLBACK proton_engine_get_pdf_paper_size(
     cef_print_handler_t *self, cef_browser_t *browser,
     int device_units_per_inch) {
@@ -662,6 +697,11 @@ void proton_engine_init_handlers(void) {
       (cef_base_ref_counted_t *)&g_focus_handler.handler.base,
       sizeof(g_focus_handler.handler), &g_focus_handler.refs);
   g_focus_handler.handler.on_got_focus = proton_engine_on_got_focus;
+
+  proton_engine_init_ref_counted(
+      (cef_base_ref_counted_t *)&g_keyboard_handler.handler.base,
+      sizeof(g_keyboard_handler.handler), &g_keyboard_handler.refs);
+  g_keyboard_handler.handler.on_pre_key_event = proton_engine_on_pre_key_event;
 
   proton_engine_init_ref_counted(
       (cef_base_ref_counted_t *)&g_print_handler.handler.base,
@@ -935,6 +975,8 @@ proton_engine_client_t *proton_engine_client_create(
       proton_engine_client_get_download_handler;
   client->client.get_find_handler = proton_engine_client_get_find_handler;
   client->client.get_focus_handler = proton_engine_client_get_focus_handler;
+  client->client.get_keyboard_handler =
+      proton_engine_client_get_keyboard_handler;
   client->client.get_print_handler = proton_engine_client_get_print_handler;
   client->client.get_permission_handler =
       proton_engine_client_get_permission_handler;

@@ -297,6 +297,8 @@ A view declaration sets initial geometry; it does not provide automatic layout. 
 
 `WindowThemePreference` controls a window's theme; `system_appearance()` reports system appearance. These are separate concerns. Titlebar styles and native controls differ by platform. Traffic-light positioning applies to macOS; the frontend layout must account for native controls when using an overlay titlebar.
 
+On Linux desktops (including Xwayland sessions such as GNOME Wayland), native frame focus is forwarded to the active main page or child view so text entry and keyboard navigation reach web content while native menu bar shortcuts remain active.
+
 `TitlebarStyle::Overlay` is available on macOS, Windows and Linux. In an overlay page, `await window.__MoonBit__.getTitlebarArea()` returns the usable titlebar area as `{ x, y, width, height }` in CSS pixels, or `null` when unavailable. Query it during layout and after resizing; the application applies the result to its CSS. Interactive controls inside draggable regions need `-webkit-app-region: no-drag`.
 
 ### Custom titlebar overlay on Windows

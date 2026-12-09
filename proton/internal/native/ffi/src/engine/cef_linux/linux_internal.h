@@ -31,6 +31,7 @@
 #include "include/capi/cef_drag_handler_capi.h"
 #include "include/capi/cef_download_handler_capi.h"
 #include "include/capi/cef_focus_handler_capi.h"
+#include "include/capi/cef_keyboard_handler_capi.h"
 #include "include/capi/cef_life_span_handler_capi.h"
 #include "include/capi/cef_load_handler_capi.h"
 #include "include/capi/cef_permission_handler_capi.h"
@@ -123,6 +124,9 @@ struct proton_engine_window {
   int last_drag_click_x;
   int last_drag_click_y;
   GdkWindow *overlay_input_window;
+  Window x11_top_window;
+  Window x11_browser_host_window;
+  Window x11_gdk_focus_window;
   uint64_t focused_view_id;
   int focus_filter_installed;
   int closed;
@@ -149,6 +153,8 @@ void proton_engine_window_forward_frame_focus(proton_engine_window_t *window);
 void proton_engine_window_restore_browser_focus(
     proton_engine_window_t *window);
 void proton_engine_window_note_browser_focus(cef_browser_t *browser);
+int proton_engine_window_activate_menu_key(proton_engine_window_t *window,
+                                           const cef_key_event_t *event);
 
 cef_life_span_handler_t *CEF_CALLBACK
 proton_engine_client_get_life_span_handler(cef_client_t *self);

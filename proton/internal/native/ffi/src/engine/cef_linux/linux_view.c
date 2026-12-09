@@ -289,6 +289,9 @@ static proton_engine_client_t *proton_engine_view_client_create(
   client->client.get_focus_handler = window_client != NULL
                                          ? window_client->get_focus_handler
                                          : NULL;
+  client->client.get_keyboard_handler = window_client != NULL
+                                            ? window_client->get_keyboard_handler
+                                            : NULL;
   client->client.get_request_handler = window_client != NULL
                                            ? window_client->get_request_handler
                                            : NULL;

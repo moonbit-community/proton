@@ -5,6 +5,8 @@
 #include "../../proton_event.h"
 #include "../cef_common/message.h"
 
+#include <gdk/gdkkeysyms.h>
+
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -551,6 +553,98 @@ int32_t proton_engine_window_popup_menu(
                          gtk_widget_get_window(window->browser_host), &anchor,
                          GDK_GRAVITY_NORTH_WEST, GDK_GRAVITY_NORTH_WEST, NULL);
   return PROTON_OK;
+}
+
+static guint proton_linux_keyval_from_cef_event(GdkDisplay *gdk_display,
+                                                const cef_key_event_t *event) {
+  if (event == NULL) {
+    return 0;
+  }
+  if (event->unmodified_character >= 0x20) {
+    guint keyval = gdk_unicode_to_keyval((guint32)event->unmodified_character);
+    if (keyval != 0) {
+      return gdk_keyval_to_lower(keyval);
+    }
+  }
+  if (event->native_key_code > 0 && event->native_key_code <= 255 &&
+      gdk_display != NULL) {
+    GdkKeymap *keymap = gdk_keymap_get_for_display(gdk_display);
+    guint keyval = 0;
+    if (keymap != NULL &&
+        gdk_keymap_translate_keyboard_state(
+            keymap, (guint)event->native_key_code, (GdkModifierType)0, 0,
+            &keyval, NULL, NULL, NULL) &&
+        keyval != 0) {
+      return gdk_keyval_to_lower(keyval);
+    }
+  }
+  if (event->native_key_code >= 0xff00) {
+    return (guint)event->native_key_code;
+  }
+  if ((event->windows_key_code >= 'A' && event->windows_key_code <= 'Z') ||
+      (event->windows_key_code >= '0' && event->windows_key_code <= '9')) {
+    return gdk_keyval_to_lower((guint)event->windows_key_code);
+  }
+  if (event->windows_key_code >= 0x70 && event->windows_key_code <= 0x7B) {
+    return (guint)(GDK_KEY_F1 + (event->windows_key_code - 0x70));
+  }
+  switch (event->windows_key_code) {
+  case 0x08:
+    return GDK_KEY_BackSpace;
+  case 0x09:
+    return GDK_KEY_Tab;
+  case 0x0D:
+    return GDK_KEY_Return;
+  case 0x1B:
+    return GDK_KEY_Escape;
+  case 0x20:
+    return GDK_KEY_space;
+  case 0x2E:
+    return GDK_KEY_Delete;
+  default:
+    return 0;
+  }
+}
+
+int proton_engine_window_activate_menu_key(proton_engine_window_t *window,
+                                           const cef_key_event_t *event) {
+  if (window == NULL || window->headless || window->window == NULL ||
+      window->menu_accel_group == NULL || event == NULL) {
+    return 0;
+  }
+  if (event->type != KEYEVENT_RAWKEYDOWN) {
+    return 0;
+  }
+  GdkModifierType modifiers = 0;
+  if ((event->modifiers & EVENTFLAG_CONTROL_DOWN) != 0) {
+    modifiers |= GDK_CONTROL_MASK;
+  }
+  if ((event->modifiers & EVENTFLAG_SHIFT_DOWN) != 0) {
+    modifiers |= GDK_SHIFT_MASK;
+  }
+  if ((event->modifiers & EVENTFLAG_ALT_DOWN) != 0) {
+    modifiers |= GDK_MOD1_MASK;
+  }
+  if ((event->modifiers & EVENTFLAG_COMMAND_DOWN) != 0) {
+    modifiers |= GDK_SUPER_MASK;
+  }
+  if ((modifiers & (GDK_CONTROL_MASK | GDK_MOD1_MASK | GDK_SUPER_MASK)) == 0) {
+    return 0;
+  }
+  GdkWindow *top_gdk_window = gtk_widget_get_window(window->window);
+  GdkDisplay *gdk_display = top_gdk_window != NULL
+                                ? gdk_window_get_display(top_gdk_window)
+                                : gdk_display_get_default();
+  const guint keyval = proton_linux_keyval_from_cef_event(gdk_display, event);
+  if (keyval == 0) {
+    return 0;
+  }
+  modifiers &= gtk_accelerator_get_default_mod_mask();
+  if (!gtk_accel_groups_activate(G_OBJECT(window->window), keyval, modifiers)) {
+    return 0;
+  }
+  proton_engine_signal_wait_source(PROTON_WAIT_EVENT | PROTON_WAIT_PLATFORM);
+  return 1;
 }
 
 #endif
