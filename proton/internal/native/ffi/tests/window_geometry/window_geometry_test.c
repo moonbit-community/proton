@@ -1267,6 +1267,8 @@ static Window linux_focus_test_find_gdk_focus_window(Display *display,
   return found;
 }
 
+int32_t proton_test_linux_platform_supported(void) { return 1; }
+
 /* Real GTK/X11 windows and production Linux focus handlers, with only CEF's
  * browser/host interface substituted. */
 int32_t proton_test_linux_window_browser_focus(void) {
@@ -1862,30 +1864,6 @@ cleanup:
   return result;
 }
 
-int32_t proton_test_linux_click_browser_center(void) {
-  int result = 0;
-  Display *display = NULL;
-  Window host_xid = None;
-  CHECK(proton_linux_active_browser_x11(NULL, &display, NULL, &host_xid, NULL));
-  proton_linux_xtest_api_t xtest = {0};
-  CHECK(proton_linux_load_xtest(display, &xtest));
-  XWindowAttributes host_attrs = {0};
-  CHECK(XGetWindowAttributes(display, host_xid, &host_attrs));
-  CHECK(host_attrs.width > 0 && host_attrs.height > 0);
-  int root_x = 0;
-  int root_y = 0;
-  Window child = None;
-  CHECK(XTranslateCoordinates(display, host_xid, DefaultRootWindow(display),
-                              host_attrs.width / 2, host_attrs.height / 2,
-                              &root_x, &root_y, &child));
-  CHECK(xtest.fake_motion_event(display, -1, root_x, root_y, CurrentTime));
-  CHECK(xtest.fake_button_event(display, 1, True, CurrentTime));
-  CHECK(xtest.fake_button_event(display, 1, False, CurrentTime));
-  XSync(display, False);
-cleanup:
-  return result;
-}
-
 int32_t proton_test_linux_refocus_frame(void) {
   int result = 0;
   Display *display = NULL;
@@ -1938,6 +1916,28 @@ int32_t proton_test_linux_send_key(int32_t keysym, int32_t modifiers) {
   XSync(display, False);
 cleanup:
   return result;
+}
+
+#else
+
+#include <stdint.h>
+
+int32_t proton_test_linux_platform_supported(void) { return 0; }
+int32_t proton_test_linux_window_browser_focus(void) { return 0; }
+int32_t proton_test_linux_menu_accelerators_and_edit_routing(void) { return 0; }
+int32_t proton_test_linux_browser_ready(void) { return 0; }
+int32_t proton_test_linux_first_view_ready(void) { return 0; }
+int32_t proton_test_linux_click_host_point(int32_t x, int32_t y) {
+  (void)x;
+  (void)y;
+  return 0;
+}
+int32_t proton_test_linux_refocus_frame(void) { return 0; }
+int32_t proton_test_linux_browser_has_x11_focus(void) { return 0; }
+int32_t proton_test_linux_send_key(int32_t keysym, int32_t modifiers) {
+  (void)keysym;
+  (void)modifiers;
+  return 0;
 }
 
 #endif
