@@ -14,6 +14,7 @@ async fn resolved_package_spec(
     spec.version,
     spec.formats,
     spec.output,
+    copyright?=spec.copyright,
     payloads~,
     icons=spec.icons,
     url_schemes=spec.url_schemes,

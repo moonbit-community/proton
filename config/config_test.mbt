@@ -25,6 +25,7 @@ test "application config preserves all fields and relative paths" {
     #|  "package": {
     #|    "product_name": "Todo",
     #|    "version": "1.2.3",
+    #|    "copyright": "© 2026 Example",
     #|    "formats": ["app", "zip"],
     #|    "icons": ["icons/app.icns"],
     #|    "prepare": "moon run package/prepare --target native",
@@ -42,6 +43,7 @@ test "application config preserves all fields and relative paths" {
   let package_config = config.package_config.unwrap()
   assert_eq(package_config.product_name, "Todo")
   assert_eq(package_config.version, "1.2.3")
+  assert_eq(package_config.copyright, Some("© 2026 Example"))
   assert_eq(package_config.formats, ["app", "zip"])
   assert_true(
     package_config.icons[0]

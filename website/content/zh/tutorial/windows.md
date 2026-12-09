@@ -72,7 +72,7 @@ async fn main {
 
 ## 平台相关的窗口行为
 
-原生窗口装饰和可用控制项因平台而异。依赖平台专属方法前，请查询[窗口 API](https://github.com/moonbit-community/proton/blob/0f2a36eb8adeead9a29dce4f02ed66e75bb9915b/proton/pkg.generated.mbti)。使用叠加标题栏时，需要一起处理前端标题栏布局与原生配置。
+原生窗口装饰和可用控制项因平台而异。依赖平台专属方法前，请查询[窗口 API](https://github.com/moonbit-community/proton/blob/c6ca2079031a52f2d55c8cfa62d94ed1b2292ac4/proton/pkg.generated.mbti)。使用叠加标题栏时，需要一起处理前端标题栏布局与原生配置。
 
 在 Linux 桌面环境（包括通过 Xwayland 运行的 Wayland 会话，例如 GNOME）中，Proton 会将原生窗口帧焦点转发给当前活动的主页面或子视图，确保页面在点击和窗口重新激活后持续接收键盘输入，同时保留原生菜单栏快捷键。
 

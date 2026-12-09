@@ -291,6 +291,7 @@ pub struct PackageSpec {
   product_name : String
   identifier : String
   version : String
+  copyright : String?
   formats : Array[PackageFormat]
   output : String
   payloads : Array[Payload]
@@ -317,6 +318,7 @@ pub fn PackageSpec::PackageSpec(
   version : String,
   formats : Array[PackageFormat],
   output : String,
+  copyright? : String,
   payloads~ : Array[Payload] = [],
   icons~ : Array[String] = [],
   url_schemes~ : Array[String] = [],
@@ -331,6 +333,7 @@ pub fn PackageSpec::PackageSpec(
     product_name,
     identifier,
     version,
+    copyright,
     formats,
     output,
     payloads,

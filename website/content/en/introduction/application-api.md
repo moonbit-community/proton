@@ -14,7 +14,7 @@ The root `moonbit-community/proton` package is the public application facade. Us
 | Process ownership and activation | single-instance builder, context methods | [Process control](#process-control-and-metrics) |
 | Paths, files and build metadata | project configuration and application paths | [Configuration](../configuration/project.md) |
 
-For the complete set of methods, overloads, typed errors and defaults, use the [API index](https://github.com/moonbit-community/proton/blob/0f2a36eb8adeead9a29dce4f02ed66e75bb9915b/proton/pkg.generated.mbti). This reference describes when to use each entry point, which object owns its state, and how it behaves during startup, cancellation and shutdown.
+For the complete set of methods, overloads, typed errors and defaults, use the [API index](https://github.com/moonbit-community/proton/blob/c6ca2079031a52f2d55c8cfa62d94ed1b2292ac4/proton/pkg.generated.mbti). This reference describes when to use each entry point, which object owns its state, and how it behaves during startup, cancellation and shutdown.
 
 ## Application lifecycle
 
@@ -182,7 +182,7 @@ response type.
 
 Proton does not impose a fixed payload-size limit on commands. Payloads are serialized as JSON and remain subject to memory and underlying transport constraints. Large messages increase serialization, copying and parsing costs.
 
-Request concurrency has no global fixed admission limit in 0.11.3. Applications still need to bound expensive work according to their own resource and ordering requirements; the bridge does not serialize unrelated business operations into a transaction.
+Request concurrency has no global fixed admission limit in 0.11.4. Applications still need to bound expensive work according to their own resource and ordering requirements; the bridge does not serialize unrelated business operations into a transaction.
 
 ## Events
 
@@ -202,7 +202,7 @@ Host payloads require `ToJson`. Window emitters belong to window lifetime; a sav
 
 `proton_client.subscribe(event, listener, failure)` decodes payloads through `FromJson` and returns a `Subscription`. `Subscription.close()` releases the listener. Subscription setup can raise `ClientFailure`; event decoding failures are reported as `EventDecode` through the failure callback.
 
-`proton_rabbita.subscribe` integrates subscription ownership into Rabbita. Its options include a subscription key, retry count, ready command and client override; full signatures are in the [Rabbita API](https://github.com/moonbit-community/proton/blob/0f2a36eb8adeead9a29dce4f02ed66e75bb9915b/rabbita/pkg.generated.mbti).
+`proton_rabbita.subscribe` integrates subscription ownership into Rabbita. Its options include a subscription key, retry count, ready command and client override; full signatures are in the [Rabbita API](https://github.com/moonbit-community/proton/blob/c6ca2079031a52f2d55c8cfa62d94ed1b2292ac4/rabbita/pkg.generated.mbti).
 
 The JavaScript interface is `window.__MoonBit__.app.on(name, callback)`. The callback receives an event envelope containing `payload`; registration returns an unsubscribe function.
 
@@ -326,12 +326,12 @@ Omitting the configuration keeps the default system buttons. Pass `None` to
 restore them after opting in. Calling the setter on a non-overlay window, in
 headless mode, or on another platform raises `WindowSessionError`. The setter
 belongs to the application host, not the default JavaScript bridge. The
-[titlebar overlay example](https://github.com/moonbit-community/proton/tree/0f2a36eb8adeead9a29dce4f02ed66e75bb9915b/examples/48_titlebar_overlay)
+[titlebar overlay example](https://github.com/moonbit-community/proton/tree/c6ca2079031a52f2d55c8cfa62d94ed1b2292ac4/examples/48_titlebar_overlay)
 shows how to expose an app command and apply the resulting area to the page.
 
 **Accessibility and headless execution**
 
-Web content uses Chromium's native accessibility tree. Use semantic HTML, ARIA, keyboard navigation and visible focus. Accessibility follows the platform's policy by default; `App.accessibility(AccessibilityMode::AlwaysEnabled)` keeps the tree available throughout the runtime. See [platform accessibility behavior](https://github.com/moonbit-community/proton/blob/0f2a36eb8adeead9a29dce4f02ed66e75bb9915b/proton/README.md#accessibility).
+Web content uses Chromium's native accessibility tree. Use semantic HTML, ARIA, keyboard navigation and visible focus. Accessibility follows the platform's policy by default; `App.accessibility(AccessibilityMode::AlwaysEnabled)` keeps the tree available throughout the runtime. See [platform accessibility behavior](https://github.com/moonbit-community/proton/blob/c6ca2079031a52f2d55c8cfa62d94ed1b2292ac4/proton/README.md#accessibility).
 
 `App.headless()` or `PROTON_HEADLESS=1` selects off-screen rendering without native top-level windows. Native dialogs, menus, titlebars and other window-bound UI are unavailable. Linux still requires an X11 display, such as Xvfb. Browser automation and native-window behavior therefore require different validation environments.
 
@@ -391,7 +391,7 @@ Capability-specific scope types are documented in the extension API; platform co
 
 **Platform differences and selection**
 
-These are key boundaries of implemented 0.11.3 capabilities, not a promise of availability without desktop services:
+These are key boundaries of implemented 0.11.4 capabilities, not a promise of availability without desktop services:
 
 | Capability | macOS | Windows | Linux |
 | --- | --- | --- | --- |
@@ -507,7 +507,7 @@ tokens and destination authorization in the backend; `net.capability()` does
 not gain filesystem write access. Use the calling task's cancellation and
 `@async.with_timeout` for cancellation and deadlines.
 
-See the [extension API](https://github.com/moonbit-community/proton/blob/0f2a36eb8adeead9a29dce4f02ed66e75bb9915b/extensions/pkg.generated.mbti) for the complete inventory and scope types. Check target grants, OS permission and platform backend support independently.
+See the [extension API](https://github.com/moonbit-community/proton/blob/c6ca2079031a52f2d55c8cfa62d94ed1b2292ac4/extensions/pkg.generated.mbti) for the complete inventory and scope types. Check target grants, OS permission and platform backend support independently.
 
 ## Host callback contracts
 
@@ -625,6 +625,8 @@ A browser session contains cookies, cache, authentication state and web storage.
 
 `App.session_partition(name)` selects a persistent profile below the application's sessionData directory. It is application startup configuration, not a per-window incognito switch. Windows in the application runtime use that configured profile. Use stable application identifiers and partition names to preserve data across launches.
 
+At startup, Proton clears the persistent profile’s saved Chromium window and tab records. The application can reopen its own windows while retaining cookies and site storage.
+
 `App.proxy(server, bypass?)` configures Chromium's startup-wide proxy. It cannot be changed during the run. This controls browser traffic; it does not configure every MoonBit networking library in the host.
 
 The `on_session_created` callback exposes the partition and resolved data path before application start hooks create their windows. Packaged resources and the browser profile are different paths; do not put writable profile data inside the application bundle.
@@ -643,7 +645,7 @@ The `on_session_created` callback exposes the partition and resolved data path b
 
 Operations raise `SessionError` and require a live application runtime, not a live page. Handles remain usable with no windows under `KeepRunning`; application teardown wakes pending cookie readers and invalidates retained session handles. Concurrent cookie reads are independent. A clearing operation does not erase application-owned files or implement an application logout protocol; invalidate backend credentials and UI state separately.
 
-Full attributes and `StorageDataKind` variants are in the [API reference](https://github.com/moonbit-community/proton/blob/0f2a36eb8adeead9a29dce4f02ed66e75bb9915b/proton/pkg.generated.mbti).
+Full attributes and `StorageDataKind` variants are in the [API reference](https://github.com/moonbit-community/proton/blob/c6ca2079031a52f2d55c8cfa62d94ed1b2292ac4/proton/pkg.generated.mbti).
 
 ## Application updates
 
@@ -712,7 +714,7 @@ Application focus, hide/show, active/hidden queries and readiness describe the a
 
 `ApplicationContext.focus(steal=...)` activates the application on macOS; `steal` controls whether another foreground application may be displaced. On Windows and Linux it focuses the first visible window. The application-level `hide`, `show`, `is_active` and `is_hidden` methods are macOS-only and raise `AppControlError::UnsupportedPlatform` elsewhere. `@proton.is_ready()` reports application readiness.
 
-CEF reports renderer termination through `on_render_process_gone`, but does not expose equivalent non-renderer child-process exit notifications. Electron's `child-process-gone` is therefore unsupported. Browser-operation mappings and other unsupported Electron equivalents are listed in the [page-control reference](https://github.com/moonbit-community/proton/blob/0f2a36eb8adeead9a29dce4f02ed66e75bb9915b/proton/README.md#page-history-and-inserted-css).
+CEF reports renderer termination through `on_render_process_gone`, but does not expose equivalent non-renderer child-process exit notifications. Electron's `child-process-gone` is therefore unsupported. Browser-operation mappings and other unsupported Electron equivalents are listed in the [page-control reference](https://github.com/moonbit-community/proton/blob/c6ca2079031a52f2d55c8cfa62d94ed1b2292ac4/proton/README.md#page-history-and-inserted-css).
 
 **Dock and application badges**
 
@@ -736,8 +738,8 @@ CPU is zero until a sampling interval has passed; 100% represents one fully used
 
 ## API references
 
-- [Application API](https://github.com/moonbit-community/proton/blob/0f2a36eb8adeead9a29dce4f02ed66e75bb9915b/proton/pkg.generated.mbti)
-- [Extension API](https://github.com/moonbit-community/proton/blob/0f2a36eb8adeead9a29dce4f02ed66e75bb9915b/extensions/pkg.generated.mbti)
-- [Typed contracts](https://github.com/moonbit-community/proton/blob/0f2a36eb8adeead9a29dce4f02ed66e75bb9915b/contract/pkg.generated.mbti)
-- [Frontend client](https://github.com/moonbit-community/proton/blob/0f2a36eb8adeead9a29dce4f02ed66e75bb9915b/client/pkg.generated.mbti)
-- [Rabbita integration](https://github.com/moonbit-community/proton/blob/0f2a36eb8adeead9a29dce4f02ed66e75bb9915b/rabbita/pkg.generated.mbti)
+- [Application API](https://github.com/moonbit-community/proton/blob/c6ca2079031a52f2d55c8cfa62d94ed1b2292ac4/proton/pkg.generated.mbti)
+- [Extension API](https://github.com/moonbit-community/proton/blob/c6ca2079031a52f2d55c8cfa62d94ed1b2292ac4/extensions/pkg.generated.mbti)
+- [Typed contracts](https://github.com/moonbit-community/proton/blob/c6ca2079031a52f2d55c8cfa62d94ed1b2292ac4/contract/pkg.generated.mbti)
+- [Frontend client](https://github.com/moonbit-community/proton/blob/c6ca2079031a52f2d55c8cfa62d94ed1b2292ac4/client/pkg.generated.mbti)
+- [Rabbita integration](https://github.com/moonbit-community/proton/blob/c6ca2079031a52f2d55c8cfa62d94ed1b2292ac4/rabbita/pkg.generated.mbti)

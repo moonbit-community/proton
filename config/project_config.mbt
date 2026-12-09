@@ -115,6 +115,7 @@ pub fn DocumentType::DocumentType(
 pub(all) struct PackageConfig {
   product_name : String
   version : String
+  copyright : String?
   formats : Array[String]
   icons : Array[String]
   prepare : String?
@@ -137,6 +138,7 @@ pub extend PackageConfig with Debug::{to_repr}
 pub fn PackageConfig::PackageConfig(
   product_name : String,
   version : String,
+  copyright? : String,
   formats~ : Array[String] = [],
   icons~ : Array[String] = [],
   prepare~ : String? = None,
@@ -151,6 +153,7 @@ pub fn PackageConfig::PackageConfig(
   {
     product_name,
     version,
+    copyright,
     formats: formats.copy(),
     icons: icons.copy(),
     prepare,

@@ -145,8 +145,8 @@ fn check_config_fields(
     "frontend.before_dev" => ["program", "args"]
     "package" => {
       let keys = [
-        "product_name", "formats", "icons", "prepare", "resources", "sign", "url_schemes",
-        "document_types", "output",
+        "product_name", "copyright", "formats", "icons", "prepare", "resources",
+        "sign", "url_schemes", "document_types", "output",
       ]
       if scope == "package" {
         keys.push("version")
@@ -238,7 +238,7 @@ fn decode_effective(value : Json) -> AppConfig raise AppConfigError {
       }
       for
         key in [
-          "prepare", "sign", "minimum_system_version", "nsis_install_mode",
+          "copyright", "prepare", "sign", "minimum_system_version", "nsis_install_mode",
         ] {
         if result.get(key) is Some(Null) {
           result.remove(key)

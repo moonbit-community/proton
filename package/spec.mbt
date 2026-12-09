@@ -38,6 +38,7 @@ async fn package_spec(matches : @argparse.Matches) -> @package.PackageSpec {
     required(prefer(arguments.version, config.version), "version"),
     formats,
     @path.Path(output).resolve().to_string(),
+    copyright?=config.copyright,
     payloads=config.payload_specs(base),
     icons~,
     url_schemes~,

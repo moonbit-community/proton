@@ -38,6 +38,7 @@ struct PackagePlan {
   product_name : String
   identifier : String
   version : String
+  copyright : String?
   formats : Array[@packager.PackageFormat]
   output : String
   release : Bool
@@ -266,6 +267,7 @@ async fn build_package_plan(
     version,
     formats,
     output,
+    copyright: package_config.copyright,
     release: raw.release,
     base_dir,
     frontend_dist,

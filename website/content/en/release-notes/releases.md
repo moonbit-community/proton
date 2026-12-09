@@ -4,6 +4,12 @@
 
 Linux windows on X11 and Xwayland desktops (including GNOME Wayland sessions) now forward native frame focus to the active page or child view. Clicking inside a page or switching back to the window keeps keyboard input reaching web content, while native menu bar shortcuts continue to work while the page has focus.
 
+Set `package.copyright` in `proton.project.json` to include your copyright notice in the Windows NSIS installer’s file properties.
+
+## 0.11.4
+
+After an unclean exit, relaunching a Proton app with a persistent profile no longer opens an extra Chromium window. Cookies and site storage are preserved.
+
 ## 0.11.3
 
 Proton builds with MoonBit 0.1.20261207. On the JavaScript target, a pending `Client::invoke` resumes when the command reply arrives.

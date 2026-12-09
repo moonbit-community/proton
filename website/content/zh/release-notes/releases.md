@@ -1,8 +1,14 @@
 # Release Notes
 
-## 未发布
+## 尚未发布
 
 在 X11 与 Xwayland 桌面环境（包括 GNOME Wayland 会话）下运行的 Linux 窗口现会将原生窗口帧焦点转发给当前活动页面或子视图。在页面内点击或切换回窗口后，键盘输入可持续到达网页内容，同时页面获得焦点期间原生菜单栏快捷键仍保持可用。
+
+在 `proton.project.json` 中设置 `package.copyright`，即可在 Windows NSIS 安装程序的文件属性中显示应用的版权声明。
+
+## 0.11.4
+
+使用持久化配置的 Proton 应用异常退出后，再次启动时不会额外打开 Chromium 窗口。Cookie 和站点存储会保留。
 
 ## 0.11.3
 
