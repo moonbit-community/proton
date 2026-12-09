@@ -40,6 +40,9 @@ Supported host-native formats are macOS `app`, `zip`, and `dmg`; Windows
 When no format is specified, macOS and Windows produce `app` and `zip`, while
 Linux produces `appimage`.
 
+For Windows NSIS installers, the optional JSON `copyright` string sets the
+`LegalCopyright` entry in the setup executable’s version information.
+
 For Windows NSIS, `--nsis-install-mode` (or `nsis_install_mode` in the JSON
 configuration) accepts the same mode names as Tauri:
 

@@ -1,5 +1,9 @@
 # Release Notes
 
+## 尚未发布
+
+在 `proton.project.json` 中设置 `package.copyright`，即可在 Windows NSIS 安装程序的文件属性中显示应用的版权声明。
+
 ## 0.11.4
 
 使用持久化配置的 Proton 应用异常退出后，再次启动时不会额外打开 Chromium 窗口。Cookie 和站点存储会保留。

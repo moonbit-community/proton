@@ -14,6 +14,7 @@ fn test_staging_plan(
     product_name: "Demo & App",
     identifier: "dev.proton.demo",
     version: "1.2.3",
+    copyright: None,
     formats: [App],
     output: resolve_path(root, "dist"),
     base_dir: root,

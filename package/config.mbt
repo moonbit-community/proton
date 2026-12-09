@@ -20,6 +20,7 @@ priv struct PackageConfig {
   schema_version : Int32
   executable : String?
   product_name : String?
+  copyright : String?
   identifier : String?
   version : String?
   formats : Array[String]?

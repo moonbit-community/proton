@@ -172,6 +172,18 @@ fn windows_installer_script(plan : PackageSpec, source : String) -> String {
     $|VIAddVersionKey "ProductVersion" "\{windows_installer_quote(plan.version)}"
     $|VIAddVersionKey "FileDescription" "\{product} Setup"
     $|
+  if plan.copyright is Some(notice) {
+    // VIAddVersionKey stores compile-time text. Escape a literal dollar for
+    // the preprocessor; doubling it would put two dollars in the PE resource.
+    let value = notice
+      .replace_all(old="$", new="${U+0024}")
+      .replace_all(old="\"", new="$\\\"")
+      .replace_all(old="\r", new="$\\r")
+      .replace_all(old="\n", new="$\\n")
+    builder <+
+      $|VIAddVersionKey "LegalCopyright" "\{value}"
+      $|
+  }
   builder <+
     #|Function .onInit
     #|
@@ -409,7 +421,7 @@ async fn create_windows_installer(
   }
   let output = @process.run(
     windows_installer_tool,
-    ["/V2", script],
+    ["/V2", "/INPUTCHARSET", "UTF8", script],
     stdout=Collect,
     stderr=DuplicateStdout,
   ) catch {

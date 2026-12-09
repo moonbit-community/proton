@@ -175,11 +175,14 @@ jobs:
       - name: Test Windows NSIS packaging
         if: ${{ matrix.os == 'windows-latest' }}
         run: |
+          $notice = '© 2026 测试 "Studio" ${NSIS_VERSION}'
+          $config = Join-Path $env:RUNNER_TEMP "nsis-metadata.json"
+          @{ schema_version = 1; copyright = $notice } | ConvertTo-Json | Set-Content -Encoding utf8NoBOM $config
           foreach ($installMode in @("currentUser", "perMachine", "both")) {
             $packageOutput = Join-Path $env:RUNNER_TEMP "proton-update-windows-package-$installMode"
             moon -C package run . --target native -- `
               --executable $env:PROTON_SUBPROCESS_PATH `
-              --product-name "Updater Test" `
+              --config $config --product-name "Updater Test" `
               --identifier "dev.proton.updater-test" `
               --version "1.0.0" `
               --format nsis `
@@ -189,6 +192,10 @@ jobs:
             $installer = Join-Path $packageOutput "updater-test-setup.exe"
             if (-not (Test-Path -LiteralPath $installer)) {
               throw "NSIS updater installer was not produced: $installer"
+            }
+            $actual = (Get-Item $installer).VersionInfo.LegalCopyright
+            if ($actual -cne $notice) {
+              throw "NSIS installer copyright mismatch: expected '$notice', got '$actual'"
             }
           }
 
