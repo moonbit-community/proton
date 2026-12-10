@@ -240,7 +240,7 @@ test "NSIS script carries package identity and update behavior" {
   )
   assert_true(
     empty_script.contains(
-      "DeleteRegKey SHCTX \"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\dev.proton.demo\"\n!ifdef PROTON_NSIS_HOOK_POSTUNINSTALL\n  !insertmacro PROTON_NSIS_HOOK_POSTUNINSTALL\n!endif\nSectionEnd",
+      "DeleteRegKey SHCTX \"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\dev.proton.demo\"\n!ifmacrodef PROTON_NSIS_HOOK_POSTUNINSTALL\n  !insertmacro PROTON_NSIS_HOOK_POSTUNINSTALL\n!endif\nSectionEnd",
     ),
   )
   assert_true(
@@ -265,7 +265,7 @@ test "NSIS staging transaction leaves the working directory before moving or rem
   inspect(
     transaction.to_owned(),
     content=(
-      #|!ifdef PROTON_NSIS_HOOK_PREINSTALL
+      #|!ifmacrodef PROTON_NSIS_HOOK_PREINSTALL
       #|  !insertmacro PROTON_NSIS_HOOK_PREINSTALL
       #|!endif
       #|  Call ProtonValidateInstallDir

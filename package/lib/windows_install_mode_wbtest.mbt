@@ -153,7 +153,7 @@ test "NSIS installation scopes wire permissions contexts directory guards and pa
       #|  WriteRegStr SHCTX "Software\Classes\devtoys" "URL Protocol" ""
       #|  WriteRegStr SHCTX "Software\Classes\devtoys\shell\open\command" "" "$\"$INSTDIR\demo-app.exe$\" $\"%1$\""
       #|  CreateShortCut "$SMPROGRAMS\Demo App.lnk" "$INSTDIR\demo-app.exe"
-      #|!ifdef PROTON_NSIS_HOOK_POSTINSTALL
+      #|!ifmacrodef PROTON_NSIS_HOOK_POSTINSTALL
       #|  !insertmacro PROTON_NSIS_HOOK_POSTINSTALL
       #|!endif
       #|  ${If} $ProtonUpdate == "1"
@@ -231,7 +231,7 @@ test "NSIS localization custom hooks graceful close and instance mutex hash are 
   assert_false(hooked_script.contains("!insertmacro MUI_LANGUAGE \"German\""))
   assert_true(
     hooked_script.contains(
-      "!include \"C:\\project\\windows\\hooks-$$1.nsh\"\n\nFunction .onInit",
+      "!include /CHARSET=UTF8 \"C:\\project\\windows\\hooks-$$1.nsh\"\n\nFunction .onInit",
     ),
   )
   assert_true(
@@ -350,6 +350,38 @@ async test "makensis compiles generated UTF-8 scripts with non-ASCII metadata an
     nsis_include=hook,
   )
   if @path.sep == '\\' {
+    let strict_out = path_join(out, "strict-setup.exe")
+    let strict_script = path_join(out, "strict.nsi")
+    write_text(
+      strict_script,
+      windows_installer_script(spec, stage, output_file=strict_out),
+    )
+    for mode in [CurrentUser, PerMachine, Both] {
+      let mode_script = path_join(out, "strict-\{mode.to_string()}.nsi")
+      let mode_out = path_join(out, "strict-\{mode.to_string()}.exe")
+      write_text(
+        mode_script,
+        windows_installer_script(
+          { ..spec, nsis_install_mode: mode, },
+          stage,
+          output_file=mode_out,
+        ),
+      )
+      let check = @process.run(
+        "makensis",
+        [
+          "/WX", "/V2", "/INPUTCHARSET", "UTF8", "/OUTPUTCHARSET", "UTF8", mode_script,
+        ],
+        stdout=Collect,
+        stderr=DuplicateStdout,
+      )
+      if check.exit_code != 0 {
+        fail(
+          "makensis /WX (\{mode.to_string()}) failed: " +
+          decode_windows_tool_output(check),
+        )
+      }
+    }
     create_windows_installer(spec, stage, false)
     assert_true(path_is_file(windows_installer_path(spec)))
     return

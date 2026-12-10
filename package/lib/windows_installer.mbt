@@ -177,12 +177,15 @@ fn windows_directory_safety_script(plan : PackageSpec) -> String {
     #|      ${AndIf} $0 < ${NSIS_MAX_STRLEN}
     #|        System::Call 'shlwapi::PathIsRootW(w r1) i .r0'
     #|        ${If} $0 == 0
-    #|          StrCpy $0 $1 "" -1
-    #|          ${While} $0 == "\"
-    #|          ${OrIf} $0 == "/"
-    #|            StrCpy $1 $1 -1
+    #|          ${Do}
     #|            StrCpy $0 $1 "" -1
-    #|          ${EndWhile}
+    #|            ${If} $0 == "\"
+    #|            ${OrIf} $0 == "/"
+    #|              StrCpy $1 $1 -1
+    #|            ${Else}
+    #|              ${ExitDo}
+    #|            ${EndIf}
+    #|          ${Loop}
     #|          ${If} $1 != ""
     #|            System::Call 'shlwapi::PathIsRootW(w r1) i .r0'
     #|            ${If} $0 == 0
@@ -235,12 +238,15 @@ fn windows_directory_safety_script(plan : PackageSpec) -> String {
     #|              ${Else}
     #|                FileRead $0 $1
     #|                FileClose $0
-    #|                StrCpy $2 $1 "" -1
-    #|                ${While} $2 == "$\r"
-    #|                ${OrIf} $2 == "$\n"
-    #|                  StrCpy $1 $1 -1
+    #|                ${Do}
     #|                  StrCpy $2 $1 "" -1
-    #|                ${EndWhile}
+    #|                  ${If} $2 == "$\r"
+    #|                  ${OrIf} $2 == "$\n"
+    #|                    StrCpy $1 $1 -1
+    #|                  ${Else}
+    #|                    ${ExitDo}
+    #|                  ${EndIf}
+    #|                ${Loop}
     $|                ${If} $1 != "\{identifier}"
     #|                  StrCpy $ProtonDirStatus 2
     #|                ${EndIf}
@@ -335,12 +341,15 @@ fn windows_directory_safety_script(plan : PackageSpec) -> String {
     #|              ${Else}
     #|                FileRead $0 $1
     #|                FileClose $0
-    #|                StrCpy $2 $1 "" -1
-    #|                ${While} $2 == "$\r"
-    #|                ${OrIf} $2 == "$\n"
-    #|                  StrCpy $1 $1 -1
+    #|                ${Do}
     #|                  StrCpy $2 $1 "" -1
-    #|                ${EndWhile}
+    #|                  ${If} $2 == "$\r"
+    #|                  ${OrIf} $2 == "$\n"
+    #|                    StrCpy $1 $1 -1
+    #|                  ${Else}
+    #|                    ${ExitDo}
+    #|                  ${EndIf}
+    #|                ${Loop}
     $|                ${If} $1 != "\{identifier}"
     #|                  StrCpy $ProtonDirStatus 2
     #|                ${EndIf}
@@ -447,12 +456,9 @@ fn windows_process_stop_script(plan : PackageSpec) -> String {
     #|                  ${If} $2 == $R4
     #|                  ${AndIf} $0 != "$R4cef_process.exe"
     #|                    IntOp $ProtonRunningCount $ProtonRunningCount + 1
-    #|                    StrCpy $4 0
-    #|                    ${Do}
-    #|                      System::Call 'user32::FindWindowExW(p 0, p r4, p 0, p 0) p .r4'
-    #|                      ${If} $4 P= 0
-    #|                        ${ExitDo}
-    #|                      ${EndIf}
+    #|                    System::Call 'user32::FindWindowExW(p 0, p 0, p 0, p 0) p .r4'
+    #|                    ${While} $4 P<> 0
+    #|                      System::Call 'user32::FindWindowExW(p 0, p r4, p 0, p 0) p .r9'
     #|                      System::Call 'user32::GetWindowThreadProcessId(p r4, *i .r5) i .r6'
     #|                      ${If} $5 == $R8
     #|                        System::Call 'user32::GetClassNameW(p r4, w .r6, i 64) i .r7'
@@ -463,10 +469,7 @@ fn windows_process_stop_script(plan : PackageSpec) -> String {
     #|                        ${Else}
     #|                          System::Call 'user32::IsWindowVisible(p r4) i .r7'
     #|                          ${If} $7 != 0
-    #|                            System::Call 'user32::GetWindow(p r4, i 4) p .r7'
-    #|                            ${If} $7 P= 0
-    #|                              StrCpy $8 1
-    #|                            ${EndIf}
+    #|                            StrCpy $8 1
     #|                          ${EndIf}
     #|                        ${EndIf}
     #|                        ${If} $8 == 1
@@ -476,7 +479,8 @@ fn windows_process_stop_script(plan : PackageSpec) -> String {
     #|                          ${EndIf}
     #|                        ${EndIf}
     #|                      ${EndIf}
-    #|                    ${Loop}
+    #|                      StrCpy $4 $9
+    #|                    ${EndWhile}
     #|                  ${EndIf}
     #|                ${EndIf}
     #|              ${EndIf}
@@ -678,7 +682,7 @@ fn windows_installer_script(
   if plan.nsis_include is Some(include_path) {
     builder <+
       $|
-      $|!include "\{windows_installer_quote(include_path)}"
+      $|!include /CHARSET=UTF8 "\{windows_installer_quote(include_path)}"
       $|
   }
   builder <+
@@ -746,7 +750,7 @@ fn windows_installer_script(
   builder.write_string(windows_process_stop_script(plan))
   builder <+
     #|Section "Install"
-    #|!ifdef PROTON_NSIS_HOOK_PREINSTALL
+    #|!ifmacrodef PROTON_NSIS_HOOK_PREINSTALL
     #|  !insertmacro PROTON_NSIS_HOOK_PREINSTALL
     #|!endif
     #|  Call ProtonValidateInstallDir
@@ -850,7 +854,7 @@ fn windows_installer_script(
   builder.write_string(windows_protocol_install_script(plan, executable))
   builder <+
     $|  CreateShortCut "$SMPROGRAMS\\\{product}.lnk" "$INSTDIR\\\{executable}"
-    $|!ifdef PROTON_NSIS_HOOK_POSTINSTALL
+    $|!ifmacrodef PROTON_NSIS_HOOK_POSTINSTALL
     $|  !insertmacro PROTON_NSIS_HOOK_POSTINSTALL
     $|!endif
     $|  ${If} $ProtonUpdate == "1"
@@ -871,7 +875,7 @@ fn windows_installer_script(
     $|
     $|Section "Uninstall"
     $|  Call un.ProtonValidateUninstallDir
-    $|!ifdef PROTON_NSIS_HOOK_PREUNINSTALL
+    $|!ifmacrodef PROTON_NSIS_HOOK_PREUNINSTALL
     $|  !insertmacro PROTON_NSIS_HOOK_PREUNINSTALL
     $|!endif
     $|  Call un.ProtonStopInstalledProcesses
@@ -904,7 +908,7 @@ fn windows_installer_script(
   builder.write_char('\n')
   builder.write_string(windows_protocol_uninstall_script(plan, executable))
   builder <+
-    $|!ifdef PROTON_NSIS_HOOK_POSTUNINSTALL
+    $|!ifmacrodef PROTON_NSIS_HOOK_POSTUNINSTALL
     $|  !insertmacro PROTON_NSIS_HOOK_POSTUNINSTALL
     $|!endif
     $|SectionEnd

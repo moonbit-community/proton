@@ -11,8 +11,8 @@ priv struct NsisTranslation {
 ///|
 fn default_nsis_languages() -> Array[String] {
   [
-    "English", "SimpChinese", "TradChinese", "Japanese", "Korean", "French", "German",
-    "Spanish", "PortugueseBR", "Russian",
+    "English", "SimpChinese", "TradChinese", "Japanese", "French", "German", "Spanish",
+    "PortugueseBR", "Russian",
   ]
 }
 

@@ -65,8 +65,8 @@ shutdown before falling back to forced termination and verify that no external
 copy holds the application's single-instance mutex.
 
 NSIS installers include localized Modern UI language tables by default
-(`English`, `SimpChinese`, `TradChinese`, `Japanese`, `Korean`, `French`,
-`German`, `Spanish`, `PortugueseBR`, and `Russian`). Override the list with
+(`English`, `SimpChinese`, `TradChinese`, `Japanese`, `French`, `German`,
+`Spanish`, `PortugueseBR`, and `Russian`). Override the list with
 repeated `--nsis-language <Name>`, JSON `nsis_languages`, or
 `PackageSpec(..., nsis_languages=[...])`; the first listed language is the
 fallback. To inject custom NSIS logic before compilation, pass
