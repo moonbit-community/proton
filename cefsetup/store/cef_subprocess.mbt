@@ -61,7 +61,19 @@ fn subprocess_moon_environment_for(
   configured_cc~ : String?,
 ) -> Map[String, String] {
   environment["PROTON_CEF_SETUP_BOOTSTRAP"] = "0"
-  if !windows {
+  if windows {
+    environment["_CL_"] = match environment.get("_CL_") {
+      Some(value) if value.trim() != "" => {
+        let trimmed = value.trim().to_owned()
+        if trimmed.contains("/utf-8") || trimmed.contains("-utf-8") {
+          trimmed
+        } else {
+          trimmed + " /utf-8"
+        }
+      }
+      _ => "/utf-8"
+    }
+  } else {
     environment["MOON_CC"] = match configured_cc {
       Some(value) if value.trim() != "" => value
       _ => "cc"
@@ -182,5 +194,23 @@ test "subprocess build uses the normal Proton native link configuration" {
       "MOON_CC": "cc",
       "PROTON_CEF_SETUP_BOOTSTRAP": "0",
     },
+  )
+  assert_eq(
+    subprocess_moon_environment_for(
+      {},
+      windows=true,
+      macos=false,
+      configured_cc=None,
+    ),
+    { "_CL_": "/utf-8", "PROTON_CEF_SETUP_BOOTSTRAP": "0" },
+  )
+  assert_eq(
+    subprocess_moon_environment_for(
+      { "_CL_": "/W3" },
+      windows=true,
+      macos=false,
+      configured_cc=None,
+    ),
+    { "_CL_": "/W3 /utf-8", "PROTON_CEF_SETUP_BOOTSTRAP": "0" },
   )
 }

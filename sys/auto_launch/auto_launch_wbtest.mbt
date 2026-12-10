@@ -590,3 +590,16 @@ test "resolve_file_entry forwards home lookup failures" {
     _ => fail("expected Linux file entry")
   }
 }
+
+///|
+async test "native file helpers preserve UTF-8 non-ASCII paths" {
+  let root = @async_fs.tmpdir(prefix="proton-auto-launch-")
+  defer (@async_fs.remove(root, recursive=true) catch { _ => () })
+  let sep = if current_platform() == Windows { "\\" } else { "/" }
+  let target = root + sep + "测试目录" + sep + "启动项.plist"
+  assert_eq(file_exists_result(target), Ok(false))
+  assert_eq(write_text_file_result(target, "<plist>测试</plist>\n"), Ok(()))
+  assert_eq(file_exists_result(target), Ok(true))
+  assert_eq(remove_file_result(target), Ok(()))
+  assert_eq(file_exists_result(target), Ok(false))
+}

@@ -44,6 +44,8 @@ Changing the mode is not an installation-scope migration. Updates to an existing
 
 **0.11.2+** The NSIS finish page offers **Create a desktop shortcut**, selected by default. The shortcut uses the chosen installation scope. Silent installs and automatic updates skip this page and leave desktop shortcuts alone.
 
+**Unreleased:** Manual NSIS reinstalls and uninstalls stop only executables running inside the target installation directory instead of terminating processes globally by executable name.
+
 ## Minimum macOS version
 
 minimum_system_version only writes macOS LSMinimumSystemVersion metadata. It does not make a binary built against a newer SDK/CEF compatible with older systems. Validate the complete artifact on the minimum supported OS; compilation alone is insufficient.
@@ -66,7 +68,7 @@ Packaged frontend files load without the development server. Backend resource pa
 
 `package.prepare` runs once from the project configuration directory after the frontend and native executable have been built, before resources are assembled. Use it to generate declared package-only resources or additional binaries. A nonzero exit stops packaging.
 
-`proton_cli build` and `proton_cli package --dry-run` do not execute this hook. The standalone `proton_package` tool packages already-built executables and supplied payloads; it does not discover projects, run build/preparation commands or assemble CEF. See the [standalone packager](https://github.com/moonbit-community/proton/blob/c6ca2079031a52f2d55c8cfa62d94ed1b2292ac4/package/README.md).
+`proton_cli build` and `proton_cli package --dry-run` do not execute this hook. The standalone `proton_package` tool packages already-built executables and supplied payloads; it does not discover projects, run build/preparation commands or assemble CEF. See the [standalone packager](https://github.com/moonbit-community/proton/blob/f621e8ce2a37d2723fab051c6f4c36aa5387f474/package/README.md).
 
 ## Update artifacts and metadata
 
@@ -90,12 +92,14 @@ The command writes `<artifact>.sha256` and `latest-<platform>.json` beside the a
 | `notes_url` | Optional release-notes URL when assembling the final manifest |
 | `platforms` | Entries keyed by `darwin-arm64`, `win32-x64`, or `linux-x64` |
 | `platforms.<id>.kind` | `full` |
-| `platforms.<id>.url` | HTTPS artifact URL built from the base URL and filename |
+| `platforms.<id>.url` | Valid HTTPS artifact URI built from the base URL and percent-encoded filename (optional port `1`–`65535`) |
 | `platforms.<id>.size` | Positive `Int64` byte count |
 | `platforms.<id>.sha256` | Lowercase hexadecimal SHA-256 digest |
 | `platforms.<id>.signature` | Lowercase hexadecimal RSA/SHA-256 artifact signature |
 
 The publisher signs the artifact with its own private key and fills in `signature`. Platform entries for the same application version can be assembled into one manifest. Sign the final manifest bytes too: the runtime fetches the configured endpoint and `<endpoint>.sig`, where the latter contains the detached RSA/SHA-256 signature as hexadecimal text. Editing the manifest after signing invalidates that signature. Publish the artifacts, complete manifest and detached signature together over HTTPS.
+
+Every `platforms.<id>.url` must be a well-formed HTTPS URI (non-empty host, optional port `1`–`65535`, and valid `%XX` escapes, with no raw spaces or non-ASCII characters); an invalid URL in any platform entry causes the entire manifest to fail parsing. CLI metadata generation percent-encodes the artifact filename automatically. If you maintain a feed manually, percent-encode any spaces or non-ASCII filename bytes in `platforms.<id>.url` and re-sign the edited manifest.
 
 `--sign` / `--notarize` sign operating-system distributions; they do not fill in updater signatures. Proton neither accepts a private signing key through these updater options nor uploads files. Public-key generation/import and the installation lifecycle are documented under [Application updates](../introduction/application-api.md#application-updates).
 

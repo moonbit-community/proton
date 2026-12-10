@@ -12,6 +12,7 @@ import {
   "moonbitlang/core/async/process",
   "moonbitlang/core/argparse",
   "moonbitlang/core/debug",
+  "moonbitlang/core/encoding/utf8",
   "moonbitlang/x/crypto",
   "moonbitlang/x/path",
 }

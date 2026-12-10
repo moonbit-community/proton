@@ -144,7 +144,22 @@ test "native Moon commands select a source-built runtime on Unix" {
   @debug.assert_eq(native_moon_process_env_for(false, false, Some("clang")), {
     "MOON_CC": "clang",
   })
-  @debug.assert_eq(native_moon_process_env_for(true, false, None), Map([]))
+  @debug.assert_eq(native_moon_process_env_for(true, false, None), {
+    "_CL_": "/utf-8",
+  })
+  @debug.assert_eq(
+    native_moon_process_env_for(true, false, None, configured_cl=Some("/W3")),
+    { "_CL_": "/W3 /utf-8" },
+  )
+  @debug.assert_eq(
+    native_moon_process_env_for(
+      true,
+      false,
+      None,
+      configured_cl=Some("/W3 /utf-8"),
+    ),
+    { "_CL_": "/W3 /utf-8" },
+  )
 }
 
 ///|

@@ -1661,7 +1661,7 @@ static void moonbit_tray_macos_drain_pool(moonbit_tray_id pool) {
 /*
  * All tray states share one autorelease pool, tracked by user count: the
  * first create pushes it and the last destroy drains it. Per-tray pools
- * imposed stack-discipline (LIFO) destroy ordering — destroying two live
+ * imposed stack-discipline (LIFO) destroy ordering -- destroying two live
  * trays out of order aborted the process. state->pool doubles as the token
  * recording that this state holds one user count. Create and destroy must
  * run outside any foreign autorelease-pool scope: a host pool pushed after

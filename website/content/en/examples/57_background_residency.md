@@ -2,7 +2,7 @@
 
 This example combines background residency with single-instance activation. Closing the last window keeps the application alive, so a later launch can reach the existing instance instead of starting another runtime.
 
-[57_background_residency](https://github.com/moonbit-community/proton/tree/c6ca2079031a52f2d55c8cfa62d94ed1b2292ac4/examples/57_background_residency) · Source files: [main.mbt](https://github.com/moonbit-community/proton/blob/c6ca2079031a52f2d55c8cfa62d94ed1b2292ac4/examples/57_background_residency/main.mbt)
+[57_background_residency](https://github.com/moonbit-community/proton/tree/f621e8ce2a37d2723fab051c6f4c36aa5387f474/examples/57_background_residency) · Source files: [main.mbt](https://github.com/moonbit-community/proton/blob/f621e8ce2a37d2723fab051c6f4c36aa5387f474/examples/57_background_residency/main.mbt)
 
 ## Behavior
 

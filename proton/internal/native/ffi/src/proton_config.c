@@ -6,12 +6,14 @@
 
 #include "proton_internal.h"
 
+#include <limits.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <wchar.h>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -174,11 +176,57 @@ static bool proton_module_dir(char *out, size_t out_len) {
 #endif
 }
 
+/* Returns 1 when a non-empty variable is copied as UTF-8, 0 when unset or
+   empty, and -1 when set to a value that does not fit or encode cleanly. */
+static int proton_getenv_utf8(const char *name, const wchar_t *wide_name,
+                              char *out, size_t out_len) {
+#ifdef _WIN32
+  (void)name;
+  DWORD required = GetEnvironmentVariableW(wide_name, NULL, 0);
+  if (required <= 1) {
+    return 0;
+  }
+  if (out == NULL || out_len == 0) {
+    return -1;
+  }
+  wchar_t *wide = (wchar_t *)calloc(required, sizeof(wchar_t));
+  if (wide == NULL) {
+    return -1;
+  }
+  DWORD length = GetEnvironmentVariableW(wide_name, wide, required);
+  if (length == 0 || length >= required) {
+    free(wide);
+    return length == 0 ? 0 : -1;
+  }
+  int limit = out_len > (size_t)INT_MAX ? INT_MAX : (int)out_len;
+  int written = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, wide, -1,
+                                    out, limit, NULL, NULL);
+  free(wide);
+  if (written <= 1) {
+    out[0] = '\0';
+    return -1;
+  }
+  return 1;
+#else
+  (void)wide_name;
+  const char *value = getenv(name);
+  if (value == NULL || value[0] == '\0') {
+    return 0;
+  }
+  if (out == NULL || out_len == 0) {
+    return -1;
+  }
+  int written = snprintf(out, out_len, "%s", value);
+  return (written > 0 && (size_t)written < out_len) ? 1 : -1;
+#endif
+}
+
 bool proton_config_default_runtime_root(char *out, size_t out_len) {
-  const char *env_root = getenv("PROTON_RUNTIME_ROOT");
-  if (env_root != NULL && env_root[0] != '\0') {
-    int written = snprintf(out, out_len, "%s", env_root);
-    return written > 0 && (size_t)written < out_len;
+  int env_status =
+      proton_getenv_utf8("PROTON_RUNTIME_ROOT", L"PROTON_RUNTIME_ROOT", out,
+                         out_len);
+  if (env_status != 0) {
+    return env_status > 0;
   }
 #ifdef __APPLE__
   char executable_path[PROTON_MAX_PATH_BYTES] = {0};
@@ -348,10 +396,11 @@ bool proton_config_macos_bundle_subprocess_path(const char *executable_path,
 #endif
 
 bool proton_config_default_subprocess_path(char *out, size_t out_len) {
-  const char *env_subprocess = getenv("PROTON_SUBPROCESS_PATH");
-  if (env_subprocess != NULL && env_subprocess[0] != '\0') {
-    int written = snprintf(out, out_len, "%s", env_subprocess);
-    return written > 0 && (size_t)written < out_len;
+  int env_status =
+      proton_getenv_utf8("PROTON_SUBPROCESS_PATH", L"PROTON_SUBPROCESS_PATH",
+                         out, out_len);
+  if (env_status != 0) {
+    return env_status > 0;
   }
 #ifdef __APPLE__
   char executable_path[PROTON_MAX_PATH_BYTES] = {0};

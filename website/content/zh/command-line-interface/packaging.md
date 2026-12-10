@@ -44,6 +44,8 @@ Proton CLI 将项目组装为分发产物，包含可执行文件、前端资源
 
 **0.11.2+** NSIS 安装完成页默认勾选“创建桌面快捷方式”（Create a desktop shortcut）。快捷方式按所选安装范围创建在个人或公共桌面。静默安装和自动更新会跳过完成页，保留桌面快捷方式的现状。
 
+**尚未发布：** 手动覆盖安装与卸载 NSIS 应用时，只停止目标安装目录内运行的可执行文件，不再按可执行文件名在全系统范围终止进程。
+
 ## macOS 最低版本
 
 minimum_system_version 只写 macOS 的 LSMinimumSystemVersion 元数据，不能使较新 SDK／CEF 编译出的应用自动兼容旧系统。最低系统支持需要在目标系统上验证整个产物，而不只是编译通过。
@@ -66,7 +68,7 @@ minimum_system_version 只写 macOS 的 LSMinimumSystemVersion 元数据，不�
 
 `package.prepare` 在前端和原生可执行文件构建完成后、资源组装前，从项目配置文件目录执行一次。它用于生成已声明的打包专用资源或额外二进制。命令以非零状态退出会中止打包。
 
-`proton_cli build` 和 `proton_cli package --dry-run` 不执行此命令。独立的 `proton_package` 工具只打包已有可执行文件与提供的资源，不发现项目、不执行构建或准备命令，也不组装 CEF。参见[独立打包器](https://github.com/moonbit-community/proton/blob/c6ca2079031a52f2d55c8cfa62d94ed1b2292ac4/package/README.md)。
+`proton_cli build` 和 `proton_cli package --dry-run` 不执行此命令。独立的 `proton_package` 工具只打包已有可执行文件与提供的资源，不发现项目、不执行构建或准备命令，也不组装 CEF。参见[独立打包器](https://github.com/moonbit-community/proton/blob/f621e8ce2a37d2723fab051c6f4c36aa5387f474/package/README.md)。
 
 ## 更新产物与元数据
 
@@ -90,12 +92,14 @@ minimum_system_version 只写 macOS 的 LSMinimumSystemVersion 元数据，不�
 | `notes_url` | 组装最终 manifest 时可选的发布说明 URL |
 | `platforms` | 以 `darwin-arm64`、`win32-x64` 或 `linux-x64` 为键 |
 | `platforms.<id>.kind` | `full` |
-| `platforms.<id>.url` | 基础 URL 与文件名组合得到的 HTTPS 产物地址 |
+| `platforms.<id>.url` | 由基础 URL 与百分号编码文件名组成的有效 HTTPS 产物 URI（可选端口 `1`–`65535`） |
 | `platforms.<id>.size` | 正的 `Int64` 字节数 |
 | `platforms.<id>.sha256` | 小写十六进制 SHA-256 摘要 |
 | `platforms.<id>.signature` | 小写十六进制 RSA/SHA-256 产物签名 |
 
 发布者使用自己的私钥签署产物并填入 `signature`。同一应用版本的多个平台条目可以组装成一个 manifest。最终 manifest 的字节也需要签名：运行时读取配置的端点及 `<endpoint>.sig`，后者是以十六进制文本表示的独立 RSA/SHA-256 签名。签名后再修改 manifest 会使签名失效。产物、完整 manifest 和独立签名应一并通过 HTTPS 发布。
+
+每个 `platforms.<id>.url` 都必须是格式合法的 HTTPS URI（主机名非空、可选端口范围为 `1`–`65535`、百分号转义为合法的 `%XX`，不得包含原始空格或非 ASCII 字符）；任一平台条目的 URL 不合法都会导致整个 manifest 解析失败。CLI 生成元数据时会自动对产物文件名做百分号编码；如果你手动维护更新源，请对 `platforms.<id>.url` 中文件名的空格或非 ASCII 字节进行百分号编码，并对修改后的 manifest 重新签名。
 
 `--sign`／`--notarize` 负责操作系统分发签名，不会填充更新器签名。这组更新参数不接收私钥，也不负责上传文件。公钥生成／导入及安装生命周期见[应用更新](../introduction/application-api.md#应用更新)。
 

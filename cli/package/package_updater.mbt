@@ -137,6 +137,63 @@ fn updater_artifact_path(
 }
 
 ///|
+fn hex_digit_upper(nibble : Int32) -> Char {
+  if nibble < 10 {
+    Int32::unsafe_to_char('0'.to_int() + nibble)
+  } else {
+    Int32::unsafe_to_char('A'.to_int() + (nibble - 10))
+  }
+}
+
+///|
+/// Percent-encodes a filename as a single RFC 3986 URI path segment so spaces,
+/// non-ASCII UTF-8 bytes, and reserved characters such as `#` or `?` produce a
+/// valid request target.
+fn encode_uri_path_segment(name : String) -> String {
+  let builder = StringBuilder()
+  for byte in @utf8.encode(name) {
+    let code = byte.to_int()
+    let unreserved = (code >= 'A'.to_int() && code <= 'Z'.to_int()) ||
+      (code >= 'a'.to_int() && code <= 'z'.to_int()) ||
+      (code >= '0'.to_int() && code <= '9'.to_int()) ||
+      code == '-'.to_int() ||
+      code == '.'.to_int() ||
+      code == '_'.to_int() ||
+      code == '~'.to_int()
+    if unreserved {
+      builder.write_char(Int32::unsafe_to_char(code))
+    } else {
+      builder.write_char('%')
+      builder.write_char(hex_digit_upper((code >> 4) & 0x0f))
+      builder.write_char(hex_digit_upper(code & 0x0f))
+    }
+  }
+  builder.to_string()
+}
+
+///|
+fn shell_display_arg(value : String) -> String {
+  if value == "" {
+    return "''"
+  }
+  let mut bare_safe = true
+  for char in value {
+    let safe = char.is_ascii_alphabetic() ||
+      char.is_ascii_digit() ||
+      char is ('.' | '_' | '-' | '+' | ':' | '/')
+    if !safe {
+      bare_safe = false
+      break
+    }
+  }
+  if bare_safe {
+    value
+  } else {
+    "'" + value.replace_all(old="'", new="'\\''") + "'"
+  }
+}
+
+///|
 /// Builds the manifest fragment for the platform that was just packaged.
 ///
 /// The `signature` field is written empty on purpose. Producing it requires the
@@ -150,18 +207,23 @@ fn updater_fragment_json(
   size : Int64,
   sha256 : String,
 ) -> String {
+  let platform_json = Json::string(platform).stringify()
+  let version_json = Json::string(version).stringify()
+  let published_at_json = Json::string(published_at).stringify()
+  let url_json = Json::string(url).stringify()
+  let sha256_json = Json::string(sha256).stringify()
   let builder = StringBuilder()
   builder <+
     $|{
     $|  "schema_version": 3,
-    $|  "version": "\{version}",
-    $|  "published_at": "\{published_at}",
+    $|  "version": \{version_json},
+    $|  "published_at": \{published_at_json},
     $|  "platforms": {
-    $|    "\{platform}": {
+    $|    \{platform_json}: {
     $|      "kind": "full",
-    $|      "url": "\{url}",
+    $|      "url": \{url_json},
     $|      "size": \{size},
-    $|      "sha256": "\{sha256}",
+    $|      "sha256": \{sha256_json},
     $|      "signature": ""
     $|    }
     $|  }
@@ -192,13 +254,14 @@ async fn write_updater_metadata(
     None => raise NoDistributableArtifact
   }
   let name = path_basename(artifact)
+  let encoded_name = encode_uri_path_segment(name)
   let (sha256, size) = artifact_digest_and_size(artifact)
   let trimmed = base_url.trim_end(chars="/").to_owned()
   let fragment = updater_fragment_json(
     platform,
     plan.version,
     published_at,
-    "\{trimmed}/\{name}",
+    "\{trimmed}/\{encoded_name}",
     size,
     sha256,
   )
@@ -224,15 +287,20 @@ async fn write_updater_metadata(
   }
   println("Wrote artifact digest: \{digest_path}")
   println("Wrote manifest fragment: \{fragment_path}")
-  println(
-    (
-      $|
-      $|Sign the artifact with your own key, then paste the hexadecimal
-      $|signature into the fragment's "signature" field:
-      $|
-      $|  openssl dgst -sha256 -sign updater.pem -out \{name}.sig \{name}
-      $|  xxd -p -c 1024 \{name}.sig
-    ),
+  println(updater_signing_hint(name))
+}
+
+///|
+fn updater_signing_hint(name : String) -> String {
+  let shell_artifact = shell_display_arg("./\{name}")
+  let shell_sig = shell_display_arg("./\{name}.sig")
+  (
+    $|
+    $|Sign the artifact with your own key, then paste the hexadecimal
+    $|signature into the fragment's "signature" field:
+    $|
+    $|  openssl dgst -sha256 -sign updater.pem -out \{shell_sig} \{shell_artifact}
+    $|  xxd -p -c 1024 \{shell_sig}
   )
 }
 

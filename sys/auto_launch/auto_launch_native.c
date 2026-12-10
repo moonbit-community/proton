@@ -240,14 +240,22 @@ static int mb_ensure_parent_directory(const char *path) {
     copy[i] = '\0';
     if (copy[0] != '\0') {
 #ifdef _WIN32
-      if (_mkdir(copy) != 0 && errno != EEXIST) {
+      wchar_t *wide_dir = mb_utf8_to_wide(copy);
+      int mkdir_failed = wide_dir == NULL || (_wmkdir(wide_dir) != 0 && errno != EEXIST);
+      int saved_errno = wide_dir == NULL ? EINVAL : errno;
+      free(wide_dir);
+      if (mkdir_failed) {
+        mb_set_error(saved_errno, "Failed to create parent directory");
+        free(copy);
+        return MB_STATUS_ERROR;
+      }
 #else
       if (mkdir(copy, 0777) != 0 && errno != EEXIST) {
-#endif
         mb_set_error(errno, "Failed to create parent directory");
         free(copy);
         return MB_STATUS_ERROR;
       }
+#endif
     }
     copy[i] = path[i];
   }
@@ -394,7 +402,21 @@ MOONBIT_FFI_EXPORT int32_t mb_auto_launch_write_text_file(moonbit_bytes_t path, 
     return MB_STATUS_ERROR;
   }
 
+#ifdef _WIN32
+  {
+    wchar_t *wide_path = mb_utf8_to_wide(file_path);
+    if (wide_path == NULL) {
+      mb_set_error(EINVAL, "Failed to convert output file path to UTF-16");
+      free(text);
+      free(file_path);
+      return MB_STATUS_ERROR;
+    }
+    file = _wfopen(wide_path, L"wb");
+    free(wide_path);
+  }
+#else
   file = fopen(file_path, "wb");
+#endif
   if (file == NULL) {
     mb_set_error(errno, "Failed to open output file");
     free(text);
@@ -424,6 +446,28 @@ MOONBIT_FFI_EXPORT int32_t mb_auto_launch_remove_file(moonbit_bytes_t path) {
     return MB_STATUS_ERROR;
   }
 
+#ifdef _WIN32
+  {
+    wchar_t *wide_path = mb_utf8_to_wide(file_path);
+    if (wide_path == NULL) {
+      mb_set_error(EINVAL, "Failed to convert file path to UTF-16");
+      free(file_path);
+      return MB_STATUS_ERROR;
+    }
+    int removed = _wremove(wide_path);
+    free(wide_path);
+    if (removed != 0) {
+      if (errno == ENOENT) {
+        free(file_path);
+        mb_clear_error();
+        return MB_STATUS_OK;
+      }
+      mb_set_error(errno, "Failed to remove file");
+      free(file_path);
+      return MB_STATUS_ERROR;
+    }
+  }
+#else
   if (remove(file_path) != 0) {
     if (errno == ENOENT) {
       free(file_path);
@@ -434,6 +478,7 @@ MOONBIT_FFI_EXPORT int32_t mb_auto_launch_remove_file(moonbit_bytes_t path) {
     free(file_path);
     return MB_STATUS_ERROR;
   }
+#endif
 
   free(file_path);
   mb_clear_error();
@@ -449,7 +494,20 @@ MOONBIT_FFI_EXPORT int32_t mb_auto_launch_file_exists(moonbit_bytes_t path) {
     return MB_STATUS_ERROR;
   }
 
+#ifdef _WIN32
+  {
+    wchar_t *wide_path = mb_utf8_to_wide(file_path);
+    if (wide_path == NULL) {
+      mb_set_error(EINVAL, "Failed to convert file path to UTF-16");
+      free(file_path);
+      return MB_STATUS_ERROR;
+    }
+    file = _wfopen(wide_path, L"rb");
+    free(wide_path);
+  }
+#else
   file = fopen(file_path, "rb");
+#endif
   if (file == NULL) {
     if (errno == ENOENT) {
       free(file_path);

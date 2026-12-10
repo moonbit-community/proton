@@ -2,9 +2,15 @@ import {
   "moonbitlang/core/encoding/utf8",
 }
 
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs" @async_fs,
+} for "wbtest"
+
 supported_targets = "native"
 
 options(
+  "allow-experimental-packages": true,
   "native-stub": [ "auto_launch_native.c" ],
   targets: { "auto_launch.mbt": [ "native" ] },
 )

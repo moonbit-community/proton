@@ -184,7 +184,7 @@ fn parse_platform(
     raise InvalidField(path="\{path}.kind", expectation="must be \"full\"")
   }
   let url = required_string(fields, "url", path)
-  guard url.has_prefix("https://") else {
+  guard is_https_uri(url) else {
     raise InvalidField(path="\{path}.url", expectation="must be an https URL")
   }
   let size = match fields.get("size") {
@@ -255,6 +255,103 @@ fn required_int32(
     Some(_) =>
       raise InvalidField(path="\{path}.\{name}", expectation="must be a number")
   }
+}
+
+///|
+fn is_ascii_hex_digit(char : Char) -> Bool {
+  char.is_ascii_digit() ||
+  (char >= 'a' && char <= 'f') ||
+  (char >= 'A' && char <= 'F')
+}
+
+///|
+fn is_https_authority_valid(authority : StringView) -> Bool {
+  guard !authority.is_empty() else { return false }
+  let host_port = match authority.rev_find("@") {
+    Some(index) => authority[index + 1:]
+    None => authority
+  }
+  guard !host_port.is_empty() else { return false }
+  let port = if host_port.has_prefix("[") {
+    guard host_port.find("]") is Some(close) && close > 1 else { return false }
+    let ipv6 = host_port[1:close]
+    for char in ipv6 {
+      guard is_ascii_hex_digit(char) || char == ':' || char == '.' else {
+        return false
+      }
+    }
+    let after = host_port[close + 1:]
+    if after.is_empty() {
+      None
+    } else {
+      guard after.strip_prefix(":") is Some(port) else { return false }
+      Some(port)
+    }
+  } else {
+    if host_port.contains("[") || host_port.contains("]") {
+      return false
+    }
+    match host_port.split_once(":") {
+      Some((host, port)) => {
+        guard !host.is_empty() && !port.contains(":") else { return false }
+        Some(port)
+      }
+      None => {
+        guard !host_port.is_empty() else { return false }
+        None
+      }
+    }
+  }
+  match port {
+    None => true
+    Some(port) => {
+      guard !port.is_empty() else { return false }
+      let mut port_number = 0
+      for char in port {
+        guard char.is_ascii_digit() else { return false }
+        port_number = port_number * 10 + (char.to_int() - '0'.to_int())
+        if port_number > 65535 {
+          return false
+        }
+      }
+      port_number >= 1
+    }
+  }
+}
+
+///|
+fn is_https_uri(url : String) -> Bool {
+  guard url.strip_prefix("https://") is Some(rest) else { return false }
+  let chars : Array[Char] = rest.iter().collect()
+  guard !chars.is_empty() else { return false }
+  let mut i = 0
+  while i < chars.length() {
+    let character = chars[i]
+    let code = character.to_int()
+    if code <= 0x20 || code >= 0x7f {
+      return false
+    }
+    if character is ('"' | '<' | '>' | '\\' | '^' | '`' | '{' | '|' | '}') {
+      return false
+    }
+    if character == '%' {
+      guard i + 2 < chars.length() &&
+        is_ascii_hex_digit(chars[i + 1]) &&
+        is_ascii_hex_digit(chars[i + 2]) else {
+        return false
+      }
+      i += 3
+      continue
+    }
+    i += 1
+  }
+  let mut authority_end = rest.length()
+  for delimiter in ["/", "?", "#"] {
+    if rest.find(delimiter) is Some(index) && index < authority_end {
+      authority_end = index
+    }
+  }
+  is_https_authority_valid(rest[:authority_end])
 }
 
 ///|

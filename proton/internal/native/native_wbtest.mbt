@@ -1319,3 +1319,65 @@ test "native new-window publisher reports Chromium dispositions as ABI codes" {
     assert_eq(disposition, code)
   }
 }
+
+///|
+async test "bundled runtime probe preserves UTF-8 environment paths" {
+  let base = @async_fs.tmpdir(prefix="proton-env-utf8-")
+  defer (@async_fs.remove(base, recursive=true) catch { _ => () })
+  let runtime_root = @path.Path(base).join(Path("测试-runtime")).to_string()
+  @async_fs.mkdir(runtime_root)
+  let engine_lib = match runtime_info().platform {
+    "macos" => {
+      let frameworks = @path.Path(runtime_root)
+        .join(Path("Frameworks"))
+        .to_string()
+      @async_fs.mkdir(frameworks)
+      let framework = @path.Path(frameworks)
+        .join(Path("Chromium Embedded Framework.framework"))
+        .to_string()
+      @async_fs.mkdir(framework)
+      @path.Path(framework)
+      .join(Path("Chromium Embedded Framework"))
+      .to_string()
+    }
+    "windows" => {
+      let bin = @path.Path(runtime_root).join(Path("bin")).to_string()
+      @async_fs.mkdir(bin)
+      @path.Path(bin).join(Path("libcef.dll")).to_string()
+    }
+    _ => {
+      let bin = @path.Path(runtime_root).join(Path("bin")).to_string()
+      @async_fs.mkdir(bin)
+      @path.Path(bin).join(Path("libcef.so")).to_string()
+    }
+  }
+  @async_fs.write_text(
+    engine_lib,
+    "library placeholder",
+    create_mode=CreateOrTruncate,
+  )
+  let subprocess_path = @path.Path(runtime_root)
+    .join(Path("missing-子进程"))
+    .to_string()
+  let previous_root = @env.get_env_var("PROTON_RUNTIME_ROOT")
+  let previous_subprocess = @env.get_env_var("PROTON_SUBPROCESS_PATH")
+  defer {
+    match previous_root {
+      Some(value) => @env.set_env_var("PROTON_RUNTIME_ROOT", value)
+      None => @env.unset_env_var("PROTON_RUNTIME_ROOT")
+    }
+    match previous_subprocess {
+      Some(value) => @env.set_env_var("PROTON_SUBPROCESS_PATH", value)
+      None => @env.unset_env_var("PROTON_SUBPROCESS_PATH")
+    }
+  }
+  @env.set_env_var("PROTON_RUNTIME_ROOT", runtime_root)
+  @env.set_env_var("PROTON_SUBPROCESS_PATH", subprocess_path)
+  let error = expect_native_error(() => {
+    execute_process(config=RuntimeConfig::bundled())
+  })
+  assert_true(
+    error.message().contains("runtime subprocess executable is missing:"),
+  )
+  assert_true(error.message().contains("missing-子进程"))
+}
