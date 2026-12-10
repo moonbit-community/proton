@@ -306,10 +306,15 @@ fn is_https_authority_valid(authority : StringView) -> Bool {
     None => true
     Some(port) => {
       guard !port.is_empty() else { return false }
+      let mut port_number = 0
       for char in port {
         guard char.is_ascii_digit() else { return false }
+        port_number = port_number * 10 + (char.to_int() - '0'.to_int())
+        if port_number > 65535 {
+          return false
+        }
       }
-      true
+      port_number >= 1
     }
   }
 }

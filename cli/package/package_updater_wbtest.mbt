@@ -132,12 +132,23 @@ test "percent-encodes spaces and UTF-8 bytes in updater artifact URLs" {
     ),
   )
   verify_fragment_decodes(fragment)
-  assert_eq(shell_display_arg("Draw.app.zip"), "Draw.app.zip")
-  assert_eq(shell_display_arg("Budget $5.app.zip"), "'Budget $5.app.zip'")
-  assert_eq(shell_display_arg("R&D.app.zip"), "'R&D.app.zip'")
-  assert_eq(shell_display_arg("Bob's App.app.zip"), "'Bob'\\''s App.app.zip'")
+  assert_eq(shell_display_arg("./Draw.app.zip"), "./Draw.app.zip")
+  assert_eq(shell_display_arg("./-Preview.app.zip"), "./-Preview.app.zip")
+  assert_eq(shell_display_arg("./Budget $5.app.zip"), "'./Budget $5.app.zip'")
+  assert_eq(shell_display_arg("./R&D.app.zip"), "'./R&D.app.zip'")
   assert_eq(
-    shell_display_arg("开放探索 Preview.app.zip"),
-    "'开放探索 Preview.app.zip'",
+    shell_display_arg("./Bob's App.app.zip"),
+    "'./Bob'\\''s App.app.zip'",
   )
+  assert_eq(
+    shell_display_arg("./开放探索 Preview.app.zip"),
+    "'./开放探索 Preview.app.zip'",
+  )
+  let dash_hint = updater_signing_hint("-Preview.app.zip")
+  assert_true(
+    dash_hint.contains(
+      "openssl dgst -sha256 -sign updater.pem -out ./-Preview.app.zip.sig ./-Preview.app.zip",
+    ),
+  )
+  assert_true(dash_hint.contains("xxd -p -c 1024 ./-Preview.app.zip.sig"))
 }

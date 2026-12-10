@@ -147,8 +147,10 @@ test "rejects a platform entry whose fields are malformed" {
     invalid_url in [
       "https://", "https:///app.zip", "https://:443/update.zip", "https://user@:443/update.zip",
       "https://user@/update.zip", "https://[]/update.zip", "https://example.com:/update.zip",
-      "https://example.com:abc/update.zip", "https://example.com/100%.zip", "https://example.com/My App.app.zip",
-      "https://example.com/开放探索.app.zip",
+      "https://example.com:0/update.zip", "https://example.com:65536/update.zip",
+      "https://example.com:999999999999/update.zip", "https://[2001:db8::1]:0/update.zip",
+      "https://[2001:db8::1]:65536/update.zip", "https://example.com:abc/update.zip",
+      "https://example.com/100%.zip", "https://example.com/My App.app.zip", "https://example.com/开放探索.app.zip",
     ] {
     assert_eq(
       parse_failure(with_url(invalid_url)),
@@ -160,7 +162,9 @@ test "rejects a platform entry whose fields are malformed" {
   }
   for
     valid_url in [
-      "https://example.com:8443/releases/%E5%BC%80%E6%94%BE.app.zip", "https://[2001:db8::1]:443/app.zip",
+      "https://example.com:1/update.zip", "https://example.com:8443/releases/%E5%BC%80%E6%94%BE.app.zip",
+      "https://example.com:65535/update.zip", "https://[2001:db8::1]:443/app.zip",
+      "https://[2001:db8::1]:65535/app.zip",
     ] {
     let parsed = Manifest::parse(
       manifest_json(

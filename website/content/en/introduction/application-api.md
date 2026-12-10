@@ -685,6 +685,8 @@ The method returns when the request is accepted, not when the new version is rea
 
 Keep the application identifier stable and increase `package.version` for every update. Versions use three non-negative `Int32` components (`major.minor.patch`), compared numerically without leading zeros; pre-release and build suffixes are not supported. A rebuild with the same version is not an update. The updater metadata options in [CLI package](../command-line-interface/commands.md#package) describe the artifact location and publication instant; the manifest uses the packaged application version.
 
+Every platform's `url` in the manifest must be a well-formed HTTPS URI (non-empty host, optional port `1`–`65535`, and valid `%XX` escapes, with no raw spaces or non-ASCII characters); a malformed URL in any platform entry rejects the entire manifest. CLI metadata generation percent-encodes the filename automatically; manually maintained manifests must percent-encode filenames containing spaces or non-ASCII characters and be re-signed.
+
 Schema 3 replaces the old revision-based schema 2: retain the old endpoint for existing clients. Those installations require a manual upgrade or an explicitly prepared transition release before using a separate schema 3 endpoint.
 
 Generate the signing key outside Proton and export its public key as standard PEM:

@@ -92,12 +92,14 @@ The command writes `<artifact>.sha256` and `latest-<platform>.json` beside the a
 | `notes_url` | Optional release-notes URL when assembling the final manifest |
 | `platforms` | Entries keyed by `darwin-arm64`, `win32-x64`, or `linux-x64` |
 | `platforms.<id>.kind` | `full` |
-| `platforms.<id>.url` | HTTPS artifact URL built from the base URL and filename |
+| `platforms.<id>.url` | Valid HTTPS artifact URI built from the base URL and percent-encoded filename (optional port `1`–`65535`) |
 | `platforms.<id>.size` | Positive `Int64` byte count |
 | `platforms.<id>.sha256` | Lowercase hexadecimal SHA-256 digest |
 | `platforms.<id>.signature` | Lowercase hexadecimal RSA/SHA-256 artifact signature |
 
 The publisher signs the artifact with its own private key and fills in `signature`. Platform entries for the same application version can be assembled into one manifest. Sign the final manifest bytes too: the runtime fetches the configured endpoint and `<endpoint>.sig`, where the latter contains the detached RSA/SHA-256 signature as hexadecimal text. Editing the manifest after signing invalidates that signature. Publish the artifacts, complete manifest and detached signature together over HTTPS.
+
+Every `platforms.<id>.url` must be a well-formed HTTPS URI (non-empty host, optional port `1`–`65535`, and valid `%XX` escapes, with no raw spaces or non-ASCII characters); an invalid URL in any platform entry causes the entire manifest to fail parsing. CLI metadata generation percent-encodes the artifact filename automatically. If you maintain a feed manually, percent-encode any spaces or non-ASCII filename bytes in `platforms.<id>.url` and re-sign the edited manifest.
 
 `--sign` / `--notarize` sign operating-system distributions; they do not fill in updater signatures. Proton neither accepts a private signing key through these updater options nor uploads files. Public-key generation/import and the installation lifecycle are documented under [Application updates](../introduction/application-api.md#application-updates).
 

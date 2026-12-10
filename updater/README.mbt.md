@@ -46,7 +46,9 @@ using a separate schema 3 endpoint.
 
 `sha256` and `signature` must be lowercase hexadecimal.
 
-Artifact URLs must use `https`. Artifact `size` is a positive signed 64-bit
+Artifact URLs must be well-formed `https` URIs with a non-empty host, optional
+port `1`–`65535`, and valid `%XX` percent-encoding (no raw spaces or non-ASCII
+characters). Artifact `size` is a positive signed 64-bit
 JSON integer; it is read from the original decimal text without rounding.
 Both `size` and `schema_version` require integer notation: decimal fractions
 and exponent forms such as `1.0` and `1e0` are rejected. Size must be between

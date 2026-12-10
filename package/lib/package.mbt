@@ -304,15 +304,13 @@ fn validate_relative_destination(value : String) -> Unit raise PackagePlanError 
 fn executable_name(product_name : String) -> String {
   let mut output = ""
   let mut previous_dash = false
-  let mut has_alnum = false
   for char in product_name.trim().to_owned().to_lower() {
-    let alnum = char.is_ascii_alphabetic() || char.is_ascii_digit()
-    if alnum || char == '-' || char == '_' {
+    if char.is_ascii_alphabetic() ||
+      char.is_ascii_digit() ||
+      char == '-' ||
+      char == '_' {
       output = output + char.to_string()
       previous_dash = false
-      if alnum {
-        has_alnum = true
-      }
     } else if !previous_dash && output != "" {
       output = output + "-"
       previous_dash = true
@@ -323,10 +321,10 @@ fn executable_name(product_name : String) -> String {
       .unsafe_substring(start=0, end=output.length() - 1)
       .to_string()
   }
-  if has_alnum {
-    output
-  } else {
+  if output == "" {
     "app"
+  } else {
+    output
   }
 }
 

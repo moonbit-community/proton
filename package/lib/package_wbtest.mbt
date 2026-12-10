@@ -99,8 +99,8 @@ test "payload destinations cannot escape their package area" {
 test "executable names are stable and filesystem safe" {
   assert_eq(executable_name("My Proton App!"), "my-proton-app")
   assert_eq(executable_name("  ---  "), "app")
-  assert_eq(executable_name("___"), "app")
   assert_eq(executable_name("开放探索"), "app")
+  assert_eq(executable_name("开放_探索"), "_")
 }
 
 ///|

@@ -640,6 +640,8 @@ match context.check_for_update() {
 
 应用 identifier 保持稳定，每次发布更新都提升 `package.version`。版本使用三个无前导零的非负 `Int32` 分量（`major.minor.patch`），按数值比较，不支持预发布或构建后缀；同版本重新构建不视为更新。[CLI package](../command-line-interface/commands.md#package) 的更新元数据选项指定产物位置和发布时间，manifest 使用应用打包版本。
 
+manifest 中每个平台的 `url` 都必须是格式合法的 HTTPS URI（主机名非空、可选端口范围为 `1`–`65535`、百分号转义为合法的 `%XX`，不得包含原始空格或非 ASCII 字符）；任一平台条目的 URL 格式错误都会导致整个 manifest 被拒绝。CLI 生成元数据时会自动对文件名做百分号编码；手动维护的 manifest 若文件名包含空格或非 ASCII 字符，需对文件名进行百分号编码并重新签署 manifest。
+
 Schema 3 替代原先依赖 revision 的 schema 2：已有客户端继续使用旧端点，需要手动升级或专门准备的过渡版本，才能迁移到独立的 schema 3 端点。
 
 在 Proton 之外生成签名密钥并导出标准 PEM 公钥：

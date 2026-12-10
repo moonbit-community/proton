@@ -180,7 +180,7 @@ fn shell_display_arg(value : String) -> String {
   for char in value {
     let safe = char.is_ascii_alphabetic() ||
       char.is_ascii_digit() ||
-      char is ('.' | '_' | '-' | '+' | ':')
+      char is ('.' | '_' | '-' | '+' | ':' | '/')
     if !safe {
       bare_safe = false
       break
@@ -287,17 +287,20 @@ async fn write_updater_metadata(
   }
   println("Wrote artifact digest: \{digest_path}")
   println("Wrote manifest fragment: \{fragment_path}")
-  let shell_artifact = shell_display_arg(name)
-  let shell_sig = shell_display_arg("\{name}.sig")
-  println(
-    (
-      $|
-      $|Sign the artifact with your own key, then paste the hexadecimal
-      $|signature into the fragment's "signature" field:
-      $|
-      $|  openssl dgst -sha256 -sign updater.pem -out \{shell_sig} \{shell_artifact}
-      $|  xxd -p -c 1024 \{shell_sig}
-    ),
+  println(updater_signing_hint(name))
+}
+
+///|
+fn updater_signing_hint(name : String) -> String {
+  let shell_artifact = shell_display_arg("./\{name}")
+  let shell_sig = shell_display_arg("./\{name}.sig")
+  (
+    $|
+    $|Sign the artifact with your own key, then paste the hexadecimal
+    $|signature into the fragment's "signature" field:
+    $|
+    $|  openssl dgst -sha256 -sign updater.pem -out \{shell_sig} \{shell_artifact}
+    $|  xxd -p -c 1024 \{shell_sig}
   )
 }
 
