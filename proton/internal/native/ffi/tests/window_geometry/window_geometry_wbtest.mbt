@@ -175,6 +175,10 @@ extern "C" fn linux_first_view_ready() -> Bool = "proton_test_linux_first_view_r
 
 ///|
 #cfg(not(platform="windows"))
+extern "C" fn linux_hover_host_point(x : Int32, y : Int32) -> Int32 = "proton_test_linux_hover_host_point"
+
+///|
+#cfg(not(platform="windows"))
 extern "C" fn linux_click_host_point(x : Int32, y : Int32) -> Int32 = "proton_test_linux_click_host_point"
 
 ///|
@@ -218,6 +222,7 @@ async test "Linux CEF input survives repeated refocus, menu shortcuts, and child
     #|<script>
     #|  const input = document.getElementById('editor');
     #|  let focused = 0;
+    #|  let hovered = 0;
     #|  let downs = 0;
     #|  let enabledHits = 0;
     #|  let zoomHits = 0;
@@ -226,8 +231,14 @@ async test "Linux CEF input survives repeated refocus, menu shortcuts, and child
     #|  function sync() {
     #|    document.title = focused
     #|      ? `f=${focused};v=${input.value};e=${enabledHits};z=${zoomHits};c=${copies};p=${pastes}`
-    #|      : `f=0;d=${downs};v=${input.value}`;
+    #|      : `f=0;h=${hovered};d=${downs};v=${input.value}`;
     #|  }
+    #|  input.addEventListener('mousemove', () => {
+    #|    if (!hovered) {
+    #|      hovered = 1;
+    #|      sync();
+    #|    }
+    #|  });
     #|  window.addEventListener('mousedown', () => { downs += 1; sync(); });
     #|  input.addEventListener('focus', () => { focused = 1; sync(); });
     #|  input.addEventListener('input', () => { sync(); });
@@ -245,7 +256,7 @@ async test "Linux CEF input survives repeated refocus, menu shortcuts, and child
     #|  requestAnimationFrame(() => requestAnimationFrame(sync));
     #|</script>
   let child_page =
-    #|data:text/html,<!doctype html><style>html,body{margin:0;width:250px;height:240px;overflow:hidden}input{position:fixed;inset:0;width:250px;height:240px;border:0}</style><input id='child' type='text'><script>const input=document.getElementById('child');let focused=0;let downs=0;let pastes=0;function sync(){document.title=focused?'c:f='+focused+';v='+input.value+';p='+pastes:'c:f=0;d='+downs+';v='+input.value;}window.addEventListener('mousedown',()=>{downs+=1;sync();});input.addEventListener('focus',()=>{focused=1;sync();});input.addEventListener('input',()=>{sync();});input.addEventListener('paste',()=>{pastes+=1;sync();});requestAnimationFrame(()=>requestAnimationFrame(sync));</script>
+    #|data:text/html,<!doctype html><style>html,body{margin:0;width:250px;height:240px;overflow:hidden}input{position:fixed;inset:0;width:250px;height:240px;border:0}</style><input id='child' type='text'><script>const input=document.getElementById('child');let focused=0;let hovered=0;let downs=0;let pastes=0;function sync(){document.title=focused?'c:f='+focused+';v='+input.value+';p='+pastes:'c:f=0;h='+hovered+';d='+downs+';v='+input.value;}input.addEventListener('mousemove',()=>{if(!hovered){hovered=1;sync();}});window.addEventListener('mousedown',()=>{downs+=1;sync();});input.addEventListener('focus',()=>{focused=1;sync();});input.addEventListener('input',()=>{sync();});input.addEventListener('paste',()=>{pastes+=1;sync();});requestAnimationFrame(()=>requestAnimationFrame(sync));</script>
   let app = @proton.App(
       @proton.WindowConfig(
         "Linux focus and menu test",
@@ -317,7 +328,26 @@ async test "Linux CEF input survives repeated refocus, menu shortcuts, and child
           failure.val = "browser did not receive initial X11 focus"
           return
         }
-        @async.sleep(50)
+        // Wait for Chromium/Viz hit-testing to route pointer motion to the
+        // page input (motion only, no clicks) so the single click below tests
+        // focus acquisition rather than software-compositor startup latency.
+        for i = 0; i < 400 && !main_title.val.has_prefix("f=0;h=1;"); i = i + 1 {
+          if i % 4 == 0 {
+            let x = if i / 4 % 2 == 0 { 118 } else { 120 }
+            let hover_rc = linux_hover_host_point(x, 120)
+            if hover_rc != 0 {
+              linux_log_focus_state()
+              failure.val = "main hover readiness failed at line \{hover_rc}"
+              return
+            }
+          }
+          @async.sleep(25)
+        }
+        if !main_title.val.has_prefix("f=0;h=1;d=0;") {
+          linux_log_focus_state()
+          failure.val = "main input did not accept hover before click: \{main_title.val}"
+          return
+        }
         // Verify #560's core user flow: a single click into the active window
         // must focus the page input and accept native typing immediately.
         let click_rc = linux_click_host_point(120, 120)
@@ -541,7 +571,25 @@ async test "Linux CEF input survives repeated refocus, menu shortcuts, and child
           failure.val = "child view did not become ready: child=\{child_title.val}"
           return
         }
-        @async.sleep(50)
+        for i = 0
+            i < 400 && !child_title.val.has_prefix("c:f=0;h=1;")
+            i = i + 1 {
+          if i % 4 == 0 {
+            let x = if i / 4 % 2 == 0 { 373 } else { 375 }
+            let hover_rc = linux_hover_host_point(x, 120)
+            if hover_rc != 0 {
+              linux_log_focus_state()
+              failure.val = "child hover readiness failed at line \{hover_rc}"
+              return
+            }
+          }
+          @async.sleep(25)
+        }
+        if !child_title.val.has_prefix("c:f=0;h=1;d=0;") {
+          linux_log_focus_state()
+          failure.val = "child input did not accept hover before click: \{child_title.val}"
+          return
+        }
         let child_click = linux_click_host_point(375, 120)
         if child_click != 0 {
           linux_log_focus_state()

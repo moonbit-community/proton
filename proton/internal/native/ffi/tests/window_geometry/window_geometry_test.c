@@ -1849,6 +1849,29 @@ int32_t proton_test_linux_first_view_ready(void) {
   return ready;
 }
 
+int32_t proton_test_linux_hover_host_point(int32_t x, int32_t y) {
+  int result = 0;
+  Display *display = NULL;
+  Window host_xid = None;
+  CHECK(proton_linux_active_browser_x11(NULL, &display, NULL, &host_xid, NULL));
+  proton_linux_xtest_api_t xtest = {0};
+  CHECK(proton_linux_load_xtest(display, &xtest));
+  XWindowAttributes host_attrs = {0};
+  CHECK(XGetWindowAttributes(display, host_xid, &host_attrs));
+  CHECK(host_attrs.width > 0 && host_attrs.height > 0);
+  CHECK(x >= 0 && x < host_attrs.width && y >= 0 && y < host_attrs.height);
+  int root_x = 0;
+  int root_y = 0;
+  Window child = None;
+  CHECK(XTranslateCoordinates(display, host_xid, DefaultRootWindow(display), x,
+                              y, &root_x, &root_y, &child));
+  CHECK(xtest.fake_motion_event(display, DefaultScreen(display), root_x, root_y,
+                                CurrentTime));
+  XSync(display, False);
+cleanup:
+  return result;
+}
+
 int32_t proton_test_linux_click_host_point(int32_t x, int32_t y) {
   int result = 0;
   Display *display = NULL;
@@ -1993,6 +2016,11 @@ int32_t proton_test_linux_window_browser_focus(void) { return 0; }
 int32_t proton_test_linux_menu_accelerators_and_edit_routing(void) { return 0; }
 int32_t proton_test_linux_browser_ready(void) { return 0; }
 int32_t proton_test_linux_first_view_ready(void) { return 0; }
+int32_t proton_test_linux_hover_host_point(int32_t x, int32_t y) {
+  (void)x;
+  (void)y;
+  return 0;
+}
 int32_t proton_test_linux_click_host_point(int32_t x, int32_t y) {
   (void)x;
   (void)y;
