@@ -216,6 +216,40 @@ test "NSIS versions and quoting follow installer syntax" {
   )
   assert_eq(windows_installer_quote("Cost $5"), "Cost $$5")
   assert_eq(windows_installer_quote("say \"hi\""), "say $\\\"hi$\\\"")
+  assert_eq(
+    windows_installer_compile_quote("C:\\hooks\\hooks-$1-${FOO}.nsh"),
+    "C:\\hooks\\hooks-${U+0024}1-${U+0024}{FOO}.nsh",
+  )
+}
+
+///|
+test "NSIS language validation matches project configuration rules and resolves relative include paths" {
+  assert_eq(validate_nsis_languages(["English", "SimpChinese"]), [
+    "English", "SimpChinese",
+  ])
+  for invalid_lang in ["", " English ", "English\n", "english", "zh-CN"] {
+    try ignore(validate_nsis_languages([invalid_lang])) catch {
+      UnsupportedNsisLanguage(value~) => assert_eq(value, invalid_lang)
+      _ => abort("expected UnsupportedNsisLanguage")
+    } noraise {
+      _ => abort("expected invalid NSIS language to be rejected")
+    }
+  }
+  try ignore(validate_nsis_languages(["English", "English"])) catch {
+    DuplicateNsisLanguage(value="English") => ()
+    _ => abort("expected DuplicateNsisLanguage")
+  } noraise {
+    _ => abort("expected duplicate NSIS language to be rejected")
+  }
+  let validated = validate_spec({
+    ..package_test_spec([Nsis]),
+    nsis_include: Some("windows/hooks-$1.nsh"),
+  })
+  let resolved_include = validated.nsis_include.unwrap()
+  if @env.current_dir() is Some(_) {
+    assert_true(host_path(resolved_include).is_absolute())
+  }
+  assert_true(resolved_include.has_suffix("hooks-$1.nsh"))
 }
 
 ///|
@@ -773,6 +807,42 @@ async test "Windows packaging stages in short temp dir and leaves deep output di
   assert_false(
     path_exists(path_join(deep_output, "deep-path-app.zip.staging.zip")),
   )
+  let zip_check = @process.run(
+    "powershell",
+    [
+      "-NoProfile", "-NonInteractive", "-Command", "Add-Type -AssemblyName System.IO.Compression.FileSystem; $z = [System.IO.Compression.ZipFile]::OpenRead($env:TEST_ZIP); try { $z.Entries | ForEach-Object { $_.FullName } } finally { $z.Dispose() }",
+    ],
+    extra_env={ "TEST_ZIP": path_join(deep_output, "deep-path-app.zip") },
+    no_console_window=true,
+    stdout=Collect,
+    stderr=DuplicateStdout,
+  )
+  assert_eq(zip_check.exit_code, 0)
+  let zip_entries = decode_windows_tool_output(zip_check)
+  assert_true(zip_entries.contains("deep-path-app/deep-path-app.exe"))
+  assert_true(
+    zip_entries.contains(
+      "deep-path-app/Resources/bundled/deeply/nested/assets/bundle.txt",
+    ),
+  )
+  assert_false(zip_entries.contains("a/deep-path-app.exe"))
+  assert_false(zip_entries.contains("a\\deep-path-app.exe"))
+  // Verify multi-chunk (>192 KiB) streaming file copy preserves contents.
+  let large_source = path_join(root, "large.bin")
+  let large_dest = path_join(root, "large-copy.bin")
+  let total_bytes = 200000
+  let large_buf = FixedArray::make(total_bytes, b'\x00')
+  for i = 0; i < total_bytes; i = i + 1 {
+    large_buf[i] = ((i * 31 + 17) & 0xff).to_byte()
+  }
+  let expected_bytes = Bytes::from_array(large_buf[:])
+  @async_fs.write_binary(
+    large_source,
+    expected_bytes,
+    create_mode=CreateOrTruncate,
+  )
+  copy_file(large_source, large_dest)
+  assert_eq(@async_fs.read_binary(large_dest), expected_bytes)
   let missing_hook_spec = PackageSpec(
     executable,
     "Deep Path App",

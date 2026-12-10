@@ -177,7 +177,7 @@ fn validate_spec(spec : PackageSpec) -> PackageSpec raise PackagePlanError {
   let url_schemes = validate_url_schemes(spec.url_schemes)
   let nsis_languages = validate_nsis_languages(spec.nsis_languages)
   let nsis_include = match spec.nsis_include {
-    Some(path) => Some(validate_nsis_include(path))
+    Some(path) => Some(resolve_caller_path(validate_nsis_include(path)))
     None => None
   }
   for payload in spec.payloads {
@@ -313,7 +313,6 @@ pub fn validate_nsis_languages(
   let validated : Array[String] = []
   let seen : Map[String, Unit] = Map([])
   for language in languages {
-    let language = language.trim().to_owned()
     guard nsis_supported_languages.contains(language) else {
       raise UnsupportedNsisLanguage(value=language)
     }
@@ -442,6 +441,16 @@ fn resolve_path(base : String, path : String) -> String {
 }
 
 ///|
+fn resolve_caller_path(path : String) -> String {
+  let candidate = host_path(path)
+  if candidate.is_absolute() || @env.current_dir() is Some(_) {
+    candidate.resolve().to_string()
+  } else {
+    candidate.to_string()
+  }
+}
+
+///|
 async fn ensure_dir(path : String) -> Unit {
   guard !path_exists(path) else { return }
   let parent = path_parent(path)
@@ -518,19 +527,45 @@ async fn copy_file(source : String, destination : String) -> Unit {
     }
     return
   }
-  let data = @async_fs.read_binary(source) catch {
+  let reader = @async_fs.open(source, mode=ReadOnly) catch {
     error =>
       raise PackageFileSystemError::Read(
         path=source,
         detail=@debug.render(Repr(error)),
       )
   }
-  @async_fs.write_binary(destination, data, create_mode=CreateOrTruncate) catch {
+  defer reader.close()
+  let writer = @async_fs.open(
+    destination,
+    mode=WriteOnly,
+    create_mode=CreateOrTruncate,
+  ) catch {
     error =>
       raise PackageFileSystemError::Write(
         path=destination,
         detail=@debug.render(Repr(error)),
       )
+  }
+  defer writer.close()
+  while true {
+    let chunk = reader.read() catch {
+      error =>
+        raise PackageFileSystemError::Read(
+          path=source,
+          detail=@debug.render(Repr(error)),
+        )
+    }
+    match chunk {
+      Some(chunk) =>
+        writer.write(chunk) catch {
+          error =>
+            raise PackageFileSystemError::Write(
+              path=destination,
+              detail=@debug.render(Repr(error)),
+            )
+        }
+      None => break
+    }
   }
 }
 

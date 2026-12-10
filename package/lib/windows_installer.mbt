@@ -147,7 +147,7 @@ fn windows_installer_version_quad(version : String) -> String {
 }
 
 ///|
-/// Escapes a value for an NSIS double-quoted string.
+/// Escapes a value for an NSIS runtime double-quoted string.
 ///
 /// `$` opens a variable reference such as `$INSTDIR` and is doubled to stay
 /// literal; a quote is written `$\"`. The `$` pass has to run first, or it
@@ -159,9 +159,26 @@ fn windows_installer_quote(value : String) -> String {
 }
 
 ///|
+/// Escapes a value for an NSIS compile-time double-quoted string (`!include`,
+/// `OutFile`, `File`, `VIAddVersionKey`), where runtime `$$` unescaping does
+/// not run. `${U+0024}` expands in the preprocessor to a literal `$` without
+/// opening a `${...}` define lookup.
+fn windows_installer_compile_quote(value : String) -> String {
+  value
+  .replace_all(old="$", new="${U+0024}")
+  .replace_all(old="\"", new="$\\\"")
+  .replace_all(old="\r", new="$\\r")
+  .replace_all(old="\n", new="$\\n")
+}
+
+///|
 fn windows_directory_safety_script(plan : PackageSpec) -> String {
+  let product = windows_installer_quote(plan.product_name)
   let identifier = windows_installer_quote(plan.identifier)
   let reg_key = windows_installer_quote(windows_installer_registry_key(plan))
+  let uninstall_reg_key = windows_installer_quote(
+    windows_uninstall_registry_key(plan),
+  )
   let marker = windows_install_marker_file
   (
     #|!macro ProtonNormalizePath InputVar OutputVar OkVar
@@ -199,68 +216,184 @@ fn windows_directory_safety_script(plan : PackageSpec) -> String {
     #|  ${EndIf}
     #|!macroend
     #|
-    #|!macro ProtonCheckSiblingTree SiblingPath
+    #|; Enumerates directory entries with Win32 FindFirstFileW/FindNextFileW so
+    #|; ACL or I/O enumeration failures set EnumOkVar=0 instead of looking empty.
+    #|!macro ProtonInspectDirectoryEntries DirPath NonEmptyVar EnumOkVar
+    #|  StrCpy ${NonEmptyVar} 0
+    #|  StrCpy ${EnumOkVar} 0
+    #|  StrCpy $R7 "${DirPath}\*"
+    #|  System::Alloc 600
+    #|  Pop $R6
+    #|  ${If} $R6 P<> 0
+    #|    System::Call 'kernel32::FindFirstFileW(w R7, p R6) p .R8 ?e'
+    #|    Pop $R9
+    #|    ${If} $R8 P= -1
+    #|      ${If} $R9 == 2
+    #|        StrCpy ${EnumOkVar} 1
+    #|      ${EndIf}
+    #|    ${Else}
+    #|      StrCpy ${EnumOkVar} 1
+    #|      ${Do}
+    #|        System::Int64Op $R6 + 44
+    #|        Pop $8
+    #|        System::Call '*$8(&w260 .r9)'
+    #|        ${If} $9 != "."
+    #|        ${AndIf} $9 != ".."
+    #|          StrCpy ${NonEmptyVar} 1
+    #|          ${ExitDo}
+    #|        ${EndIf}
+    #|        System::Call 'kernel32::FindNextFileW(p R8, p R6) i .r8 ?e'
+    #|        Pop $R9
+    #|        ${If} $8 == 0
+    #|          ${If} $R9 != 18
+    #|            StrCpy ${EnumOkVar} 0
+    #|          ${EndIf}
+    #|          ${ExitDo}
+    #|        ${EndIf}
+    #|      ${Loop}
+    #|      System::Call 'kernel32::FindClose(p R8)'
+    #|    ${EndIf}
+    #|    System::Free $R6
+    #|  ${EndIf}
+    #|!macroend
+    #|
+    #|; Sets StateVar to 0 when the marker file is absent (ERROR_FILE_NOT_FOUND),
+    #|; 1 when it is a regular file matching this package identifier, or 2 otherwise.
+    #|!macro ProtonInspectMarker DirPath StateVar
+    #|  StrCpy ${StateVar} 2
+    $|  StrCpy $R3 "${DirPath}\{'\\'}\{marker}"
+    #|  System::Call 'kernel32::GetFileAttributesW(w R3) i .r0 ?e'
+    #|  Pop $1
+    #|  ${If} $0 == -1
+    #|    ${If} $1 == 2
+    #|      StrCpy ${StateVar} 0
+    #|    ${EndIf}
+    #|  ${Else}
+    #|    IntOp $1 $0 & 0x410
+    #|    ${If} $1 == 0
+    #|      ClearErrors
+    #|      FileOpen $0 "$R3" r
+    #|      ${IfNot} ${Errors}
+    #|        FileRead $0 $1
+    #|        FileRead $0 $3
+    #|        FileClose $0
+    #|        ${If} $3 == ""
+    #|          ${Do}
+    #|            StrCpy $2 $1 "" -1
+    #|            ${If} $2 == "$\r"
+    #|            ${OrIf} $2 == "$\n"
+    #|              StrCpy $1 $1 -1
+    #|            ${Else}
+    #|              ${ExitDo}
+    #|            ${EndIf}
+    #|          ${Loop}
+    $|          ${If} $1 == "\{identifier}"
+    #|            StrCpy ${StateVar} 1
+    #|          ${EndIf}
+    #|        ${EndIf}
+    #|      ${EndIf}
+    #|      ClearErrors
+    #|    ${EndIf}
+    #|  ${EndIf}
+    #|!macroend
+    #|
+    #|; Verifies that a pre-marker Uninstall.exe is a regular PE binary carrying
+    #|; this application's ProductName version metadata.
+    #|!macro ProtonVerifyLegacyUninstaller UninstallerPath FallbackNameVar ValidVar
+    #|  StrCpy ${ValidVar} 0
+    #|  StrCpy $R3 "${UninstallerPath}"
+    #|  System::Call 'kernel32::GetFileAttributesW(w R3) i .r0'
+    #|  IntOp $1 $0 & 0x410
+    #|  ${If} $0 != -1
+    #|  ${AndIf} $1 == 0
+    #|    System::Call 'version::GetFileVersionInfoSizeW(w R3, *i .r1) i .r2'
+    #|    ${If} $2 > 0
+    #|      System::Alloc $2
+    #|      Pop $R6
+    #|      ${If} $R6 P<> 0
+    #|        System::Call 'version::GetFileVersionInfoW(w R3, i 0, i r2, p R6) i .r0'
+    #|        ${If} $0 != 0
+    #|          System::Call 'version::VerQueryValueW(p R6, w "\VarFileInfo\Translation", *p .R8, *i .R9) i .r0'
+    #|          ${If} $0 != 0
+    #|          ${AndIf} $R8 P<> 0
+    #|          ${AndIf} $R9 >= 4
+    #|            System::Call '*$R8(&i2 .r3, &i2 .r4)'
+    #|            IntFmt $3 "%04x" $3
+    #|            IntFmt $4 "%04x" $4
+    #|            StrCpy $R7 "\StringFileInfo\$3$4\ProductName"
+    #|            System::Call 'version::VerQueryValueW(p R6, w R7, *p .R8, *i .R9) i .r0'
+    #|            ${If} $0 != 0
+    #|            ${AndIf} $R8 P<> 0
+    #|            ${AndIf} $R9 > 0
+    #|              System::Call '*$R8(&w${NSIS_MAX_STRLEN} .r9)'
+    $|              ${If} $9 == "\{product}"
+    #|                StrCpy ${ValidVar} 1
+    #|              ${ElseIf} ${FallbackNameVar} != ""
+    #|              ${AndIf} $9 == ${FallbackNameVar}
+    #|                StrCpy ${ValidVar} 1
+    #|              ${EndIf}
+    #|            ${EndIf}
+    #|          ${EndIf}
+    #|        ${EndIf}
+    #|        System::Free $R6
+    #|      ${EndIf}
+    #|    ${EndIf}
+    #|  ${EndIf}
+    #|!macroend
+    #|
+    #|!macro ProtonCheckSiblingTree SiblingPath AllowLegacyBackup
     #|  ${If} $ProtonDirStatus == 0
     #|    StrCpy $R0 "${SiblingPath}"
-    #|    System::Call 'kernel32::GetFileAttributesW(w R0) i .r0'
-    #|    ${If} $0 != -1
+    #|    System::Call 'kernel32::GetFileAttributesW(w R0) i .r0 ?e'
+    #|    Pop $1
+    #|    ${If} $0 == -1
+    #|      ${If} $1 != 2
+    #|      ${AndIf} $1 != 3
+    #|        StrCpy $ProtonDirStatus 2
+    #|      ${EndIf}
+    #|    ${Else}
     #|      IntOp $1 $0 & 0x400
     #|      IntOp $2 $0 & 0x10
     #|      ${If} $1 != 0
     #|      ${OrIf} $2 == 0
     #|        StrCpy $ProtonDirStatus 2
     #|      ${Else}
-    #|        StrCpy $2 0
-    #|        ClearErrors
-    #|        FindFirst $0 $1 "$R0\*"
-    #|        ${While} $1 != ""
-    #|          ${If} $1 != "."
-    #|          ${AndIf} $1 != ".."
-    #|            StrCpy $2 1
-    #|            ${Break}
-    #|          ${EndIf}
-    #|          FindNext $0 $1
-    #|        ${EndWhile}
-    #|        FindClose $0
-    #|        ClearErrors
-    #|        ${If} $2 != 0
-    $|          StrCpy $R3 "$R0\{'\\'}\{marker}"
-    #|          System::Call 'kernel32::GetFileAttributesW(w R3) i .r0'
-    #|          ${If} $0 != -1
-    #|            IntOp $1 $0 & 0x410
-    #|            ${If} $1 != 0
-    #|              StrCpy $ProtonDirStatus 2
-    #|            ${Else}
-    #|              ClearErrors
-    #|              FileOpen $0 "$R3" r
-    #|              ${If} ${Errors}
-    #|                StrCpy $ProtonDirStatus 2
-    #|              ${Else}
-    #|                FileRead $0 $1
-    #|                FileClose $0
-    #|                ${Do}
-    #|                  StrCpy $2 $1 "" -1
-    #|                  ${If} $2 == "$\r"
-    #|                  ${OrIf} $2 == "$\n"
-    #|                    StrCpy $1 $1 -1
+    #|        !insertmacro ProtonInspectDirectoryEntries "${SiblingPath}" $4 $5
+    #|        ${If} $5 == 0
+    #|          StrCpy $ProtonDirStatus 2
+    #|        ${ElseIf} $4 != 0
+    #|          !insertmacro ProtonInspectMarker "${SiblingPath}" $6
+    #|          ${If} $6 == 1
+    #|            ; Matching .proton-install marker.
+    #|          ${Else}
+    #|            !if "${AllowLegacyBackup}" == "1"
+    #|              ${If} $6 == 0
+    #|              ${AndIf} $ProtonTargetOwned == 1
+    $|                ReadRegStr $3 SHCTX "\{reg_key}" "InstallDir"
+    #|                !insertmacro ProtonNormalizePath $3 $R4 $R5
+    #|                ${If} $R5 != 0
+    #|                ${AndIf} $R4 == $INSTDIR
+    $|                  ReadRegStr $3 SHCTX "\{uninstall_reg_key}" "InstallLocation"
+    #|                  !insertmacro ProtonNormalizePath $3 $R4 $R5
+    #|                  ${If} $R5 != 0
+    #|                  ${AndIf} $R4 == $INSTDIR
+    $|                    ReadRegStr $5 SHCTX "\{uninstall_reg_key}" "DisplayName"
+    #|                    !insertmacro ProtonVerifyLegacyUninstaller "${SiblingPath}\Uninstall.exe" $5 $7
+    #|                    ${If} $7 == 0
+    #|                      StrCpy $ProtonDirStatus 2
+    #|                    ${EndIf}
     #|                  ${Else}
-    #|                    ${ExitDo}
+    #|                    StrCpy $ProtonDirStatus 2
     #|                  ${EndIf}
-    #|                ${Loop}
-    $|                ${If} $1 != "\{identifier}"
+    #|                ${Else}
     #|                  StrCpy $ProtonDirStatus 2
     #|                ${EndIf}
+    #|              ${Else}
+    #|                StrCpy $ProtonDirStatus 2
     #|              ${EndIf}
-    #|              ClearErrors
-    #|            ${EndIf}
-    #|          ${Else}
-    #|            StrCpy $R3 "$R0\Uninstall.exe"
-    #|            System::Call 'kernel32::GetFileAttributesW(w R3) i .r0'
-    #|            IntOp $1 $0 & 0x410
-    #|            ${If} $0 == -1
-    #|            ${OrIf} $1 != 0
+    #|            !else
     #|              StrCpy $ProtonDirStatus 2
-    #|            ${EndIf}
+    #|            !endif
     #|          ${EndIf}
     #|        ${EndIf}
     #|      ${EndIf}
@@ -270,6 +403,7 @@ fn windows_directory_safety_script(plan : PackageSpec) -> String {
     #|
     #|!macro ProtonValidateTargetDir IsUninstall
     #|  StrCpy $ProtonDirStatus 0
+    #|  StrCpy $ProtonTargetOwned 0
     #|  !insertmacro ProtonNormalizePath $INSTDIR $R1 $R2
     #|  ${If} $R2 == 0
     #|    StrCpy $ProtonDirStatus 1
@@ -297,10 +431,16 @@ fn windows_directory_safety_script(plan : PackageSpec) -> String {
     #|  ${EndIf}
     #|  ${If} $ProtonDirStatus == 0
     #|    StrCpy $R0 $INSTDIR
-    #|    System::Call 'kernel32::GetFileAttributesW(w R0) i .r0'
+    #|    System::Call 'kernel32::GetFileAttributesW(w R0) i .r0 ?e'
+    #|    Pop $1
     #|    ${If} $0 == -1
     #|      !if "${IsUninstall}" == "1"
     #|        StrCpy $ProtonDirStatus 2
+    #|      !else
+    #|        ${If} $1 != 2
+    #|        ${AndIf} $1 != 3
+    #|          StrCpy $ProtonDirStatus 2
+    #|        ${EndIf}
     #|      !endif
     #|    ${Else}
     #|      IntOp $1 $0 & 0x400
@@ -309,75 +449,41 @@ fn windows_directory_safety_script(plan : PackageSpec) -> String {
     #|      ${OrIf} $2 == 0
     #|        StrCpy $ProtonDirStatus 2
     #|      ${Else}
-    #|        StrCpy $2 0
-    #|        ClearErrors
-    #|        FindFirst $0 $1 "$INSTDIR\*"
-    #|        ${While} $1 != ""
-    #|          ${If} $1 != "."
-    #|          ${AndIf} $1 != ".."
-    #|            StrCpy $2 1
-    #|            ${Break}
-    #|          ${EndIf}
-    #|          FindNext $0 $1
-    #|        ${EndWhile}
-    #|        FindClose $0
-    #|        ClearErrors
-    #|        ${If} $2 == 0
+    #|        !insertmacro ProtonInspectDirectoryEntries "$INSTDIR" $4 $5
+    #|        ${If} $5 == 0
+    #|          StrCpy $ProtonDirStatus 2
+    #|        ${ElseIf} $4 == 0
     #|          !if "${IsUninstall}" == "1"
     #|            StrCpy $ProtonDirStatus 2
     #|          !endif
     #|        ${Else}
-    $|          StrCpy $R3 "$INSTDIR\{'\\'}\{marker}"
-    #|          System::Call 'kernel32::GetFileAttributesW(w R3) i .r0'
-    #|          ${If} $0 != -1
-    #|            IntOp $1 $0 & 0x410
-    #|            ${If} $1 != 0
+    #|          !insertmacro ProtonInspectMarker "$INSTDIR" $6
+    #|          ${If} $6 == 1
+    #|            StrCpy $ProtonTargetOwned 1
+    #|          ${ElseIf} $6 == 0
+    $|            ReadRegStr $3 SHCTX "\{reg_key}" "InstallDir"
+    #|            !insertmacro ProtonNormalizePath $3 $R4 $R5
+    #|            ${If} $R5 == 0
+    #|            ${OrIf} $R4 != $INSTDIR
     #|              StrCpy $ProtonDirStatus 2
     #|            ${Else}
-    #|              ClearErrors
-    #|              FileOpen $0 "$R3" r
-    #|              ${If} ${Errors}
-    #|                StrCpy $ProtonDirStatus 2
+    $|              ReadRegStr $5 SHCTX "\{uninstall_reg_key}" "DisplayName"
+    #|              !insertmacro ProtonVerifyLegacyUninstaller "$INSTDIR\Uninstall.exe" $5 $7
+    #|              ${If} $7 == 1
+    #|                StrCpy $ProtonTargetOwned 1
     #|              ${Else}
-    #|                FileRead $0 $1
-    #|                FileClose $0
-    #|                ${Do}
-    #|                  StrCpy $2 $1 "" -1
-    #|                  ${If} $2 == "$\r"
-    #|                  ${OrIf} $2 == "$\n"
-    #|                    StrCpy $1 $1 -1
-    #|                  ${Else}
-    #|                    ${ExitDo}
-    #|                  ${EndIf}
-    #|                ${Loop}
-    $|                ${If} $1 != "\{identifier}"
-    #|                  StrCpy $ProtonDirStatus 2
-    #|                ${EndIf}
+    #|                StrCpy $ProtonDirStatus 2
     #|              ${EndIf}
-    #|              ClearErrors
     #|            ${EndIf}
     #|          ${Else}
-    #|            StrCpy $R3 "$INSTDIR\Uninstall.exe"
-    #|            System::Call 'kernel32::GetFileAttributesW(w R3) i .r0'
-    #|            IntOp $1 $0 & 0x410
-    #|            ${If} $0 == -1
-    #|            ${OrIf} $1 != 0
-    #|              StrCpy $ProtonDirStatus 2
-    #|            ${Else}
-    $|              ReadRegStr $3 SHCTX "\{reg_key}" "InstallDir"
-    #|              !insertmacro ProtonNormalizePath $3 $R4 $R5
-    #|              ${If} $R5 == 0
-    #|              ${OrIf} $R4 != $INSTDIR
-    #|                StrCpy $ProtonDirStatus 2
-    #|              ${EndIf}
-    #|            ${EndIf}
+    #|            StrCpy $ProtonDirStatus 2
     #|          ${EndIf}
     #|        ${EndIf}
     #|      ${EndIf}
     #|    ${EndIf}
     #|  ${EndIf}
-    #|  !insertmacro ProtonCheckSiblingTree "$INSTDIR.proton-next"
-    #|  !insertmacro ProtonCheckSiblingTree "$INSTDIR.proton-previous"
+    #|  !insertmacro ProtonCheckSiblingTree "$INSTDIR.proton-next" 0
+    #|  !insertmacro ProtonCheckSiblingTree "$INSTDIR.proton-previous" 1
     #|!macroend
     #|
     #|Function ProtonValidateInstallDir
@@ -652,12 +758,13 @@ fn windows_installer_script(
     #|Var ProtonUpdateReady
     #|Var ProtonInstanceLock
     #|Var ProtonDirStatus
+    #|Var ProtonTargetOwned
     #|Var ProtonRunningCount
     #|Var ProtonSentClose
     #|
   builder <+
     $|Name "\{product}"
-    $|OutFile "\{windows_installer_quote(output_file)}"
+    $|OutFile "\{windows_installer_compile_quote(output_file)}"
     $|
   builder.write_string(windows_install_mode_header(plan))
   builder <+
@@ -682,7 +789,7 @@ fn windows_installer_script(
   if plan.nsis_include is Some(include_path) {
     builder <+
       $|
-      $|!include /CHARSET=UTF8 "\{windows_installer_quote(include_path)}"
+      $|!include /CHARSET=UTF8 "\{windows_installer_compile_quote(include_path)}"
       $|
   }
   builder <+
@@ -779,7 +886,7 @@ fn windows_installer_script(
     #|  FileClose $0
     #|  IfErrors install_failed
     #|  ClearErrors
-    $|  File /r "\{windows_installer_quote(source)}\{'\\'}*.*"
+    $|  File /r "\{windows_installer_compile_quote(source)}\{'\\'}*.*"
     #|  IfErrors install_failed
     #|  ClearErrors
     #|  WriteUninstaller "$INSTDIR.proton-next\Uninstall.exe"
@@ -927,10 +1034,15 @@ async fn create_windows_installer(
   work_dir? : String,
 ) -> Unit {
   validate_windows_installer_executable(plan)
-  if plan.nsis_include is Some(include_path) {
-    guard path_is_file(include_path) else {
-      raise PackagePlanError::MissingInput(path=include_path)
+  let plan = match plan.nsis_include {
+    Some(include_path) => {
+      let resolved = resolve_caller_path(validate_nsis_include(include_path))
+      guard path_is_file(resolved) else {
+        raise PackagePlanError::MissingInput(path=resolved)
+      }
+      PackageSpec::{ ..plan, nsis_include: Some(resolved), }
     }
+    None => plan
   }
   let (dir, owns_dir) = match work_dir {
     Some(dir) => (dir, false)

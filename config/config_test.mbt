@@ -311,23 +311,25 @@ test "NSIS install modes languages and include hooks remain typed Windows packag
     }),
     UnknownField(path="platforms.macos.package.nsis_include"),
   )
-  assert_eq(
-    expect_config_error(() => {
-      ignore(
-        @proton_config.AppConfig::decode({
-          "identifier": "com.example.demo",
-          "package": { "product_name": "Demo", "version": "1.0.0" },
-          "platforms": {
-            "windows": { "package": { "nsis_languages": ["zh-CN"] } },
-          },
-        }),
-      )
-    }),
-    UnsupportedValue(
-      path="platforms.windows.package.nsis_languages",
-      value="zh-CN",
-    ),
-  )
+  for invalid_lang in ["", " English ", "English\n", "english", "zh-CN"] {
+    assert_eq(
+      expect_config_error(() => {
+        ignore(
+          @proton_config.AppConfig::decode({
+            "identifier": "com.example.demo",
+            "package": { "product_name": "Demo", "version": "1.0.0" },
+            "platforms": {
+              "windows": { "package": { "nsis_languages": [invalid_lang] } },
+            },
+          }),
+        )
+      }),
+      UnsupportedValue(
+        path="platforms.windows.package.nsis_languages",
+        value=invalid_lang,
+      ),
+    )
+  }
   assert_eq(
     expect_config_error(() => {
       ignore(

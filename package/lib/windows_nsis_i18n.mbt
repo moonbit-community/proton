@@ -129,17 +129,9 @@ fn nsis_translation_for(language : String) -> NsisTranslation {
 ///|
 fn windows_nsis_languages_and_version_script(plan : PackageSpec) -> String {
   let languages = effective_nsis_languages(plan)
-  let product = windows_installer_quote(plan.product_name)
-  let version = windows_installer_quote(plan.version)
-  let copyright = plan.copyright.map(notice => {
-    // VIAddVersionKey stores compile-time text. Escape a literal dollar for
-    // the preprocessor; doubling it would put two dollars in the PE resource.
-    notice
-    .replace_all(old="$", new="${U+0024}")
-    .replace_all(old="\"", new="$\\\"")
-    .replace_all(old="\r", new="$\\r")
-    .replace_all(old="\n", new="$\\n")
-  })
+  let product = windows_installer_compile_quote(plan.product_name)
+  let version = windows_installer_compile_quote(plan.version)
+  let copyright = plan.copyright.map(windows_installer_compile_quote)
   let builder = StringBuilder()
   for language in languages {
     builder <+

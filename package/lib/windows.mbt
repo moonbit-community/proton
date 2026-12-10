@@ -141,6 +141,7 @@ async fn promote_windows_work_artifact(
 ///|
 async fn create_windows_zip(
   source : String,
+  root_name : String,
   destination : String,
   work_dir : String,
 ) -> Unit {
@@ -150,13 +151,43 @@ async fn create_windows_zip(
     #|& {
     #|  [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
     #|  $ErrorActionPreference = "Stop"
-    #|  Compress-Archive -LiteralPath $env:PROTON_PACKAGE_ZIP_SOURCE -DestinationPath $env:PROTON_PACKAGE_ZIP_DESTINATION -Force
+    #|  Add-Type -AssemblyName System.IO.Compression
+    #|  Add-Type -AssemblyName System.IO.Compression.FileSystem
+    #|  $src = [System.IO.Path]::GetFullPath($env:PROTON_PACKAGE_ZIP_SOURCE)
+    #|  $dst = [System.IO.Path]::GetFullPath($env:PROTON_PACKAGE_ZIP_DESTINATION)
+    #|  $root = $env:PROTON_PACKAGE_ZIP_ROOT
+    #|  $prefixLen = $src.TrimEnd('\', '/').Length + 1
+    #|  $archive = [System.IO.Compression.ZipFile]::Open($dst, [System.IO.Compression.ZipArchiveMode]::Create)
+    #|  try {
+    #|    $items = @(Get-ChildItem -LiteralPath $src -Recurse -Force)
+    #|    if ($items.Count -eq 0) {
+    #|      [void]$archive.CreateEntry("$root/")
+    #|    }
+    #|    foreach ($item in $items) {
+    #|      $rel = $item.FullName.Substring($prefixLen).Replace('\', '/')
+    #|      if ($item.PSIsContainer) {
+    #|        if (@(Get-ChildItem -LiteralPath $item.FullName -Force).Count -eq 0) {
+    #|          [void]$archive.CreateEntry("$root/$rel/")
+    #|        }
+    #|      } else {
+    #|        [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+    #|          $archive,
+    #|          $item.FullName,
+    #|          "$root/$rel",
+    #|          [System.IO.Compression.CompressionLevel]::Optimal
+    #|        )
+    #|      }
+    #|    }
+    #|  } finally {
+    #|    $archive.Dispose()
+    #|  }
     #|}
   let output = @process.run(
     "powershell",
     ["-NoProfile", "-NonInteractive", "-Command", script],
     extra_env={
       "PROTON_PACKAGE_ZIP_SOURCE": source,
+      "PROTON_PACKAGE_ZIP_ROOT": root_name,
       "PROTON_PACKAGE_ZIP_DESTINATION": work_zip,
     },
     no_console_window=true,
@@ -243,7 +274,12 @@ async fn package_windows(
   let outputs : Array[String] = []
   if spec.formats.contains(Zip) {
     let zip = windows_zip_path(spec)
-    create_windows_zip(staging, zip, work_dir)
+    create_windows_zip(
+      staging,
+      executable_name(spec.product_name),
+      zip,
+      work_dir,
+    )
     outputs.push(zip)
   }
   if spec.formats.contains(Nsis) {

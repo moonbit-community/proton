@@ -56,6 +56,7 @@ test "NSIS installation scopes wire permissions contexts directory guards and pa
       #|Var ProtonUpdateReady
       #|Var ProtonInstanceLock
       #|Var ProtonDirStatus
+      #|Var ProtonTargetOwned
       #|Var ProtonRunningCount
       #|Var ProtonSentClose
       #|Name "Demo App"
@@ -231,7 +232,7 @@ test "NSIS localization custom hooks graceful close and instance mutex hash are 
   assert_false(hooked_script.contains("!insertmacro MUI_LANGUAGE \"German\""))
   assert_true(
     hooked_script.contains(
-      "!include /CHARSET=UTF8 \"C:\\project\\windows\\hooks-$$1.nsh\"\n\nFunction .onInit",
+      "!include /CHARSET=UTF8 \"C:\\project\\windows\\hooks-${U+0024}1.nsh\"\n\nFunction .onInit",
     ),
   )
   assert_true(
@@ -317,9 +318,11 @@ async test "makensis compiles generated UTF-8 scripts with non-ASCII metadata an
   defer discard_tree(root)
   let stage = path_join(root, "测试-stage")
   let out = path_join(root, "输出-dist")
-  let hook = path_join(root, "hooks.nsh")
+  let hook_dir = path_join(root, "hooks-dir")
+  let hook = path_join(hook_dir, "hooks-$1.nsh")
   ensure_dir(stage)
   ensure_dir(out)
+  ensure_dir(hook_dir)
   write_text(path_join(stage, "app.exe"), "stub")
   write_text(
     hook,
@@ -384,6 +387,22 @@ async test "makensis compiles generated UTF-8 scripts with non-ASCII metadata an
     }
     create_windows_installer(spec, stage, false)
     assert_true(path_is_file(windows_installer_path(spec)))
+    let cwd = @env.current_dir().unwrap()
+    let rel_hook = @path.Path(hook).relative(base=@path.Path(cwd)).to_string()
+    let rel_out = path_join(root, "输出-rel-dist")
+    let rel_spec = PackageSpec(
+      path_join(stage, "app.exe"),
+      "开放探索",
+      "com.example.open-seek",
+      "1.0.0",
+      [Nsis],
+      rel_out,
+      copyright="© 2026 开放探索 $1",
+      nsis_include=if rel_hook != "" { rel_hook } else { hook },
+    )
+    let built_artifacts = build(rel_spec)
+    assert_eq(built_artifacts.length(), 1)
+    assert_true(path_is_file(built_artifacts[0]))
     return
   }
   let built = path_join(out, "built-setup.exe")
