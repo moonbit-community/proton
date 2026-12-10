@@ -218,11 +218,13 @@ async test "Linux CEF input survives repeated refocus, menu shortcuts, and child
     #|html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; }
     #|input { position: fixed; left: 0; top: 0; width: 240px; height: 100%; border: 0; }
     #|</style>
-    #|<input id="editor" type="text">
+    #|<input id="editor" type="text" placeholder="main">
     #|<script>
     #|  const input = document.getElementById('editor');
     #|  let focused = 0;
     #|  let hovered = 0;
+    #|  let fcp = 0;
+    #|  let pdowns = 0;
     #|  let downs = 0;
     #|  let enabledHits = 0;
     #|  let zoomHits = 0;
@@ -231,7 +233,7 @@ async test "Linux CEF input survives repeated refocus, menu shortcuts, and child
     #|  function sync() {
     #|    document.title = focused
     #|      ? `f=${focused};v=${input.value};e=${enabledHits};z=${zoomHits};c=${copies};p=${pastes}`
-    #|      : `f=0;h=${hovered};d=${downs};v=${input.value}`;
+    #|      : `f=0;h=${hovered};d=${downs};pd=${pdowns};fcp=${fcp};v=${input.value}`;
     #|  }
     #|  input.addEventListener('mousemove', () => {
     #|    if (!hovered) {
@@ -239,6 +241,7 @@ async test "Linux CEF input survives repeated refocus, menu shortcuts, and child
     #|      sync();
     #|    }
     #|  });
+    #|  window.addEventListener('pointerdown', () => { pdowns += 1; sync(); });
     #|  window.addEventListener('mousedown', () => { downs += 1; sync(); });
     #|  input.addEventListener('focus', () => { focused = 1; sync(); });
     #|  input.addEventListener('input', () => { sync(); });
@@ -253,10 +256,36 @@ async test "Linux CEF input survives repeated refocus, menu shortcuts, and child
     #|      sync();
     #|    }
     #|  });
-    #|  requestAnimationFrame(() => requestAnimationFrame(sync));
+    #|  let readySent = false;
+    #|  function markReady() {
+    #|    if (readySent) return;
+    #|    readySent = true;
+    #|    requestAnimationFrame(() => requestAnimationFrame(sync));
+    #|  }
+    #|  if (performance.getEntriesByName('first-contentful-paint').length > 0) {
+    #|    fcp = 1;
+    #|    markReady();
+    #|  } else {
+    #|    try {
+    #|      const po = new PerformanceObserver((list) => {
+    #|        for (const entry of list.getEntries()) {
+    #|          if (entry.name === 'first-contentful-paint') {
+    #|            fcp = 1;
+    #|            po.disconnect();
+    #|            markReady();
+    #|            return;
+    #|          }
+    #|        }
+    #|      });
+    #|      po.observe({ type: 'paint', buffered: true });
+    #|    } catch (_) {
+    #|      markReady();
+    #|    }
+    #|    setTimeout(markReady, 1000);
+    #|  }
     #|</script>
   let child_page =
-    #|data:text/html,<!doctype html><style>html,body{margin:0;width:250px;height:240px;overflow:hidden}input{position:fixed;inset:0;width:250px;height:240px;border:0}</style><input id='child' type='text'><script>const input=document.getElementById('child');let focused=0;let hovered=0;let downs=0;let pastes=0;function sync(){document.title=focused?'c:f='+focused+';v='+input.value+';p='+pastes:'c:f=0;h='+hovered+';d='+downs+';v='+input.value;}input.addEventListener('mousemove',()=>{if(!hovered){hovered=1;sync();}});window.addEventListener('mousedown',()=>{downs+=1;sync();});input.addEventListener('focus',()=>{focused=1;sync();});input.addEventListener('input',()=>{sync();});input.addEventListener('paste',()=>{pastes+=1;sync();});requestAnimationFrame(()=>requestAnimationFrame(sync));</script>
+    #|data:text/html,<!doctype html><style>html,body{margin:0;width:250px;height:240px;overflow:hidden}input{position:fixed;inset:0;width:250px;height:240px;border:0}</style><input id='child' type='text' placeholder='child'><script>const input=document.getElementById('child');let focused=0;let hovered=0;let downs=0;let pastes=0;function sync(){document.title=focused?'c:f='+focused+';v='+input.value+';p='+pastes:'c:f=0;h='+hovered+';d='+downs+';v='+input.value;}input.addEventListener('mousemove',()=>{if(!hovered){hovered=1;sync();}});window.addEventListener('mousedown',()=>{downs+=1;sync();});input.addEventListener('focus',()=>{focused=1;sync();});input.addEventListener('input',()=>{sync();});input.addEventListener('paste',()=>{pastes+=1;sync();});let readySent=false;function markReady(){if(readySent)return;readySent=true;requestAnimationFrame(()=>requestAnimationFrame(sync));}if(performance.getEntriesByName('first-contentful-paint').length>0){markReady();}else{try{const po=new PerformanceObserver((list)=>{for(const e of list.getEntries()){if(e.name==='first-contentful-paint'){po.disconnect();markReady();return;}}});po.observe({type:'paint',buffered:true});}catch(_){markReady();}setTimeout(markReady,1000);}</script>
   let app = @proton.App(
       @proton.WindowConfig(
         "Linux focus and menu test",

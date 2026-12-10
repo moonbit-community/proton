@@ -1891,7 +1891,10 @@ int32_t proton_test_linux_click_host_point(int32_t x, int32_t y) {
   CHECK(xtest.fake_motion_event(display, DefaultScreen(display), root_x, root_y,
                                 CurrentTime));
   XSync(display, False);
+  g_usleep(20000);
   CHECK(xtest.fake_button_event(display, 1, True, CurrentTime));
+  XSync(display, False);
+  g_usleep(20000);
   CHECK(xtest.fake_button_event(display, 1, False, CurrentTime));
   XSync(display, False);
 cleanup:
@@ -1937,16 +1940,43 @@ void proton_test_linux_log_focus_state(void) {
   unsigned int mask = 0;
   XQueryPointer(display, DefaultRootWindow(display), &qroot, &qchild, &rx, &ry,
                 &wx, &wy, &mask);
+  Window deep_win = DefaultRootWindow(display);
+  int dx = rx;
+  int dy = ry;
+  for (int depth = 0; depth < 16; depth++) {
+    Window next_child = None;
+    int nx = 0;
+    int ny = 0;
+    if (!XTranslateCoordinates(display, deep_win, deep_win, dx, dy, &nx, &ny,
+                               &next_child) ||
+        next_child == None) {
+      break;
+    }
+    Window unused_child = None;
+    if (!XTranslateCoordinates(display, deep_win, next_child, dx, dy, &nx, &ny,
+                               &unused_child)) {
+      break;
+    }
+    deep_win = next_child;
+    dx = nx;
+    dy = ny;
+  }
+  const int gtk_active =
+      window->window != NULL ? gtk_window_is_active(GTK_WINDOW(window->window))
+                             : 0;
   fprintf(stderr,
-          "linux focus debug: focused=0x%lx revert=%d top=0x%lx(%d,%d,%dx%d) "
-          "host=0x%lx(%d,%d,%dx%d) main=0x%lx(%d,%d,%dx%d) view=0x%lx "
-          "focused_view_id=%llu ptr=(%d,%d,child=0x%lx) filter=%d\n",
-          (unsigned long)focused, revert_to, (unsigned long)top_xid, top_a.x,
-          top_a.y, top_a.width, top_a.height, (unsigned long)host_xid, host_a.x,
-          host_a.y, host_a.width, host_a.height, (unsigned long)browser_xid,
-          main_a.x, main_a.y, main_a.width, main_a.height,
-          (unsigned long)view_xid, (unsigned long long)window->focused_view_id,
-          rx, ry, (unsigned long)qchild, window->focus_filter_installed);
+          "linux focus debug: focused=0x%lx revert=%d gtk_active=%d "
+          "top=0x%lx(%d,%d,%dx%d) host=0x%lx(%d,%d,%dx%d) "
+          "main=0x%lx(%d,%d,%dx%d) view=0x%lx focused_view_id=%llu "
+          "ptr=(%d,%d,child=0x%lx,deep=0x%lx) filter=%d\n",
+          (unsigned long)focused, revert_to, gtk_active, (unsigned long)top_xid,
+          top_a.x, top_a.y, top_a.width, top_a.height, (unsigned long)host_xid,
+          host_a.x, host_a.y, host_a.width, host_a.height,
+          (unsigned long)browser_xid, main_a.x, main_a.y, main_a.width,
+          main_a.height, (unsigned long)view_xid,
+          (unsigned long long)window->focused_view_id, rx, ry,
+          (unsigned long)qchild, (unsigned long)deep_win,
+          window->focus_filter_installed);
   fflush(stderr);
 }
 
