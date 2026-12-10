@@ -287,6 +287,8 @@ on_render_process_gone 同时覆盖主页面和子视图，无需额外订阅 on
 
 `WindowThemePreference` 控制窗口主题，`system_appearance()` 返回系统外观，二者是不同概念。标题栏样式和原生控件因平台而异。红绿灯位置设置适用于 macOS；使用叠加标题栏时，前端布局需要考虑原生控件占用的空间。
 
+在 Linux 桌面环境（包括 GNOME Wayland 等通过 Xwayland 运行的会话）中，原生窗口帧焦点会转发给当前活动的主页面或子视图，使文本输入和键盘导航正常到达网页内容，同时保持原生菜单栏快捷键可用。
+
 `TitlebarStyle::Overlay` 适用于 macOS、Windows 和 Linux。叠加标题栏页面通过 `await window.__MoonBit__.getTitlebarArea()` 查询可用区域，返回 CSS 像素单位的 `{ x, y, width, height }`，不可用时返回 `null`。在布局时及窗口缩放后查询，由应用将结果应用到 CSS。拖动区域内的交互控件需要设置 `-webkit-app-region: no-drag`。
 
 ### Windows 自定义叠加标题栏

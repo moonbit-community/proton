@@ -150,6 +150,542 @@ test "frame focus reaches CEF and restores the previously focused view" {
 }
 
 ///|
+#cfg(not(platform="windows"))
+extern "C" fn linux_platform_supported() -> Bool = "proton_test_linux_platform_supported"
+
+///|
+#cfg(not(platform="windows"))
+extern "C" fn linux_xtest_enabled() -> Bool = "proton_test_linux_xtest_enabled"
+
+///|
+#cfg(not(platform="windows"))
+extern "C" fn linux_browser_focus_test() -> Int32 = "proton_test_linux_window_browser_focus"
+
+///|
+#cfg(not(platform="windows"))
+extern "C" fn linux_menu_accel_and_edit_routing_test() -> Int32 = "proton_test_linux_menu_accelerators_and_edit_routing"
+
+///|
+#cfg(not(platform="windows"))
+extern "C" fn linux_browser_ready() -> Bool = "proton_test_linux_browser_ready"
+
+///|
+#cfg(not(platform="windows"))
+extern "C" fn linux_first_view_ready() -> Bool = "proton_test_linux_first_view_ready"
+
+///|
+#cfg(not(platform="windows"))
+extern "C" fn linux_hover_host_point(x : Int32, y : Int32) -> Int32 = "proton_test_linux_hover_host_point"
+
+///|
+#cfg(not(platform="windows"))
+extern "C" fn linux_click_host_point(x : Int32, y : Int32) -> Int32 = "proton_test_linux_click_host_point"
+
+///|
+#cfg(not(platform="windows"))
+extern "C" fn linux_refocus_frame() -> Int32 = "proton_test_linux_refocus_frame"
+
+///|
+#cfg(not(platform="windows"))
+extern "C" fn linux_browser_has_x11_focus() -> Bool = "proton_test_linux_browser_has_x11_focus"
+
+///|
+#cfg(not(platform="windows"))
+extern "C" fn linux_first_view_has_x11_focus() -> Bool = "proton_test_linux_first_view_has_x11_focus"
+
+///|
+#cfg(not(platform="windows"))
+extern "C" fn linux_log_focus_state() -> Unit = "proton_test_linux_log_focus_state"
+
+///|
+#cfg(not(platform="windows"))
+extern "C" fn linux_send_key(keysym : Int32, modifiers : Int32) -> Int32 = "proton_test_linux_send_key"
+
+///|
+// Keep the real-CEF test before GTK-only unit tests so CEF initializes before
+// GTK starts process-global threads, and run a single CEF session per process.
+// Gate XTest pointer/keyboard/clipboard injection behind an opt-in env var so
+// ordinary local desktop `moon test` runs stay non-intrusive while CI enables
+// it inside its dedicated Xvfb display.
+#cfg(not(platform="windows"))
+async test "Linux CEF input survives repeated refocus, menu shortcuts, and child view paste" {
+  if !linux_platform_supported() || !linux_xtest_enabled() {
+    return
+  }
+  let main_page =
+    #|<!doctype html>
+    #|<style>
+    #|html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; }
+    #|input { position: fixed; left: 0; top: 0; width: 240px; height: 100%; border: 0; }
+    #|</style>
+    #|<input id="editor" type="text" placeholder="main">
+    #|<script>
+    #|  const input = document.getElementById('editor');
+    #|  let focused = 0;
+    #|  let hovered = 0;
+    #|  let fcp = 0;
+    #|  let pdowns = 0;
+    #|  let downs = 0;
+    #|  let enabledHits = 0;
+    #|  let zoomHits = 0;
+    #|  let copies = 0;
+    #|  let pastes = 0;
+    #|  function sync() {
+    #|    document.title = focused
+    #|      ? `f=${focused};v=${input.value};e=${enabledHits};z=${zoomHits};c=${copies};p=${pastes}`
+    #|      : `f=0;h=${hovered};d=${downs};pd=${pdowns};fcp=${fcp};v=${input.value}`;
+    #|  }
+    #|  input.addEventListener('mousemove', () => {
+    #|    if (!hovered) {
+    #|      hovered = 1;
+    #|      sync();
+    #|    }
+    #|  });
+    #|  window.addEventListener('pointerdown', () => { pdowns += 1; sync(); });
+    #|  window.addEventListener('mousedown', () => { downs += 1; sync(); });
+    #|  input.addEventListener('focus', () => { focused = 1; sync(); });
+    #|  input.addEventListener('input', () => { sync(); });
+    #|  input.addEventListener('copy', () => { copies += 1; sync(); });
+    #|  input.addEventListener('paste', () => { pastes += 1; sync(); });
+    #|  window.__MoonBit__.app.on('menu.command', (event) => {
+    #|    if (event.payload && event.payload.command_id === 'state.enabled') {
+    #|      enabledHits += 1;
+    #|      sync();
+    #|    } else if (event.payload && event.payload.command_id === 'state.zoom_in') {
+    #|      zoomHits += 1;
+    #|      sync();
+    #|    }
+    #|  });
+    #|  let readySent = false;
+    #|  function markReady() {
+    #|    if (readySent) return;
+    #|    readySent = true;
+    #|    requestAnimationFrame(() => requestAnimationFrame(sync));
+    #|  }
+    #|  if (performance.getEntriesByName('first-contentful-paint').length > 0) {
+    #|    fcp = 1;
+    #|    markReady();
+    #|  } else {
+    #|    try {
+    #|      const po = new PerformanceObserver((list) => {
+    #|        for (const entry of list.getEntries()) {
+    #|          if (entry.name === 'first-contentful-paint') {
+    #|            fcp = 1;
+    #|            po.disconnect();
+    #|            markReady();
+    #|            return;
+    #|          }
+    #|        }
+    #|      });
+    #|      po.observe({ type: 'paint', buffered: true });
+    #|    } catch (_) {
+    #|      markReady();
+    #|    }
+    #|    setTimeout(markReady, 1000);
+    #|  }
+    #|</script>
+  let child_page =
+    #|data:text/html,<!doctype html><style>html,body{margin:0;width:250px;height:240px;overflow:hidden}input{position:fixed;inset:0;width:250px;height:240px;border:0}</style><input id='child' type='text' placeholder='child'><script>const input=document.getElementById('child');let focused=0;let hovered=0;let downs=0;let pastes=0;function sync(){document.title=focused?'c:f='+focused+';v='+input.value+';p='+pastes:'c:f=0;h='+hovered+';d='+downs+';v='+input.value;}input.addEventListener('mousemove',()=>{if(!hovered){hovered=1;sync();}});window.addEventListener('mousedown',()=>{downs+=1;sync();});input.addEventListener('focus',()=>{focused=1;sync();});input.addEventListener('input',()=>{sync();});input.addEventListener('paste',()=>{pastes+=1;sync();});let readySent=false;function markReady(){if(readySent)return;readySent=true;requestAnimationFrame(()=>requestAnimationFrame(sync));}if(performance.getEntriesByName('first-contentful-paint').length>0){markReady();}else{try{const po=new PerformanceObserver((list)=>{for(const e of list.getEntries()){if(e.name==='first-contentful-paint'){po.disconnect();markReady();return;}}});po.observe({type:'paint',buffered:true});}catch(_){markReady();}setTimeout(markReady,1000);}</script>
+  let app = @proton.App(
+      @proton.WindowConfig(
+        "Linux focus and menu test",
+        Html(main_page),
+        width=500,
+        height=300,
+      ),
+    )
+    ..identifier("dev.proton.test-linux-focus-menu")
+    ..menu(
+      @proton.MenuBar(menus=[
+        @proton.Menu("State", items=[
+          @proton.MenuItem::command("state.enabled", "Toggle", key="e"),
+          @proton.MenuItem::command("state.zoom_in", "Zoom In", key="plus"),
+        ]),
+        @proton.Menu::role(Edit),
+      ]),
+    )
+  let main_loaded = Ref(false)
+  let child_loaded = Ref(false)
+  let main_title = Ref("")
+  let child_title = Ref("")
+  let failure = Ref("")
+  app.on_web_contents_event(fn(contents, event) noraise {
+    match (contents.view_id(), event) {
+      (None, DidFinishLoad) => main_loaded.val = true
+      (None, TitleUpdated(title~)) => main_title.val = title
+      (Some("child"), DidFinishLoad) => child_loaded.val = true
+      (Some("child"), TitleUpdated(title~)) => child_title.val = title
+      _ => ()
+    }
+  })
+  app.setup_window(context => {
+    ignore(
+      context
+      .task_group()
+      .spawn(no_wait=true, () => {
+        defer (context.handle().close() catch { _ => () })
+        for i = 0
+            i < 400 &&
+           (
+             !main_loaded.val ||
+             !main_title.val.has_prefix("f=") ||
+             !linux_browser_ready()
+           )
+            i = i + 1 {
+          @async.sleep(25)
+        }
+        if !main_loaded.val ||
+          !main_title.val.has_prefix("f=") ||
+          !linux_browser_ready() {
+          linux_log_focus_state()
+          failure.val = "main browser did not become ready: main=\{main_title.val}"
+          return
+        }
+        // On bare Xvfb (no window manager), focus the newly mapped top-level
+        // frame so the window is active before clicking the page input.
+        let initial_focus = linux_refocus_frame()
+        if initial_focus != 0 {
+          linux_log_focus_state()
+          failure.val = "initial frame activation failed at line \{initial_focus}"
+          return
+        }
+        for i = 0; i < 200 && !linux_browser_has_x11_focus(); i = i + 1 {
+          @async.sleep(25)
+        }
+        if !linux_browser_has_x11_focus() {
+          linux_log_focus_state()
+          failure.val = "browser did not receive initial X11 focus"
+          return
+        }
+        // Wait for Chromium/Viz hit-testing to route pointer motion to the
+        // page input (motion only, no clicks) so the single click below tests
+        // focus acquisition rather than software-compositor startup latency.
+        for i = 0; i < 400 && !main_title.val.has_prefix("f=0;h=1;"); i = i + 1 {
+          if i % 4 == 0 {
+            let x = if i / 4 % 2 == 0 { 118 } else { 120 }
+            let hover_rc = linux_hover_host_point(x, 120)
+            if hover_rc != 0 {
+              linux_log_focus_state()
+              failure.val = "main hover readiness failed at line \{hover_rc}"
+              return
+            }
+          }
+          @async.sleep(25)
+        }
+        if !main_title.val.has_prefix("f=0;h=1;d=0;") {
+          linux_log_focus_state()
+          failure.val = "main input did not accept hover before click: \{main_title.val}"
+          return
+        }
+        // Verify #560's core user flow: a single click into the active window
+        // must focus the page input and accept native typing immediately.
+        let click_rc = linux_click_host_point(120, 120)
+        if click_rc != 0 {
+          linux_log_focus_state()
+          failure.val = "main click failed at line \{click_rc}"
+          return
+        }
+        for i = 0; i < 200 && !main_title.val.has_prefix("f=1;"); i = i + 1 {
+          @async.sleep(25)
+        }
+        if !main_title.val.has_prefix("f=1;") {
+          linux_log_focus_state()
+          failure.val = "main input did not gain focus after single click: \{main_title.val}"
+          return
+        }
+        let key0 = linux_send_key(97, 0)
+        if key0 != 0 {
+          failure.val = "initial keystroke failed at line \{key0}"
+          return
+        }
+        for i = 0
+            i < 200 && main_title.val != "f=1;v=a;e=0;z=0;c=0;p=0"
+            i = i + 1 {
+          @async.sleep(25)
+        }
+        if main_title.val != "f=1;v=a;e=0;z=0;c=0;p=0" {
+          linux_log_focus_state()
+          failure.val = "initial keystroke after single click did not reach input: \{main_title.val}"
+          return
+        }
+        // First GTK top-level refocus must return X11 keyboard focus to CEF.
+        let refocus1 = linux_refocus_frame()
+        if refocus1 != 0 {
+          failure.val = "first frame refocus failed at line \{refocus1}"
+          return
+        }
+        for i = 0; i < 200 && !linux_browser_has_x11_focus(); i = i + 1 {
+          @async.sleep(25)
+        }
+        if !linux_browser_has_x11_focus() {
+          failure.val = "browser did not recover X11 focus after first frame refocus"
+          return
+        }
+        @async.sleep(50)
+        let key1 = linux_send_key(98, 0)
+        if key1 != 0 {
+          failure.val = "first post-refocus keystroke failed at line \{key1}"
+          return
+        }
+        for i = 0
+            i < 200 && main_title.val != "f=1;v=ab;e=0;z=0;c=0;p=0"
+            i = i + 1 {
+          @async.sleep(25)
+        }
+        if main_title.val != "f=1;v=ab;e=0;z=0;c=0;p=0" {
+          failure.val = "first post-refocus keystroke did not reach input: \{main_title.val}"
+          return
+        }
+        // Second GTK top-level refocus verifies repeated refocus (#560).
+        let refocus2 = linux_refocus_frame()
+        if refocus2 != 0 {
+          failure.val = "second frame refocus failed at line \{refocus2}"
+          return
+        }
+        for i = 0; i < 200 && !linux_browser_has_x11_focus(); i = i + 1 {
+          @async.sleep(25)
+        }
+        if !linux_browser_has_x11_focus() {
+          failure.val = "browser did not recover X11 focus after second frame refocus"
+          return
+        }
+        @async.sleep(50)
+        let key2 = linux_send_key(99, 0)
+        if key2 != 0 {
+          failure.val = "second post-refocus keystroke failed at line \{key2}"
+          return
+        }
+        for i = 0
+            i < 200 && main_title.val != "f=1;v=abc;e=0;z=0;c=0;p=0"
+            i = i + 1 {
+          @async.sleep(25)
+        }
+        if main_title.val != "f=1;v=abc;e=0;z=0;c=0;p=0" {
+          failure.val = "second post-refocus keystroke did not reach input: \{main_title.val}"
+          return
+        }
+        // Ctrl+E triggers the native menu command once without typing 'e'.
+        let shortcut_rc = linux_send_key(101, 1)
+        if shortcut_rc != 0 {
+          failure.val = "Ctrl+E shortcut failed at line \{shortcut_rc}"
+          return
+        }
+        for i = 0
+            i < 200 && main_title.val != "f=1;v=abc;e=1;z=0;c=0;p=0"
+            i = i + 1 {
+          @async.sleep(25)
+        }
+        if main_title.val != "f=1;v=abc;e=1;z=0;c=0;p=0" {
+          linux_log_focus_state()
+          failure.val = "Ctrl+E did not invoke state.enabled once: \{main_title.val}"
+          return
+        }
+        // US keyboard Ctrl++ is Ctrl+Shift+= (XK_equal = 61, Ctrl|Shift = 3).
+        let plus_rc = linux_send_key(61, 3)
+        if plus_rc != 0 {
+          linux_log_focus_state()
+          failure.val = "Ctrl+Shift+= shortcut failed at line \{plus_rc}"
+          return
+        }
+        for i = 0
+            i < 200 && main_title.val != "f=1;v=abc;e=1;z=1;c=0;p=0"
+            i = i + 1 {
+          @async.sleep(25)
+        }
+        if main_title.val != "f=1;v=abc;e=1;z=1;c=0;p=0" {
+          linux_log_focus_state()
+          failure.val = "Ctrl++ did not invoke state.zoom_in once: \{main_title.val}"
+          return
+        }
+        let key3 = linux_send_key(100, 0)
+        if key3 != 0 {
+          failure.val = "post-shortcut keystroke failed at line \{key3}"
+          return
+        }
+        for i = 0
+            i < 200 && main_title.val != "f=1;v=abcd;e=1;z=1;c=0;p=0"
+            i = i + 1 {
+          @async.sleep(25)
+        }
+        if main_title.val != "f=1;v=abcd;e=1;z=1;c=0;p=0" {
+          failure.val = "post-shortcut state mismatch: \{main_title.val}"
+          return
+        }
+        // Undo via Ctrl+Z (XK_z = 122, Ctrl = 1).
+        let undo_rc = linux_send_key(122, 1)
+        if undo_rc != 0 {
+          failure.val = "Ctrl+Z undo failed at line \{undo_rc}"
+          return
+        }
+        for i = 0
+            i < 200 && main_title.val == "f=1;v=abcd;e=1;z=1;c=0;p=0"
+            i = i + 1 {
+          @async.sleep(25)
+        }
+        if main_title.val == "f=1;v=abcd;e=1;z=1;c=0;p=0" ||
+          !main_title.val.has_suffix(";e=1;z=1;c=0;p=0") {
+          failure.val = "Ctrl+Z did not undo input: \{main_title.val}"
+          return
+        }
+        // Redo via Ctrl+Shift+Z (XK_z = 122, Ctrl|Shift = 3).
+        let redo_rc = linux_send_key(122, 3)
+        if redo_rc != 0 {
+          failure.val = "Ctrl+Shift+Z redo failed at line \{redo_rc}"
+          return
+        }
+        for i = 0
+            i < 200 && main_title.val != "f=1;v=abcd;e=1;z=1;c=0;p=0"
+            i = i + 1 {
+          @async.sleep(25)
+        }
+        if main_title.val != "f=1;v=abcd;e=1;z=1;c=0;p=0" {
+          failure.val = "Ctrl+Shift+Z did not redo input: \{main_title.val}"
+          return
+        }
+        // Copy "abcd" from main input, then replace main input with sentinel "m".
+        if linux_send_key(97, 1) != 0 || linux_send_key(99, 1) != 0 {
+          failure.val = "failed to select/copy from main input"
+          return
+        }
+        for i = 0
+            i < 200 && main_title.val != "f=1;v=abcd;e=1;z=1;c=1;p=0"
+            i = i + 1 {
+          @async.sleep(25)
+        }
+        if main_title.val != "f=1;v=abcd;e=1;z=1;c=1;p=0" {
+          failure.val = "Ctrl+C did not copy from main input: \{main_title.val}"
+          return
+        }
+        if linux_send_key(109, 0) != 0 {
+          failure.val = "failed to type sentinel into main input"
+          return
+        }
+        for i = 0
+            i < 200 && main_title.val != "f=1;v=m;e=1;z=1;c=1;p=0"
+            i = i + 1 {
+          @async.sleep(25)
+        }
+        if main_title.val != "f=1;v=m;e=1;z=1;c=1;p=0" {
+          failure.val = "main input did not update to sentinel: \{main_title.val}"
+          return
+        }
+        // Add child WebContentsView, focus its input, and send Ctrl+V: only child changes.
+        ignore(
+          context
+          .handle()
+          .add_view(
+            "child",
+            @proton.view(child_page, x=250, y=0, width=250, height=240),
+          ) catch {
+            err => {
+              failure.val = "failed to add child view: " + err.message()
+              return
+            }
+          },
+        )
+        for i = 0
+            i < 400 &&
+           (
+             !child_loaded.val ||
+             !child_title.val.has_prefix("c:f=") ||
+             !linux_first_view_ready()
+           )
+            i = i + 1 {
+          @async.sleep(25)
+        }
+        if !child_loaded.val ||
+          !child_title.val.has_prefix("c:f=") ||
+          !linux_first_view_ready() {
+          linux_log_focus_state()
+          failure.val = "child view did not become ready: child=\{child_title.val}"
+          return
+        }
+        for i = 0
+            i < 400 && !child_title.val.has_prefix("c:f=0;h=1;")
+            i = i + 1 {
+          if i % 4 == 0 {
+            let x = if i / 4 % 2 == 0 { 373 } else { 375 }
+            let hover_rc = linux_hover_host_point(x, 120)
+            if hover_rc != 0 {
+              linux_log_focus_state()
+              failure.val = "child hover readiness failed at line \{hover_rc}"
+              return
+            }
+          }
+          @async.sleep(25)
+        }
+        if !child_title.val.has_prefix("c:f=0;h=1;d=0;") {
+          linux_log_focus_state()
+          failure.val = "child input did not accept hover before click: \{child_title.val}"
+          return
+        }
+        let child_click = linux_click_host_point(375, 120)
+        if child_click != 0 {
+          linux_log_focus_state()
+          failure.val = "child click failed at line \{child_click}"
+          return
+        }
+        for i = 0
+            i < 200 &&
+           (
+             !child_title.val.has_prefix("c:f=1;") ||
+             !linux_first_view_has_x11_focus()
+           )
+            i = i + 1 {
+          @async.sleep(25)
+        }
+        if !child_title.val.has_prefix("c:f=1;") ||
+          !linux_first_view_has_x11_focus() {
+          linux_log_focus_state()
+          failure.val = "child input did not gain DOM+X11 focus after single click: \{child_title.val}"
+          return
+        }
+        let paste_rc = linux_send_key(118, 1)
+        if paste_rc != 0 {
+          linux_log_focus_state()
+          failure.val = "Ctrl+V failed at line \{paste_rc}"
+          return
+        }
+        for i = 0; i < 200 && child_title.val != "c:f=1;v=abcd;p=1"; i = i + 1 {
+          @async.sleep(25)
+        }
+        if child_title.val != "c:f=1;v=abcd;p=1" {
+          linux_log_focus_state()
+          failure.val = "child input did not receive Ctrl+V paste: main=\{main_title.val} child=\{child_title.val}"
+          return
+        }
+        @async.sleep(100)
+      }),
+    )
+  })
+  app.run()
+  assert_eq(failure.val, "")
+  assert_eq(child_title.val, "c:f=1;v=abcd;p=1")
+  assert_eq(main_title.val, "f=1;v=m;e=1;z=1;c=1;p=0")
+}
+
+///|
+// Keep this GTK X11 focus-changing test under the same dedicated Xvfb opt-in
+// as the XTest scenario so ordinary local desktop runs do not alter the user's
+// X11 keyboard focus.
+#cfg(not(platform="windows"))
+test "Linux frame focus reaches CEF and restores the previously focused view" {
+  if !linux_platform_supported() || !linux_xtest_enabled() {
+    return
+  }
+  assert_eq(linux_browser_focus_test(), 0)
+}
+
+///|
+#cfg(not(platform="windows"))
+test "Linux menu shortcuts respect consumed Shift and route edits to the originating browser" {
+  if !linux_platform_supported() {
+    return
+  }
+  assert_eq(linux_menu_accel_and_edit_routing_test(), 0)
+}
+
+///|
 #cfg(platform="windows")
 extern "C" fn modal_resize_test() -> Int32 = "proton_test_window_modal_resize"
 

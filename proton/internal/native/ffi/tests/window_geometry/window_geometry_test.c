@@ -1061,4 +1061,1009 @@ cleanup:
   return result;
 }
 
+#elif defined(__linux__)
+
+#include <dlfcn.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <gdk/gdkx.h>
+#include <gtk/gtk.h>
+#include <X11/Xlib.h>
+#include <X11/keysym.h>
+
+#include "../../src/engine/cef_linux/linux_internal.h"
+#include "include/capi/cef_frame_capi.h"
+
+#define CHECK(condition)                                                       \
+  do {                                                                         \
+    if (!(condition)) {                                                        \
+      result = __LINE__;                                                       \
+      goto cleanup;                                                            \
+    }                                                                          \
+  } while (0)
+
+typedef struct {
+  cef_frame_t frame;
+  int undo_calls;
+  int redo_calls;
+  int paste_calls;
+  int acquired;
+  int released;
+} linux_focus_test_frame_t;
+
+typedef struct {
+  cef_browser_host_t host;
+  Display *display;
+  Window content;
+  cef_client_t *client;
+  int focus_calls;
+  int acquired;
+  int released;
+} linux_focus_test_host_t;
+
+typedef struct {
+  cef_browser_t browser;
+  linux_focus_test_host_t host;
+  linux_focus_test_frame_t frame;
+  int id;
+} linux_focus_test_browser_t;
+
+static void CEF_CALLBACK linux_focus_test_add_ref(cef_base_ref_counted_t *base) {
+  (void)base;
+}
+
+static int CEF_CALLBACK linux_focus_test_release(cef_base_ref_counted_t *base) {
+  (void)base;
+  return 0;
+}
+
+static int CEF_CALLBACK
+linux_focus_test_host_release(cef_base_ref_counted_t *base) {
+  ((linux_focus_test_host_t *)base)->released++;
+  return 0;
+}
+
+static int CEF_CALLBACK linux_focus_test_identifier(cef_browser_t *self) {
+  return ((linux_focus_test_browser_t *)self)->id;
+}
+
+static cef_browser_host_t *CEF_CALLBACK
+linux_focus_test_get_host(cef_browser_t *self) {
+  linux_focus_test_host_t *host = &((linux_focus_test_browser_t *)self)->host;
+  host->acquired++;
+  return &host->host;
+}
+
+static cef_client_t *CEF_CALLBACK
+linux_focus_test_get_client(cef_browser_host_t *self) {
+  linux_focus_test_host_t *host = (linux_focus_test_host_t *)self;
+  if (host->client != NULL) {
+    host->client->base.add_ref(&host->client->base);
+  }
+  return host->client;
+}
+
+static void CEF_CALLBACK linux_focus_test_set_focus(cef_browser_host_t *self,
+                                                    int focus) {
+  linux_focus_test_host_t *host = (linux_focus_test_host_t *)self;
+  if (focus) {
+    // Intentionally do not call XSetInputFocus here: production code must
+    // transfer X11 focus itself even when CEF's Chrome child path skips it.
+    host->focus_calls++;
+  }
+}
+
+static cef_window_handle_t CEF_CALLBACK
+linux_focus_test_get_window_handle(cef_browser_host_t *self) {
+  return (cef_window_handle_t)((linux_focus_test_host_t *)self)->content;
+}
+
+static int CEF_CALLBACK
+linux_focus_test_frame_release(cef_base_ref_counted_t *base) {
+  ((linux_focus_test_frame_t *)base)->released++;
+  return 0;
+}
+
+static void CEF_CALLBACK linux_focus_test_frame_undo(cef_frame_t *self) {
+  ((linux_focus_test_frame_t *)self)->undo_calls++;
+}
+
+static void CEF_CALLBACK linux_focus_test_frame_redo(cef_frame_t *self) {
+  ((linux_focus_test_frame_t *)self)->redo_calls++;
+}
+
+static void CEF_CALLBACK linux_focus_test_frame_paste(cef_frame_t *self) {
+  ((linux_focus_test_frame_t *)self)->paste_calls++;
+}
+
+static cef_frame_t *CEF_CALLBACK
+linux_focus_test_get_frame(cef_browser_t *self) {
+  linux_focus_test_frame_t *frame = &((linux_focus_test_browser_t *)self)->frame;
+  frame->acquired++;
+  return &frame->frame;
+}
+
+static void linux_focus_test_init(linux_focus_test_browser_t *browser, int id,
+                                  Display *display, Window content,
+                                  proton_engine_client_t *client,
+                                  proton_browser_lifecycle_t *lifecycle) {
+  memset(browser, 0, sizeof(*browser));
+  memset(client, 0, sizeof(*client));
+  proton_engine_init_ref_counted(&client->client.base, sizeof(client->client),
+                                 &client->refs);
+  client->browser_lifecycle = lifecycle;
+  browser->browser.base.size = sizeof(browser->browser);
+  browser->browser.base.add_ref = linux_focus_test_add_ref;
+  browser->browser.base.release = linux_focus_test_release;
+  browser->browser.get_identifier = linux_focus_test_identifier;
+  browser->browser.get_host = linux_focus_test_get_host;
+  browser->browser.get_main_frame = linux_focus_test_get_frame;
+  browser->browser.get_focused_frame = linux_focus_test_get_frame;
+  browser->host.host.base.size = sizeof(browser->host.host);
+  browser->host.host.base.release = linux_focus_test_host_release;
+  browser->host.host.get_client = linux_focus_test_get_client;
+  browser->host.host.set_focus = linux_focus_test_set_focus;
+  browser->host.host.get_window_handle = linux_focus_test_get_window_handle;
+  browser->host.display = display;
+  browser->host.content = content;
+  browser->host.client = &client->client;
+  browser->frame.frame.base.size = sizeof(browser->frame.frame);
+  browser->frame.frame.base.release = linux_focus_test_frame_release;
+  browser->frame.frame.undo = linux_focus_test_frame_undo;
+  browser->frame.frame.redo = linux_focus_test_frame_redo;
+  browser->frame.frame.paste = linux_focus_test_frame_paste;
+  browser->id = id;
+}
+
+static void linux_focus_test_pump(GdkDisplay *gdk_display, Display *display) {
+  if (display != NULL) {
+    XSync(display, False);
+  }
+  if (gdk_display != NULL) {
+    gdk_display_sync(gdk_display);
+  }
+  while (gtk_events_pending()) {
+    gtk_main_iteration_do(FALSE);
+  }
+  if (display != NULL) {
+    XSync(display, False);
+  }
+}
+
+static Window linux_focus_test_get_input_focus(Display *display) {
+  Window focused = None;
+  int revert_to = RevertToNone;
+  XGetInputFocus(display, &focused, &revert_to);
+  return focused;
+}
+
+static Window linux_focus_test_find_gdk_focus_window(Display *display,
+                                                     Window top_xid,
+                                                     Window host_xid) {
+  Window root = None;
+  Window parent = None;
+  Window *children = NULL;
+  unsigned int child_count = 0;
+  Window found = None;
+  if (!XQueryTree(display, top_xid, &root, &parent, &children, &child_count)) {
+    return None;
+  }
+  for (unsigned int i = 0; i < child_count; i++) {
+    if (children[i] == host_xid) {
+      continue;
+    }
+    XWindowAttributes attrs;
+    if (XGetWindowAttributes(display, children[i], &attrs) &&
+        attrs.class == InputOnly && attrs.width == 1 && attrs.height == 1) {
+      found = children[i];
+      break;
+    }
+  }
+  if (children != NULL) {
+    XFree(children);
+  }
+  return found;
+}
+
+int32_t proton_test_linux_platform_supported(void) { return 1; }
+
+int32_t proton_test_linux_xtest_enabled(void) {
+  const char *flag = getenv("PROTON_RUN_LINUX_XTEST_TESTS");
+  return flag != NULL && strcmp(flag, "1") == 0 ? 1 : 0;
+}
+
+/* Real GTK/X11 windows and production Linux focus handlers, with only CEF's
+ * browser/host interface substituted. */
+int32_t proton_test_linux_window_browser_focus(void) {
+  int result = 0;
+  char error[256] = {0};
+  proton_engine_window_t window = {0};
+  proton_engine_view_t view = {0};
+  proton_browser_registry_t *registry = NULL;
+  GtkWidget *grab_popup = NULL;
+  GdkDisplay *gdk_display = NULL;
+  Display *display = NULL;
+
+  CHECK(proton_engine_ensure_gtk(error, sizeof(error)));
+  registry = proton_browser_registry_create(NULL, NULL);
+  CHECK(registry != NULL);
+
+  window.enabled = 1;
+  window.window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
+  window.browser_host = gtk_drawing_area_new();
+  CHECK(window.window != NULL && window.browser_host != NULL);
+  gtk_window_set_default_size(GTK_WINDOW(window.window), 400, 300);
+  gtk_container_add(GTK_CONTAINER(window.window), window.browser_host);
+  proton_engine_window_install_focus_handlers(&window);
+  CHECK(window.focus_filter_installed == 1);
+  gtk_widget_realize(window.window);
+  gtk_widget_realize(window.browser_host);
+  gtk_widget_show_all(window.window);
+  proton_engine_window_configure_x11_focus(&window);
+
+  GdkWindow *top_gdk_window = gtk_widget_get_window(window.window);
+  GdkWindow *host_gdk_window = gtk_widget_get_window(window.browser_host);
+  CHECK(top_gdk_window != NULL && GDK_IS_X11_WINDOW(top_gdk_window));
+  CHECK(host_gdk_window != NULL && GDK_IS_X11_WINDOW(host_gdk_window));
+  gdk_display = gdk_window_get_display(top_gdk_window);
+  display = GDK_WINDOW_XDISPLAY(top_gdk_window);
+  CHECK(gdk_display != NULL && display != NULL);
+  linux_focus_test_pump(gdk_display, display);
+
+  const Window top_xid = GDK_WINDOW_XID(top_gdk_window);
+  const Window host_xid = GDK_WINDOW_XID(host_gdk_window);
+
+  // Verify WM_TAKE_FOCUS was stripped while WM_DELETE_WINDOW remains, and
+  // core FocusChangeMask is active on the top-level.
+  Atom take_focus = XInternAtom(display, "WM_TAKE_FOCUS", False);
+  Atom delete_window = XInternAtom(display, "WM_DELETE_WINDOW", False);
+  Atom *protocols = NULL;
+  int protocol_count = 0;
+  CHECK(XGetWMProtocols(display, top_xid, &protocols, &protocol_count));
+  int saw_take_focus = 0;
+  int saw_delete_window = 0;
+  for (int i = 0; i < protocol_count; i++) {
+    if (protocols[i] == take_focus) saw_take_focus = 1;
+    if (protocols[i] == delete_window) saw_delete_window = 1;
+  }
+  XFree(protocols);
+  CHECK(!saw_take_focus);
+  CHECK(saw_delete_window);
+
+  XWindowAttributes top_attrs;
+  CHECK(XGetWindowAttributes(display, top_xid, &top_attrs));
+  CHECK((top_attrs.your_event_mask & FocusChangeMask) != 0);
+
+  // Activation before browser creation leaves focus on the frame safely.
+  XSetInputFocus(display, top_xid, RevertToParent, CurrentTime);
+  linux_focus_test_pump(gdk_display, display);
+  CHECK(linux_focus_test_get_input_focus(display) == top_xid);
+
+  Window main_content =
+      XCreateSimpleWindow(display, host_xid, 0, 0, 200, 200, 0, 0, 0);
+  Window view_content =
+      XCreateSimpleWindow(display, host_xid, 0, 0, 100, 100, 0, 0, 0);
+  CHECK(main_content != None && view_content != None);
+  XMapWindow(display, main_content);
+  XMapWindow(display, view_content);
+  XSync(display, False);
+
+  window.views = &view;
+  view.window = &window;
+  view.display = display;
+  view.xwindow = (cef_window_handle_t)view_content;
+  view.native_id = 42;
+  view.visible = 1;
+  window.browser_lifecycle = proton_browser_lifecycle_create(
+      registry, PROTON_BROWSER_ROLE_MAIN, &window, NULL);
+  view.browser_lifecycle = proton_browser_lifecycle_create(
+      registry, PROTON_BROWSER_ROLE_VIEW, &view, NULL);
+  CHECK(window.browser_lifecycle != NULL && view.browser_lifecycle != NULL);
+
+  linux_focus_test_browser_t main_browser;
+  linux_focus_test_browser_t view_browser;
+  proton_engine_client_t main_client;
+  proton_engine_client_t view_client;
+  linux_focus_test_init(&main_browser, 1, display, main_content, &main_client,
+                        window.browser_lifecycle);
+  linux_focus_test_init(&view_browser, 2, display, view_content, &view_client,
+                        view.browser_lifecycle);
+  proton_browser_lifecycle_on_after_created(window.browser_lifecycle,
+                                            &main_browser.browser);
+  proton_browser_lifecycle_on_after_created(view.browser_lifecycle,
+                                            &view_browser.browser);
+
+  // Forward existing frame focus once the browser becomes live.
+  proton_engine_window_forward_frame_focus(&window);
+  linux_focus_test_pump(gdk_display, display);
+  CHECK(main_browser.host.focus_calls == 1);
+  CHECK(linux_focus_test_get_input_focus(display) == main_content);
+
+  // Repeated WM refocus onto the top-level must hand focus back to the browser.
+  XSetInputFocus(display, top_xid, RevertToParent, CurrentTime);
+  linux_focus_test_pump(gdk_display, display);
+  CHECK(main_browser.host.focus_calls == 2);
+  CHECK(linux_focus_test_get_input_focus(display) == main_content);
+
+  // Focus landing on GDK's 1x1 focus window must also forward to the browser,
+  // and cached XIDs must match the frame windows.
+  Window gdk_focus_window =
+      linux_focus_test_find_gdk_focus_window(display, top_xid, host_xid);
+  CHECK(gdk_focus_window != None);
+  CHECK(window.x11_top_window == top_xid);
+  CHECK(window.x11_browser_host_window == host_xid);
+  CHECK(window.x11_gdk_focus_window == gdk_focus_window);
+  XSetInputFocus(display, gdk_focus_window, RevertToParent, CurrentTime);
+  linux_focus_test_pump(gdk_display, display);
+  CHECK(main_browser.host.focus_calls == 3);
+  CHECK(linux_focus_test_get_input_focus(display) == main_content);
+
+  // Child view focus recorded via CEF on_got_focus is restored on WM refocus.
+  XSetInputFocus(display, view_content, RevertToParent, CurrentTime);
+  XSync(display, False);
+  proton_engine_window_note_browser_focus(&view_browser.browser);
+  CHECK(window.focused_view_id == view.native_id);
+  XSetInputFocus(display, top_xid, RevertToParent, CurrentTime);
+  linux_focus_test_pump(gdk_display, display);
+  CHECK(view_browser.host.focus_calls == 1);
+  CHECK(main_browser.host.focus_calls == 3);
+  CHECK(linux_focus_test_get_input_focus(display) == view_content);
+
+  // Explicit window focus preserves the currently focused child view.
+  window.focused_view_id = 0;
+  CHECK(proton_engine_window_focus(&window, error, sizeof(error)) == PROTON_OK);
+  linux_focus_test_pump(gdk_display, display);
+  CHECK(view_browser.host.focus_calls == 2);
+  CHECK(main_browser.host.focus_calls == 3);
+  CHECK(linux_focus_test_get_input_focus(display) == view_content);
+
+  // Hiding or closing the remembered view falls back to the main browser.
+  view.visible = 0;
+  XSetInputFocus(display, top_xid, RevertToParent, CurrentTime);
+  linux_focus_test_pump(gdk_display, display);
+  CHECK(main_browser.host.focus_calls == 4);
+  CHECK(linux_focus_test_get_input_focus(display) == main_content);
+
+  view.visible = 1;
+  proton_engine_window_note_browser_focus(&view_browser.browser);
+  view.closed = 1;
+  XSetInputFocus(display, top_xid, RevertToParent, CurrentTime);
+  linux_focus_test_pump(gdk_display, display);
+  CHECK(main_browser.host.focus_calls == 5);
+  CHECK(linux_focus_test_get_input_focus(display) == main_content);
+
+  // Disabled windows, active GTK grabs (menus/modals), and destroying windows
+  // must not steal focus back into the browser.
+  window.enabled = 0;
+  gtk_widget_set_sensitive(window.window, FALSE);
+  XSetInputFocus(display, top_xid, RevertToParent, CurrentTime);
+  linux_focus_test_pump(gdk_display, display);
+  CHECK(main_browser.host.focus_calls == 5);
+  window.enabled = 1;
+  gtk_widget_set_sensitive(window.window, TRUE);
+
+  XSetInputFocus(display, main_content, RevertToParent, CurrentTime);
+  XSync(display, False);
+  grab_popup = gtk_window_new(GTK_WINDOW_POPUP);
+  CHECK(grab_popup != NULL);
+  gtk_grab_add(grab_popup);
+  XSetInputFocus(display, top_xid, RevertToParent, CurrentTime);
+  linux_focus_test_pump(gdk_display, display);
+  CHECK(main_browser.host.focus_calls == 5);
+  gtk_grab_remove(grab_popup);
+  gtk_widget_destroy(grab_popup);
+  grab_popup = NULL;
+
+  XSetInputFocus(display, main_content, RevertToParent, CurrentTime);
+  XSync(display, False);
+  window.destroy_requested = 1;
+  XSetInputFocus(display, top_xid, RevertToParent, CurrentTime);
+  linux_focus_test_pump(gdk_display, display);
+  CHECK(main_browser.host.focus_calls == 5);
+
+  CHECK(main_browser.host.acquired == main_browser.host.released);
+  CHECK(view_browser.host.acquired == view_browser.host.released);
+
+cleanup:
+  if (grab_popup != NULL) {
+    gtk_grab_remove(grab_popup);
+    gtk_widget_destroy(grab_popup);
+  }
+  proton_engine_window_detach_focus_filter(&window);
+  if (window.window != NULL) {
+    g_signal_handlers_disconnect_by_data(window.window, &window);
+    gtk_widget_destroy(window.window);
+    linux_focus_test_pump(gdk_display, display);
+  }
+  if (display != NULL) {
+    XSetInputFocus(display, PointerRoot, RevertToPointerRoot, CurrentTime);
+    XSync(display, False);
+  }
+  proton_browser_registry_destroy(registry);
+  return result;
+}
+
+typedef Bool (*proton_xtest_query_extension_fn)(Display *, int *, int *, int *,
+                                                int *);
+typedef int (*proton_xtest_fake_key_event_fn)(Display *, unsigned int, Bool,
+                                              unsigned long);
+typedef int (*proton_xtest_fake_button_event_fn)(Display *, unsigned int, Bool,
+                                                 unsigned long);
+typedef int (*proton_xtest_fake_motion_event_fn)(Display *, int, int, int,
+                                                 unsigned long);
+
+typedef struct {
+  int loaded;
+  int available;
+  proton_xtest_query_extension_fn query_extension;
+  proton_xtest_fake_key_event_fn fake_key_event;
+  proton_xtest_fake_button_event_fn fake_button_event;
+  proton_xtest_fake_motion_event_fn fake_motion_event;
+} proton_linux_xtest_api_t;
+
+static int proton_linux_load_xtest(Display *display,
+                                   proton_linux_xtest_api_t *out) {
+  static proton_linux_xtest_api_t cached = {0};
+  if (display == NULL || out == NULL) {
+    return 0;
+  }
+  if (!cached.loaded) {
+    cached.loaded = 1;
+    void *handle = dlopen("libXtst.so.6", RTLD_LAZY);
+    if (handle == NULL) {
+      handle = dlopen("libXtst.so", RTLD_LAZY);
+    }
+    if (handle != NULL) {
+      cached.query_extension = (proton_xtest_query_extension_fn)dlsym(
+          handle, "XTestQueryExtension");
+      cached.fake_key_event =
+          (proton_xtest_fake_key_event_fn)dlsym(handle, "XTestFakeKeyEvent");
+      cached.fake_button_event = (proton_xtest_fake_button_event_fn)dlsym(
+          handle, "XTestFakeButtonEvent");
+      cached.fake_motion_event = (proton_xtest_fake_motion_event_fn)dlsym(
+          handle, "XTestFakeMotionEvent");
+      int event_base = 0;
+      int error_base = 0;
+      int major = 0;
+      int minor = 0;
+      if (cached.query_extension != NULL && cached.fake_key_event != NULL &&
+          cached.fake_button_event != NULL &&
+          cached.fake_motion_event != NULL &&
+          cached.query_extension(display, &event_base, &error_base, &major,
+                                 &minor)) {
+        cached.available = 1;
+      }
+    }
+  }
+  *out = cached;
+  return cached.available;
+}
+
+static int proton_linux_active_browser_x11(proton_engine_window_t **out_window,
+                                           Display **out_display,
+                                           Window *out_top_xid,
+                                           Window *out_host_xid,
+                                           Window *out_browser_xid) {
+  proton_engine_window_t *window = proton_engine_windows_head();
+  if (window == NULL || window->headless || window->window == NULL ||
+      window->browser_host == NULL) {
+    return 0;
+  }
+  cef_browser_t *browser = proton_engine_window_browser(window);
+  if (browser == NULL) {
+    return 0;
+  }
+  GdkWindow *top_gdk = gtk_widget_get_window(window->window);
+  GdkWindow *host_gdk = gtk_widget_get_window(window->browser_host);
+  if (top_gdk == NULL || host_gdk == NULL || !GDK_IS_X11_WINDOW(top_gdk) ||
+      !GDK_IS_X11_WINDOW(host_gdk)) {
+    return 0;
+  }
+  Display *display = GDK_WINDOW_XDISPLAY(top_gdk);
+  if (display == NULL) {
+    return 0;
+  }
+  cef_browser_host_t *host = browser->get_host(browser);
+  if (host == NULL) {
+    return 0;
+  }
+  Window browser_xid = (Window)host->get_window_handle(host);
+  host->base.release(&host->base);
+  if (browser_xid == None) {
+    return 0;
+  }
+  if (out_window != NULL) *out_window = window;
+  if (out_display != NULL) *out_display = display;
+  if (out_top_xid != NULL) *out_top_xid = GDK_WINDOW_XID(top_gdk);
+  if (out_host_xid != NULL) *out_host_xid = GDK_WINDOW_XID(host_gdk);
+  if (out_browser_xid != NULL) *out_browser_xid = browser_xid;
+  return 1;
+}
+
+int32_t proton_test_linux_browser_ready(void) {
+  proton_engine_window_t *window = NULL;
+  Display *display = NULL;
+  Window top_xid = None;
+  Window host_xid = None;
+  Window browser_xid = None;
+  if (!proton_linux_active_browser_x11(&window, &display, &top_xid, &host_xid,
+                                       &browser_xid)) {
+    return 0;
+  }
+  GdkDisplay *gdk_display = gdk_x11_lookup_xdisplay(display);
+  if (gdk_display != NULL) {
+    gdk_x11_display_error_trap_push(gdk_display);
+  }
+  XWindowAttributes host_attrs = {0};
+  XWindowAttributes browser_attrs = {0};
+  int ready = XGetWindowAttributes(display, host_xid, &host_attrs) &&
+              XGetWindowAttributes(display, browser_xid, &browser_attrs) &&
+              host_attrs.map_state == IsViewable &&
+              browser_attrs.map_state == IsViewable && host_attrs.width > 0 &&
+              host_attrs.height > 0 && browser_attrs.width > 0 &&
+              browser_attrs.height > 0;
+  if (gdk_display != NULL) {
+    XSync(display, False);
+    if (gdk_x11_display_error_trap_pop(gdk_display) != 0) {
+      ready = 0;
+    }
+  }
+  return ready;
+}
+
+typedef struct {
+  int command_count;
+  char last_command[64];
+} linux_menu_test_sink_t;
+
+static bool linux_menu_test_event_sink(void *user_data, proton_event_t *event) {
+  linux_menu_test_sink_t *sink = (linux_menu_test_sink_t *)user_data;
+  if (sink != NULL && event != NULL &&
+      event->kind == PROTON_EVENT_MENU_COMMAND && event->command_id != NULL) {
+    sink->command_count++;
+    snprintf(sink->last_command, sizeof(sink->last_command), "%s",
+             event->command_id);
+  }
+  proton_event_destroy(event);
+  return true;
+}
+
+int32_t proton_test_linux_menu_accelerators_and_edit_routing(void) {
+  int result = 0;
+  char error[256] = {0};
+  proton_engine_runtime_t runtime = {0};
+  proton_engine_window_t window = {0};
+  proton_engine_view_t view = {0};
+  proton_browser_registry_t *registry = NULL;
+  GdkDisplay *gdk_display = NULL;
+  Display *display = NULL;
+  linux_menu_test_sink_t sink = {0};
+  int sink_bound = 0;
+
+  CHECK(proton_engine_ensure_gtk(error, sizeof(error)));
+  registry = proton_browser_registry_create(NULL, NULL);
+  CHECK(registry != NULL);
+
+  window.runtime = &runtime;
+  window.enabled = 1;
+  window.window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
+  window.root_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+  window.browser_host = gtk_drawing_area_new();
+  CHECK(window.window != NULL && window.root_box != NULL &&
+        window.browser_host != NULL);
+  gtk_container_add(GTK_CONTAINER(window.window), window.root_box);
+  gtk_box_pack_start(GTK_BOX(window.root_box), window.browser_host, TRUE, TRUE,
+                     0);
+  gtk_widget_realize(window.window);
+  gtk_widget_realize(window.browser_host);
+  gtk_widget_show_all(window.window);
+
+  GdkWindow *top_gdk_window = gtk_widget_get_window(window.window);
+  CHECK(top_gdk_window != NULL && GDK_IS_X11_WINDOW(top_gdk_window));
+  gdk_display = gdk_window_get_display(top_gdk_window);
+  display = GDK_WINDOW_XDISPLAY(top_gdk_window);
+  CHECK(gdk_display != NULL && display != NULL);
+  linux_focus_test_pump(gdk_display, display);
+
+  proton_menu_item_t items[] = {
+      {.kind = PROTON_MENU_ITEM_COMMAND,
+       .id = "state.zoom_in",
+       .label = "Zoom In",
+       .key = "plus",
+       .enabled = 1,
+       .visible = 1},
+      {.kind = PROTON_MENU_ITEM_ROLE,
+       .label = "Undo",
+       .key = "z",
+       .role = "undo",
+       .enabled = 1,
+       .visible = 1},
+      {.kind = PROTON_MENU_ITEM_ROLE,
+       .label = "Redo",
+       .key = "Z",
+       .role = "redo",
+       .enabled = 1,
+       .visible = 1},
+      {.kind = PROTON_MENU_ITEM_ROLE,
+       .label = "Paste",
+       .key = "v",
+       .role = "paste",
+       .enabled = 1,
+       .visible = 1},
+  };
+  proton_menu_t menu = {
+      .label = "Edit",
+      .role = PROTON_MENU_ROLE_EDIT,
+      .items = items,
+      .item_count = sizeof(items) / sizeof(items[0]),
+  };
+  proton_menu_bar_t menu_bar = {
+      .menus = &menu,
+      .menu_count = 1,
+  };
+  CHECK(proton_engine_window_install_menu(&window, &menu_bar, error,
+                                          sizeof(error)) == PROTON_OK);
+  linux_focus_test_pump(gdk_display, display);
+
+  window.views = &view;
+  view.window = &window;
+  view.display = display;
+  view.xwindow = (cef_window_handle_t)GDK_WINDOW_XID(top_gdk_window);
+  view.native_id = 77;
+  view.visible = 1;
+  window.browser_lifecycle = proton_browser_lifecycle_create(
+      registry, PROTON_BROWSER_ROLE_MAIN, &window, NULL);
+  view.browser_lifecycle = proton_browser_lifecycle_create(
+      registry, PROTON_BROWSER_ROLE_VIEW, &view, NULL);
+  CHECK(window.browser_lifecycle != NULL && view.browser_lifecycle != NULL);
+
+  linux_focus_test_browser_t main_browser;
+  linux_focus_test_browser_t view_browser;
+  proton_engine_client_t main_client;
+  proton_engine_client_t view_client;
+  linux_focus_test_init(&main_browser, 10, display, None, &main_client,
+                        window.browser_lifecycle);
+  linux_focus_test_init(&view_browser, 20, display, None, &view_client,
+                        view.browser_lifecycle);
+  proton_browser_lifecycle_on_after_created(window.browser_lifecycle,
+                                            &main_browser.browser);
+  proton_browser_lifecycle_on_after_created(view.browser_lifecycle,
+                                            &view_browser.browser);
+
+  proton_event_bind_sink(linux_menu_test_event_sink, &sink);
+  sink_bound = 1;
+
+  KeyCode equal_code = XKeysymToKeycode(display, XK_equal);
+  KeyCode z_code = XKeysymToKeycode(display, XK_z);
+  KeyCode v_code = XKeysymToKeycode(display, XK_v);
+  CHECK(equal_code != 0 && z_code != 0 && v_code != 0);
+
+  // On a US layout, Ctrl+Shift+= produces '+' with Shift consumed and must
+  // match <Primary>plus.
+  cef_key_event_t plus_event = {0};
+  plus_event.size = sizeof(plus_event);
+  plus_event.type = KEYEVENT_RAWKEYDOWN;
+  plus_event.native_key_code = (int)equal_code;
+  plus_event.modifiers = EVENTFLAG_CONTROL_DOWN | EVENTFLAG_SHIFT_DOWN;
+  plus_event.unmodified_character = '+';
+  CHECK(proton_engine_window_activate_menu_key(
+            &window, &main_browser.browser, &plus_event) == 1);
+  CHECK(sink.command_count == 1);
+  CHECK(strcmp(sink.last_command, "state.zoom_in") == 0);
+
+  // Ctrl+Shift+Z must preserve Shift and match Redo, not Undo.
+  cef_key_event_t redo_event = {0};
+  redo_event.size = sizeof(redo_event);
+  redo_event.type = KEYEVENT_RAWKEYDOWN;
+  redo_event.native_key_code = (int)z_code;
+  redo_event.modifiers = EVENTFLAG_CONTROL_DOWN | EVENTFLAG_SHIFT_DOWN;
+  redo_event.unmodified_character = 'Z';
+  CHECK(proton_engine_window_activate_menu_key(
+            &window, &main_browser.browser, &redo_event) == 1);
+  CHECK(main_browser.frame.redo_calls == 1);
+  CHECK(main_browser.frame.undo_calls == 0);
+  CHECK(view_browser.frame.redo_calls == 0);
+
+  // Ctrl+Z without Shift must match Undo, not Redo.
+  cef_key_event_t undo_event = {0};
+  undo_event.size = sizeof(undo_event);
+  undo_event.type = KEYEVENT_RAWKEYDOWN;
+  undo_event.native_key_code = (int)z_code;
+  undo_event.modifiers = EVENTFLAG_CONTROL_DOWN;
+  undo_event.unmodified_character = 'z';
+  CHECK(proton_engine_window_activate_menu_key(
+            &window, &main_browser.browser, &undo_event) == 1);
+  CHECK(main_browser.frame.undo_calls == 1);
+  CHECK(main_browser.frame.redo_calls == 1);
+
+  // Ctrl+V originating from a child view must paste only in that child view.
+  cef_key_event_t paste_event = {0};
+  paste_event.size = sizeof(paste_event);
+  paste_event.type = KEYEVENT_RAWKEYDOWN;
+  paste_event.native_key_code = (int)v_code;
+  paste_event.modifiers = EVENTFLAG_CONTROL_DOWN;
+  paste_event.unmodified_character = 'v';
+  CHECK(proton_engine_window_activate_menu_key(
+            &window, &view_browser.browser, &paste_event) == 1);
+  CHECK(view_browser.frame.paste_calls == 1);
+  CHECK(main_browser.frame.paste_calls == 0);
+
+  // Ctrl+Shift+Z originating from a child view routes Redo to that child view.
+  CHECK(proton_engine_window_activate_menu_key(
+            &window, &view_browser.browser, &redo_event) == 1);
+  CHECK(view_browser.frame.redo_calls == 1);
+  CHECK(main_browser.frame.redo_calls == 1);
+
+  // Ctrl+V originating from the main browser still pastes in the main browser.
+  CHECK(proton_engine_window_activate_menu_key(
+            &window, &main_browser.browser, &paste_event) == 1);
+  CHECK(main_browser.frame.paste_calls == 1);
+  CHECK(view_browser.frame.paste_calls == 1);
+
+  CHECK(window.menu_action_browser == NULL);
+  CHECK(main_browser.frame.acquired == main_browser.frame.released);
+  CHECK(view_browser.frame.acquired == view_browser.frame.released);
+
+cleanup:
+  if (sink_bound) {
+    proton_event_unbind_sink(&sink);
+  }
+  if (window.menu_accel_group != NULL) {
+    g_object_unref(window.menu_accel_group);
+    window.menu_accel_group = NULL;
+  }
+  if (window.window != NULL) {
+    gtk_widget_destroy(window.window);
+    linux_focus_test_pump(gdk_display, display);
+  }
+  proton_browser_registry_destroy(registry);
+  return result;
+}
+
+int32_t proton_test_linux_first_view_ready(void) {
+  proton_engine_window_t *window = NULL;
+  Display *display = NULL;
+  if (!proton_linux_active_browser_x11(&window, &display, NULL, NULL, NULL)) {
+    return 0;
+  }
+  proton_engine_view_t *view = window->views;
+  if (view == NULL || view->closed || view->xwindow == 0) {
+    return 0;
+  }
+  GdkDisplay *gdk_display = gdk_x11_lookup_xdisplay(display);
+  if (gdk_display != NULL) {
+    gdk_x11_display_error_trap_push(gdk_display);
+  }
+  XWindowAttributes view_attrs = {0};
+  int ready = XGetWindowAttributes(display, (Window)view->xwindow, &view_attrs) &&
+              view_attrs.map_state == IsViewable && view_attrs.width > 0 &&
+              view_attrs.height > 0;
+  if (gdk_display != NULL) {
+    XSync(display, False);
+    if (gdk_x11_display_error_trap_pop(gdk_display) != 0) {
+      ready = 0;
+    }
+  }
+  return ready;
+}
+
+int32_t proton_test_linux_hover_host_point(int32_t x, int32_t y) {
+  int result = 0;
+  Display *display = NULL;
+  Window host_xid = None;
+  CHECK(proton_linux_active_browser_x11(NULL, &display, NULL, &host_xid, NULL));
+  proton_linux_xtest_api_t xtest = {0};
+  CHECK(proton_linux_load_xtest(display, &xtest));
+  XWindowAttributes host_attrs = {0};
+  CHECK(XGetWindowAttributes(display, host_xid, &host_attrs));
+  CHECK(host_attrs.width > 0 && host_attrs.height > 0);
+  CHECK(x >= 0 && x < host_attrs.width && y >= 0 && y < host_attrs.height);
+  int root_x = 0;
+  int root_y = 0;
+  Window child = None;
+  CHECK(XTranslateCoordinates(display, host_xid, DefaultRootWindow(display), x,
+                              y, &root_x, &root_y, &child));
+  CHECK(xtest.fake_motion_event(display, DefaultScreen(display), root_x, root_y,
+                                CurrentTime));
+  XSync(display, False);
+cleanup:
+  return result;
+}
+
+int32_t proton_test_linux_click_host_point(int32_t x, int32_t y) {
+  int result = 0;
+  Display *display = NULL;
+  Window host_xid = None;
+  CHECK(proton_linux_active_browser_x11(NULL, &display, NULL, &host_xid, NULL));
+  proton_linux_xtest_api_t xtest = {0};
+  CHECK(proton_linux_load_xtest(display, &xtest));
+  XWindowAttributes host_attrs = {0};
+  CHECK(XGetWindowAttributes(display, host_xid, &host_attrs));
+  CHECK(host_attrs.width > 0 && host_attrs.height > 0);
+  CHECK(x >= 0 && x < host_attrs.width && y >= 0 && y < host_attrs.height);
+  int root_x = 0;
+  int root_y = 0;
+  Window child = None;
+  CHECK(XTranslateCoordinates(display, host_xid, DefaultRootWindow(display), x,
+                              y, &root_x, &root_y, &child));
+  CHECK(xtest.fake_motion_event(display, DefaultScreen(display), root_x, root_y,
+                                CurrentTime));
+  XSync(display, False);
+  g_usleep(20000);
+  CHECK(xtest.fake_button_event(display, 1, True, CurrentTime));
+  XSync(display, False);
+  g_usleep(20000);
+  CHECK(xtest.fake_button_event(display, 1, False, CurrentTime));
+  XSync(display, False);
+cleanup:
+  return result;
+}
+
+int32_t proton_test_linux_refocus_frame(void) {
+  int result = 0;
+  Display *display = NULL;
+  Window top_xid = None;
+  CHECK(proton_linux_active_browser_x11(NULL, &display, &top_xid, NULL, NULL));
+  XSetInputFocus(display, top_xid, RevertToParent, CurrentTime);
+  XSync(display, False);
+cleanup:
+  return result;
+}
+
+void proton_test_linux_log_focus_state(void) {
+  proton_engine_window_t *window = NULL;
+  Display *display = NULL;
+  Window top_xid = None;
+  Window host_xid = None;
+  Window browser_xid = None;
+  if (!proton_linux_active_browser_x11(&window, &display, &top_xid, &host_xid,
+                                       &browser_xid)) {
+    fprintf(stderr, "linux focus debug: active browser unavailable\n");
+    return;
+  }
+  Window focused = None;
+  int revert_to = RevertToNone;
+  XGetInputFocus(display, &focused, &revert_to);
+  Window view_xid =
+      window->views != NULL ? (Window)window->views->xwindow : None;
+  XWindowAttributes top_a = {0};
+  XWindowAttributes host_a = {0};
+  XWindowAttributes main_a = {0};
+  XGetWindowAttributes(display, top_xid, &top_a);
+  XGetWindowAttributes(display, host_xid, &host_a);
+  XGetWindowAttributes(display, browser_xid, &main_a);
+  Window qroot = None;
+  Window qchild = None;
+  int rx = 0, ry = 0, wx = 0, wy = 0;
+  unsigned int mask = 0;
+  XQueryPointer(display, DefaultRootWindow(display), &qroot, &qchild, &rx, &ry,
+                &wx, &wy, &mask);
+  Window deep_win = DefaultRootWindow(display);
+  int dx = rx;
+  int dy = ry;
+  for (int depth = 0; depth < 16; depth++) {
+    Window next_child = None;
+    int nx = 0;
+    int ny = 0;
+    if (!XTranslateCoordinates(display, deep_win, deep_win, dx, dy, &nx, &ny,
+                               &next_child) ||
+        next_child == None) {
+      break;
+    }
+    Window unused_child = None;
+    if (!XTranslateCoordinates(display, deep_win, next_child, dx, dy, &nx, &ny,
+                               &unused_child)) {
+      break;
+    }
+    deep_win = next_child;
+    dx = nx;
+    dy = ny;
+  }
+  const int gtk_active =
+      window->window != NULL ? gtk_window_is_active(GTK_WINDOW(window->window))
+                             : 0;
+  fprintf(stderr,
+          "linux focus debug: focused=0x%lx revert=%d gtk_active=%d "
+          "top=0x%lx(%d,%d,%dx%d) host=0x%lx(%d,%d,%dx%d) "
+          "main=0x%lx(%d,%d,%dx%d) view=0x%lx focused_view_id=%llu "
+          "ptr=(%d,%d,child=0x%lx,deep=0x%lx) filter=%d\n",
+          (unsigned long)focused, revert_to, gtk_active, (unsigned long)top_xid,
+          top_a.x, top_a.y, top_a.width, top_a.height, (unsigned long)host_xid,
+          host_a.x, host_a.y, host_a.width, host_a.height,
+          (unsigned long)browser_xid, main_a.x, main_a.y, main_a.width,
+          main_a.height, (unsigned long)view_xid,
+          (unsigned long long)window->focused_view_id, rx, ry,
+          (unsigned long)qchild, (unsigned long)deep_win,
+          window->focus_filter_installed);
+  fflush(stderr);
+}
+
+int32_t proton_test_linux_first_view_has_x11_focus(void) {
+  proton_engine_window_t *window = NULL;
+  Display *display = NULL;
+  if (!proton_linux_active_browser_x11(&window, &display, NULL, NULL, NULL)) {
+    return 0;
+  }
+  proton_engine_view_t *view = window->views;
+  if (view == NULL || view->closed || view->xwindow == 0) {
+    return 0;
+  }
+  return proton_engine_x11_window_is_focused(display, (Window)view->xwindow);
+}
+
+int32_t proton_test_linux_browser_has_x11_focus(void) {
+  Display *display = NULL;
+  Window browser_xid = None;
+  if (!proton_linux_active_browser_x11(NULL, &display, NULL, NULL,
+                                       &browser_xid)) {
+    return 0;
+  }
+  return proton_engine_x11_window_is_focused(display, browser_xid);
+}
+
+int32_t proton_test_linux_send_key(int32_t keysym, int32_t modifiers) {
+  int result = 0;
+  Display *display = NULL;
+  CHECK(proton_linux_active_browser_x11(NULL, &display, NULL, NULL, NULL));
+  proton_linux_xtest_api_t xtest = {0};
+  CHECK(proton_linux_load_xtest(display, &xtest));
+  KeyCode key_code = XKeysymToKeycode(display, (KeySym)keysym);
+  CHECK(key_code != 0);
+  KeyCode ctrl_code = 0;
+  KeyCode shift_code = 0;
+  if ((modifiers & 1) != 0) {
+    ctrl_code = XKeysymToKeycode(display, XK_Control_L);
+    CHECK(ctrl_code != 0);
+    CHECK(xtest.fake_key_event(display, ctrl_code, True, CurrentTime));
+  }
+  if ((modifiers & 2) != 0) {
+    shift_code = XKeysymToKeycode(display, XK_Shift_L);
+    CHECK(shift_code != 0);
+    CHECK(xtest.fake_key_event(display, shift_code, True, CurrentTime));
+  }
+  CHECK(xtest.fake_key_event(display, key_code, True, CurrentTime));
+  CHECK(xtest.fake_key_event(display, key_code, False, CurrentTime));
+  if ((modifiers & 2) != 0) {
+    CHECK(xtest.fake_key_event(display, shift_code, False, CurrentTime));
+  }
+  if ((modifiers & 1) != 0) {
+    CHECK(xtest.fake_key_event(display, ctrl_code, False, CurrentTime));
+  }
+  XSync(display, False);
+cleanup:
+  return result;
+}
+
+#else
+
+#include <stdint.h>
+
+int32_t proton_test_linux_platform_supported(void) { return 0; }
+int32_t proton_test_linux_xtest_enabled(void) { return 0; }
+int32_t proton_test_linux_window_browser_focus(void) { return 0; }
+int32_t proton_test_linux_menu_accelerators_and_edit_routing(void) { return 0; }
+int32_t proton_test_linux_browser_ready(void) { return 0; }
+int32_t proton_test_linux_first_view_ready(void) { return 0; }
+int32_t proton_test_linux_hover_host_point(int32_t x, int32_t y) {
+  (void)x;
+  (void)y;
+  return 0;
+}
+int32_t proton_test_linux_click_host_point(int32_t x, int32_t y) {
+  (void)x;
+  (void)y;
+  return 0;
+}
+int32_t proton_test_linux_refocus_frame(void) { return 0; }
+void proton_test_linux_log_focus_state(void) {}
+int32_t proton_test_linux_browser_has_x11_focus(void) { return 0; }
+int32_t proton_test_linux_first_view_has_x11_focus(void) { return 0; }
+int32_t proton_test_linux_send_key(int32_t keysym, int32_t modifiers) {
+  (void)keysym;
+  (void)modifiers;
+  return 0;
+}
+
 #endif
