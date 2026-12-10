@@ -116,13 +116,13 @@ void proton_update_set_current_bundle_for_testing(const char *path) {
    A Flatpak or Snap image is mounted read-only and is updated by the system,
    so there is nothing an apply path could write. A distribution package is
    owned by dpkg or rpm, and replacing its files behind the package manager
-   leaves the two disagreeing about what is installed — the failure surfaces
+   leaves the two disagreeing about what is installed -- the failure surfaces
    later, as a downgrade on the next system upgrade. Only an AppImage is a
    single file the user owns, which is why it is the one self-updatable Linux
    medium. Tauri draws the same line.
 
-   macOS and Windows have a single supported shape each — a bundle and an
-   installed tree — so detection only has work to do on Linux. */
+   macOS and Windows have a single supported shape each -- a bundle and an
+   installed tree -- so detection only has work to do on Linux. */
 typedef enum {
   PROTON_UPDATE_MEDIUM_OWNED = 0,
   PROTON_UPDATE_MEDIUM_APPIMAGE,
@@ -223,7 +223,7 @@ static int32_t proton_update_require_owned_medium(char *error,
 
    An AppImage is a single file the user owns, so replacing it is a file
    rename instead of a bundle swap. The staging machinery mirrors the macOS
-   path — a private same-directory archive, chunked writes, a handle table —
+   path -- a private same-directory archive, chunked writes, a handle table --
    because it solves the same problem: keeping the downloaded bytes
    untampered from first write through final rename.
 
@@ -2367,7 +2367,7 @@ static int32_t proton_update_acquire_commit_lock(const char *current,
 
    An absent team identifier is not a failure. An ad-hoc signature has none,
    and that is the normal state of an application that has not been through a
-   Developer ID release — reporting it as an error would mean refusing to
+   Developer ID release -- reporting it as an error would mean refusing to
    update every unreleased build. */
 static int proton_update_signing_identity(SecStaticCodeRef code,
                                           char *identifier, char *team) {
@@ -2405,7 +2405,7 @@ static int proton_update_signing_identity(SecStaticCodeRef code,
    write. What covers those files is the bundle's own seal.
 
    Identity is compared as well, because an intact seal only says a bundle was
-   not altered — not that it is this application. A validly signed copy of
+   not altered -- not that it is this application. A validly signed copy of
    something else would pass the first check and fail this one. */
 static int proton_update_verify_bundle(const char *staged, const char *installed,
                                        char *error, int32_t error_len) {
@@ -2473,7 +2473,7 @@ static int proton_update_verify_bundle(const char *staged, const char *installed
     return 0;
   }
   /* Both teams absent is a match: two ad-hoc signatures. That is a weaker
-     statement than two matching Developer ID teams — an ad-hoc signature
+     statement than two matching Developer ID teams -- an ad-hoc signature
      asserts no identity at all, so this only establishes that the bundle is
      intact and calls itself the same application. An application that ships
      with a Developer ID gets the strong form for free, because then the team
@@ -2865,7 +2865,7 @@ int32_t proton_update_relaunch(char *error, int32_t error_len) {
 
      It is still not proof that the application is running. Launch Services
      accepts the request and decides afterwards, and it declines some locations
-     — an application under the per-user temporary directory, for instance —
+     -- an application under the per-user temporary directory, for instance --
      without telling anyone. `open` exits 0 in that case and so does
      LSOpenFromURLSpec, so there is nothing here to check. Success means the
      request was accepted. */

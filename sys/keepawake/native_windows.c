@@ -11,7 +11,7 @@
 // process-level concept, so transitions are serialized through a
 // process-wide refcount: the union of all live guards' scopes is applied on
 // every transition, and the bare ES_CONTINUOUS clear only happens when the
-// last guard releases. This keeps same-thread multi-guard use correct —
+// last guard releases. This keeps same-thread multi-guard use correct --
 // releasing one guard no longer disarms the others.
 //
 // The flags still live on whichever thread applies them: releasing from a

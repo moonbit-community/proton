@@ -1,5 +1,11 @@
 # Release Notes
 
+## 尚未发布
+
+Windows NSIS 安装程序与卸载程序现在只停止目标安装目录内运行的可执行文件，不再按可执行文件名在全系统范围终止进程。
+
+`proton_cli package` 生成更新产物 URL 时现会对空格、非 ASCII 字符及保留 URI 字符进行百分号编码，且更新 manifest 解析要求每个 `platforms.<id>.url` 都是格式合法的 HTTPS URI（可选端口范围为 `1`–`65535`、合法 `%XX` 转义，不含原始空格或非 ASCII 字符）。由于任一平台条目的 URL 不合法都会导致整个 manifest 解析失败，手动维护更新源的发布者需将 `platforms.<id>.url` 中的文件名改为百分号编码，并对修改后的 manifest 重新签名。
+
 ## 0.11.5
 
 在 `proton.project.json` 中设置 `package.copyright`，即可在 Windows NSIS 安装程序的文件属性中显示应用的版权声明。

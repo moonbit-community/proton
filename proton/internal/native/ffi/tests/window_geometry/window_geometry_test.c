@@ -349,7 +349,7 @@ int32_t proton_test_window_dpi_change(void) {
   CHECK(window.width == 1120 && window.height == 760);
 
   /* A following logical-size request starts from the current DPI, so the size
-   * the caller asked for is the size it gets — no compounding scale factor.
+   * the caller asked for is the size it gets -- no compounding scale factor.
    * Half the work area stays inside it at any DPI. */
   UINT dpi = proton_win_window_dpi(hwnd);
   CHECK(dpi >= 96);

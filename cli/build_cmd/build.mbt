@@ -294,13 +294,31 @@ async fn project_build_invocation(
 }
 
 ///|
+fn windows_cl_utf8_env(configured_cl : String?) -> String {
+  match configured_cl {
+    Some(value) if value.trim() != "" => {
+      let trimmed = value.trim().to_owned()
+      if trimmed.contains("/utf-8") || trimmed.contains("-utf-8") {
+        trimmed
+      } else {
+        trimmed + " /utf-8"
+      }
+    }
+    _ => "/utf-8"
+  }
+}
+
+///|
 fn native_moon_process_env_for(
   windows : Bool,
   macos : Bool,
   configured_cc : String?,
+  configured_cl~ : String? = None,
 ) -> Map[String, String] {
   let env : Map[String, String] = Map([])
-  if !windows {
+  if windows {
+    env["_CL_"] = windows_cl_utf8_env(configured_cl)
+  } else {
     // Selecting a host compiler makes Moon build its C runtime from source
     // instead of linking libmoonbitrun.o, whose process-wide allocator symbols
     // would otherwise interpose on CEF and libc allocations.
@@ -327,6 +345,7 @@ pub async fn native_moon_process_env() -> Map[String, String] noraise {
     @path.sep == '\\',
     macos,
     @env.get_env_var("MOON_CC"),
+    configured_cl=@env.get_env_var("_CL_"),
   )
 }
 

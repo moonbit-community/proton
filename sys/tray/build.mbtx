@@ -21,6 +21,7 @@ async fn main {
     Some("macos") => (Some("-Wl,-needed_framework,AppKit"), "")
     Some("linux") =>
       (Some(pkg_config("--libs") + " -ldl"), pkg_config("--cflags"))
+    Some("windows") => (None, "/utf-8")
     _ => (None, "")
   }
   let output : Json = {

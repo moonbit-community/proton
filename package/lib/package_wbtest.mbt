@@ -99,6 +99,8 @@ test "payload destinations cannot escape their package area" {
 test "executable names are stable and filesystem safe" {
   assert_eq(executable_name("My Proton App!"), "my-proton-app")
   assert_eq(executable_name("  ---  "), "app")
+  assert_eq(executable_name("开放探索"), "app")
+  assert_eq(executable_name("开放_探索"), "_")
 }
 
 ///|
@@ -311,9 +313,7 @@ test "NSIS staging transaction leaves the working directory before moving or rem
       #|      ${EndIf}
       #|    ${EndIf}
       #|  ${Else}
-      #|    nsExec::Exec 'taskkill /F /T /IM "demo-app.exe"'
-      #|    Pop $0
-      #|    Sleep 500
+      #|    Call ProtonStopInstalledProcesses
       #|  ${EndIf}
       #|  ClearErrors
       #|  Rename "$INSTDIR" "$INSTDIR.proton-previous"

@@ -148,8 +148,20 @@ static int proton_engine_env_equals_ignore_case(const char *value,
 }
 
 static cef_log_severity_t proton_engine_cef_log_severity_from_env(void) {
-  const char *value = getenv("PROTON_CEF_LOG");
-  if (value == NULL || value[0] == '\0' ||
+  wchar_t wide_value[32] = {0};
+  DWORD length = GetEnvironmentVariableW(
+      L"PROTON_CEF_LOG", wide_value,
+      (DWORD)(sizeof(wide_value) / sizeof(wide_value[0])));
+  if (length == 0) {
+    return LOGSEVERITY_DISABLE;
+  }
+  if (length >= sizeof(wide_value) / sizeof(wide_value[0])) {
+    return LOGSEVERITY_DEFAULT;
+  }
+  char value[64] = {0};
+  if (WideCharToMultiByte(CP_UTF8, 0, wide_value, -1, value, (int)sizeof(value),
+                          NULL, NULL) <= 0 ||
+      value[0] == '\0' ||
       proton_engine_env_equals_ignore_case(value, "0") ||
       proton_engine_env_equals_ignore_case(value, "false") ||
       proton_engine_env_equals_ignore_case(value, "off") ||

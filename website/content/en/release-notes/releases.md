@@ -1,5 +1,11 @@
 # Release Notes
 
+## Unreleased
+
+Windows NSIS installers and uninstallers now stop only executables running inside the target installation directory rather than terminating processes system-wide by executable name.
+
+`proton_cli package` now percent-encodes spaces, non-ASCII characters, and reserved URI characters in generated update artifact URLs, and update manifest parsing requires every `platforms.<id>.url` to be a well-formed HTTPS URI (optional port `1`–`65535` and valid `%XX` escapes, with no raw spaces or non-ASCII characters). Because an invalid URL in any platform entry causes the entire manifest to fail parsing, publishers maintaining update feeds manually must percent-encode filenames in `platforms.<id>.url` and re-sign the edited manifest.
+
 ## 0.11.5
 
 Set `package.copyright` in `proton.project.json` to include your copyright notice in the Windows NSIS installer’s file properties.
