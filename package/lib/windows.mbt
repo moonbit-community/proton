@@ -115,10 +115,37 @@ async fn verify_windows_executable(path : String) -> Unit {
 }
 
 ///|
-async fn create_windows_zip(source : String, destination : String) -> Unit {
-  let staging = destination + ".staging.zip"
-  remove_tree(staging)
-  errdefer discard_tree(staging)
+/// Moves a finished artifact from the short temporary work directory into
+/// `spec.output` before running `promote`. Falls back to a copy when `%TEMP%`
+/// and `spec.output` live on different volumes so the final swap inside
+/// `spec.output` stays atomic.
+async fn promote_windows_work_artifact(
+  work_artifact : String,
+  output_staging : String,
+  destination : String,
+  is_dir~ : Bool,
+) -> Unit {
+  remove_tree(output_staging)
+  errdefer discard_tree(output_staging)
+  @async_fs.rename(work_artifact, output_staging) catch {
+    _ =>
+      if is_dir {
+        copy_tree(work_artifact, output_staging)
+      } else {
+        copy_file(work_artifact, output_staging)
+      }
+  }
+  promote(output_staging, destination)
+}
+
+///|
+async fn create_windows_zip(
+  source : String,
+  destination : String,
+  work_dir : String,
+) -> Unit {
+  let work_zip = path_join(work_dir, "a.zip")
+  remove_tree(work_zip)
   let script =
     #|& {
     #|  [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
@@ -130,7 +157,7 @@ async fn create_windows_zip(source : String, destination : String) -> Unit {
     ["-NoProfile", "-NonInteractive", "-Command", script],
     extra_env={
       "PROTON_PACKAGE_ZIP_SOURCE": source,
-      "PROTON_PACKAGE_ZIP_DESTINATION": staging,
+      "PROTON_PACKAGE_ZIP_DESTINATION": work_zip,
     },
     no_console_window=true,
     stdout=Collect,
@@ -152,7 +179,12 @@ async fn create_windows_zip(source : String, destination : String) -> Unit {
         decode_windows_tool_output(output),
     )
   }
-  promote(staging, destination)
+  promote_windows_work_artifact(
+    work_zip,
+    destination + ".staging.zip",
+    destination,
+    is_dir=false,
+  )
 }
 
 ///|
@@ -166,11 +198,16 @@ async fn package_windows(
   }
   if spec.formats.contains(Nsis) {
     validate_windows_installer_executable(spec)
+    if spec.nsis_include is Some(include_path) {
+      guard path_is_file(include_path) else {
+        raise PackagePlanError::MissingInput(path=include_path)
+      }
+    }
   }
-  let staging = windows_staging_path(spec)
-  remove_tree(staging)
+  let work_dir = @async_fs.tmpdir(prefix="p-")
+  defer discard_tree(work_dir)
+  let staging = path_join(work_dir, "a")
   ensure_dir(staging)
-  errdefer discard_tree(staging)
   let name = executable_name(spec.product_name) + ".exe"
   let staged_executable = path_join(staging, name)
   copy_file(spec.executable, staged_executable)
@@ -204,22 +241,24 @@ async fn package_windows(
     }
   }
   let outputs : Array[String] = []
-  let app = windows_app_path(spec)
-  promote(staging, app)
-  if spec.formats.contains(App) {
-    outputs.push(app)
-  }
   if spec.formats.contains(Zip) {
     let zip = windows_zip_path(spec)
-    create_windows_zip(app, zip)
+    create_windows_zip(staging, zip, work_dir)
     outputs.push(zip)
   }
   if spec.formats.contains(Nsis) {
-    create_windows_installer(spec, app, false)
+    create_windows_installer(spec, staging, false, work_dir~)
     outputs.push(windows_installer_path(spec))
   }
-  if !spec.formats.contains(App) {
-    remove_tree(app)
+  if spec.formats.contains(App) {
+    let app = windows_app_path(spec)
+    promote_windows_work_artifact(
+      staging,
+      windows_staging_path(spec),
+      app,
+      is_dir=true,
+    )
+    outputs.insert(0, app)
   }
   outputs
 }

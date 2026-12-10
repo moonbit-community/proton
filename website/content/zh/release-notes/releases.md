@@ -4,7 +4,12 @@
 
 在 X11 与 Xwayland 桌面环境（包括 GNOME Wayland 会话）下运行的 Linux 窗口现会将原生窗口帧焦点转发给当前活动页面或子视图。在页面内点击或切换回窗口后，键盘输入可持续到达网页内容，同时页面获得焦点期间原生菜单栏快捷键仍保持可用。
 
-Windows NSIS 安装程序与卸载程序现在只停止目标安装目录内运行的可执行文件，不再按可执行文件名在全系统范围终止进程。
+Windows NSIS 打包与安装器包含多项安全性、多语言本地化与可扩展性改进：
+- 全新 `currentUser` 安装默认路径改为 `%LOCALAPPDATA%\Programs\<ProductName>`（与 `both` 模式的当前用户安装路径一致），已有安装继续复用已注册目录；受管安装目录现写入 `.proton-install` 归属标记，并拒绝覆盖或删除磁盘／系统根目录及无关的非空文件夹。
+- 手动覆盖安装与卸载仅停止目标安装目录内的进程，优先发送 `WM_CLOSE` 请求优雅退出后再回退到强制终止，并会检测在安装目录之外运行但持有相同 `identifier` 单实例锁的应用副本。
+- 安装器默认内置多语言 Modern UI 语言表及“创建桌面快捷方式”／安全提示翻译（`English`、`SimpChinese`、`TradChinese`、`Japanese`、`Korean`、`French`、`German`、`Spanish`、`PortugueseBR`、`Russian`），可通过 `platforms.windows.package.nsis_languages` 或可重复的 `--nsis-language` 自定义。
+- 支持通过 `platforms.windows.package.nsis_include` 或 `--nsis-include` 在单次构建中注入自定义 `.nsh` 头文件，提供 `PROTON_NSIS_HOOK_PREINSTALL`、`PROTON_NSIS_HOOK_POSTINSTALL`、`PROTON_NSIS_HOOK_PREUNINSTALL` 和 `PROTON_NSIS_HOOK_POSTUNINSTALL` 钩子宏。
+- Windows 打包改为在短临时目录中暂存载荷与临时 NSIS 脚本，再原子提升最终产物，避免深层工作区路径触发 `makensis.exe` 的 `MAX_PATH` 限制。
 
 `proton_cli package` 生成更新产物 URL 时现会对空格、非 ASCII 字符及保留 URI 字符进行百分号编码，且更新 manifest 解析要求每个 `platforms.<id>.url` 都是格式合法的 HTTPS URI（可选端口范围为 `1`–`65535`、合法 `%XX` 转义，不含原始空格或非 ASCII 字符）。由于任一平台条目的 URL 不合法都会导致整个 manifest 解析失败，手动维护更新源的发布者需将 `platforms.<id>.url` 中的文件名改为百分号编码，并对修改后的 manifest 重新签名。
 

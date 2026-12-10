@@ -44,4 +44,17 @@ test "NSIS install mode arguments are optional and validated" {
   } noraise {
     _ => fail("expected argument parsing to fail")
   }
+  let nsis_args = parse_arguments([
+    "--nsis-language", "English", "--nsis-language", "SimpChinese", "--nsis-include",
+    "windows/hooks.nsh",
+  ])
+  assert_eq(nsis_args.nsis_languages, ["English", "SimpChinese"])
+  assert_eq(nsis_args.nsis_include, Some("windows/hooks.nsh"))
+  try parse_arguments(["--nsis-language", "zh-CN"]) catch {
+    @package.PackagePlanError::UnsupportedNsisLanguage(value~) =>
+      assert_eq(value, "zh-CN")
+    _ => fail("expected an unsupported NSIS language error")
+  } noraise {
+    _ => fail("expected invalid NSIS language to fail")
+  }
 }

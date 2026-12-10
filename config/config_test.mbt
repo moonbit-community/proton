@@ -246,18 +246,124 @@ test "invalid inactive platforms and required-field clearing are rejected" {
 }
 
 ///|
-test "NSIS install modes remain typed Windows package settings" {
+test "NSIS install modes languages and include hooks remain typed Windows package settings" {
   for mode in ["currentUser", "perMachine", "both"] {
     let config = @proton_config.AppConfig::decode(
       {
         "identifier": "com.example.demo",
         "package": { "product_name": "Demo", "version": "1.0.0" },
-        "platforms": { "windows": { "package": { "nsis_install_mode": mode } } },
+        "platforms": {
+          "windows": {
+            "package": {
+              "nsis_install_mode": mode,
+              "nsis_languages": ["English", "SimpChinese"],
+              "nsis_include": "windows/hooks.nsh",
+            },
+          },
+        },
       },
       platform=Windows,
     )
-    assert_eq(config.package_config.unwrap().nsis_install_mode, Some(mode))
+    let package_config = config.package_config.unwrap()
+    assert_eq(package_config.nsis_install_mode, Some(mode))
+    assert_eq(package_config.nsis_languages, ["English", "SimpChinese"])
+    assert_eq(package_config.nsis_include, Some("windows/hooks.nsh"))
+    assert_eq(
+      @proton_config.AppConfig::decode(config.to_json(), platform=Windows),
+      config,
+    )
   }
+  let cleared = @proton_config.AppConfig::decode(
+    {
+      "identifier": "com.example.demo",
+      "package": { "product_name": "Demo", "version": "1.0.0" },
+      "platforms": { "windows": { "package": { "nsis_include": null } } },
+    },
+    platform=Windows,
+  )
+  assert_eq(cleared.package_config.unwrap().nsis_include, None)
+  assert_eq(
+    expect_config_error(() => {
+      ignore(
+        @proton_config.AppConfig::decode({
+          "identifier": "com.example.demo",
+          "package": {
+            "product_name": "Demo",
+            "version": "1.0.0",
+            "nsis_languages": ["English"],
+          },
+        }),
+      )
+    }),
+    UnknownField(path="package.nsis_languages"),
+  )
+  assert_eq(
+    expect_config_error(() => {
+      ignore(
+        @proton_config.AppConfig::decode({
+          "identifier": "com.example.demo",
+          "package": { "product_name": "Demo", "version": "1.0.0" },
+          "platforms": {
+            "macos": { "package": { "nsis_include": "hooks.nsh" } },
+          },
+        }),
+      )
+    }),
+    UnknownField(path="platforms.macos.package.nsis_include"),
+  )
+  assert_eq(
+    expect_config_error(() => {
+      ignore(
+        @proton_config.AppConfig::decode({
+          "identifier": "com.example.demo",
+          "package": { "product_name": "Demo", "version": "1.0.0" },
+          "platforms": {
+            "windows": { "package": { "nsis_languages": ["zh-CN"] } },
+          },
+        }),
+      )
+    }),
+    UnsupportedValue(
+      path="platforms.windows.package.nsis_languages",
+      value="zh-CN",
+    ),
+  )
+  assert_eq(
+    expect_config_error(() => {
+      ignore(
+        @proton_config.AppConfig::decode({
+          "identifier": "com.example.demo",
+          "package": { "product_name": "Demo", "version": "1.0.0" },
+          "platforms": {
+            "windows": {
+              "package": { "nsis_languages": ["English", "English"] },
+            },
+          },
+        }),
+      )
+    }),
+    DuplicateValue(
+      path="platforms.windows.package.nsis_languages",
+      value="English",
+    ),
+  )
+  assert_eq(
+    expect_config_error(() => {
+      ignore(
+        @proton_config.AppConfig::decode({
+          "identifier": "com.example.demo",
+          "package": { "product_name": "Demo", "version": "1.0.0" },
+          "platforms": {
+            "windows": { "package": { "nsis_include": "hooks\nbad.nsh" } },
+          },
+        }),
+      )
+    }),
+    InvalidField(
+      path="platforms.windows.package.nsis_include",
+      expectation="must not contain ASCII control characters",
+    ),
+  )
 }
 
 ///|

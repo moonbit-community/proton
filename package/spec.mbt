@@ -28,6 +28,20 @@ async fn package_spec(matches : @argparse.Matches) -> @package.PackageSpec {
   } else {
     arguments.url_schemes
   }
+  let nsis_languages = if arguments.nsis_languages.is_empty() {
+    @package.validate_nsis_languages(config.nsis_languages.unwrap_or([]))
+  } else {
+    arguments.nsis_languages
+  }
+  let nsis_include = match arguments.nsis_include {
+    Some(path) => Some(@path.Path(path).resolve().to_string())
+    None =>
+      match config.nsis_include {
+        Some(path) =>
+          Some(resolve_path(base, @package.validate_nsis_include(path)))
+        None => None
+      }
+  }
   PackageSpec(
     @path.Path(required(executable, "executable")).resolve().to_string(),
     required(
@@ -54,6 +68,8 @@ async fn package_spec(matches : @argparse.Matches) -> @package.PackageSpec {
         .map(@package.NsisInstallMode::parse)
         .unwrap_or(CurrentUser)
     },
+    nsis_languages~,
+    nsis_include?,
     sign=arguments.sign || config.sign.unwrap_or(false),
     notarize=arguments.notarize || config.notarize.unwrap_or(false),
   )

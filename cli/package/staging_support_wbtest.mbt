@@ -28,6 +28,8 @@ fn test_staging_plan(
     document_types: [],
     macos_minimum_system_version: None,
     nsis_install_mode: CurrentUser,
+    nsis_languages: [],
+    nsis_include: None,
     sign: false,
     notarize: false,
   }

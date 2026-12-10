@@ -240,7 +240,7 @@ test "NSIS script carries package identity and update behavior" {
   )
   assert_true(
     empty_script.contains(
-      "DeleteRegKey SHCTX \"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\dev.proton.demo\"\nSectionEnd",
+      "DeleteRegKey SHCTX \"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\dev.proton.demo\"\n!ifdef PROTON_NSIS_HOOK_POSTUNINSTALL\n  !insertmacro PROTON_NSIS_HOOK_POSTUNINSTALL\n!endif\nSectionEnd",
     ),
   )
   assert_true(
@@ -265,10 +265,32 @@ test "NSIS staging transaction leaves the working directory before moving or rem
   inspect(
     transaction.to_owned(),
     content=(
+      #|!ifdef PROTON_NSIS_HOOK_PREINSTALL
+      #|  !insertmacro PROTON_NSIS_HOOK_PREINSTALL
+      #|!endif
+      #|  Call ProtonValidateInstallDir
+      #|  ${If} $ProtonDirStatus == 1
+      #|    MessageBox MB_OK|MB_ICONSTOP "$(ProtonUnsafeInstallDir)" /SD IDOK
+      #|    SetErrorLevel 2
+      #|    Abort "$(ProtonUnsafeInstallDir)"
+      #|  ${ElseIf} $ProtonDirStatus != 0
+      #|    MessageBox MB_OK|MB_ICONSTOP "$(ProtonForeignInstallDir)" /SD IDOK
+      #|    SetErrorLevel 2
+      #|    Abort "$(ProtonForeignInstallDir)"
+      #|  ${EndIf}
+      #|  ${If} $ProtonUpdate != "1"
+      #|    Call ProtonStopInstalledProcesses
+      #|  ${EndIf}
       #|  ; Expand the complete release beside the installed tree before moving
       #|  ; either one. A failed extraction therefore leaves the old app intact.
       #|  RMDir /r "$INSTDIR.proton-next"
       #|  SetOutPath "$INSTDIR.proton-next"
+      #|  ClearErrors
+      #|  FileOpen $0 "$INSTDIR.proton-next\.proton-install" w
+      #|  IfErrors install_failed
+      #|  FileWrite $0 "dev.proton.demo"
+      #|  FileClose $0
+      #|  IfErrors install_failed
       #|  ClearErrors
       #|  File /r "C:\stage\Demo App\*.*"
       #|  IfErrors install_failed
@@ -707,5 +729,64 @@ async test "directory copies accept leading-dash source and destination paths" {
         "directory payload",
       )
     }
+  }
+}
+
+///|
+async test "Windows packaging stages in short temp dir and leaves deep output directory clean" {
+  guard current_package_host() is Windows else { return }
+  let root = @async_fs.tmpdir(prefix="proton-win-deep-")
+  defer discard_tree(root)
+  let executable = path_join(root, "fixture.exe")
+  @async_fs.write_text(executable, "fixture", create_mode=CreateOrTruncate)
+  let payload_dir = path_join(root, "payload")
+  ensure_dir(path_join(payload_dir, "deeply/nested/assets"))
+  @async_fs.write_text(
+    path_join(payload_dir, "deeply/nested/assets/bundle.txt"),
+    "hello",
+    create_mode=CreateOrTruncate,
+  )
+  let deep_output = path_join(
+    root, "workspace-checkout-segment-one/workspace-checkout-segment-two/desktop/package/distribution-artifacts",
+  )
+  let spec = PackageSpec(
+    executable,
+    "Deep Path App",
+    "dev.proton.deep-path",
+    "1.2.3",
+    [App, Zip],
+    deep_output,
+    payloads=[Payload(payload_dir, "bundled", location=Resources)],
+  )
+  let artifacts = build(spec)
+  assert_eq(artifacts.length(), 2)
+  assert_true(path_is_dir(path_join(deep_output, "deep-path-app")))
+  assert_true(
+    path_is_file(
+      path_join(
+        deep_output, "deep-path-app/Resources/bundled/deeply/nested/assets/bundle.txt",
+      ),
+    ),
+  )
+  assert_true(path_is_file(path_join(deep_output, "deep-path-app.zip")))
+  assert_false(path_exists(path_join(deep_output, ".deep-path-app.staging")))
+  assert_false(
+    path_exists(path_join(deep_output, "deep-path-app.zip.staging.zip")),
+  )
+  let missing_hook_spec = PackageSpec(
+    executable,
+    "Deep Path App",
+    "dev.proton.deep-path",
+    "1.2.3",
+    [Nsis],
+    deep_output,
+    nsis_include=path_join(root, "missing-hooks.nsh"),
+  )
+  try ignore(build(missing_hook_spec)) catch {
+    PackagePlanError::MissingInput(path~) =>
+      assert_true(path.has_suffix("missing-hooks.nsh"))
+    error => raise error
+  } noraise {
+    _ => fail("expected missing NSIS include file to fail")
   }
 }

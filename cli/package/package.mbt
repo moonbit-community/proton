@@ -52,6 +52,8 @@ struct PackagePlan {
   document_types : Array[@proton_config.DocumentType]
   macos_minimum_system_version : String?
   nsis_install_mode : @packager.NsisInstallMode
+  nsis_languages : Array[String]
+  nsis_include : String?
   sign : Bool
   notarize : Bool
 }
@@ -217,6 +219,19 @@ async fn build_package_plan(
     raw.package_args,
     package_config,
   )
+  let nsis_languages = if raw.package_args.nsis_languages.is_empty() {
+    @packager.validate_nsis_languages(package_config.nsis_languages)
+  } else {
+    raw.package_args.nsis_languages.copy()
+  }
+  let nsis_include_raw = match raw.package_args.nsis_include {
+    Some(path) => Some(path)
+    None =>
+      match package_config.nsis_include {
+        Some(path) => Some(@packager.validate_nsis_include(path))
+        None => None
+      }
+  }
   let icons = if raw.package_args.icons.is_empty() {
     package_config.icons
   } else {
@@ -257,6 +272,16 @@ async fn build_package_plan(
         } else {
           None
         },
+        nsis_languages: if @packager.current_package_host() == Windows {
+          nsis_languages
+        } else {
+          []
+        },
+        nsis_include: if @packager.current_package_host() == Windows {
+          nsis_include_raw
+        } else {
+          None
+        },
         icons,
         url_schemes,
         output: raw.package_args.output.unwrap_or(package_config.output),
@@ -284,6 +309,10 @@ async fn build_package_plan(
     document_types: package_config.document_types,
     macos_minimum_system_version,
     nsis_install_mode,
+    nsis_languages,
+    nsis_include: nsis_include_raw.map(path => {
+      @fsutil.resolve_path(base_dir, path)
+    }),
     sign: raw.package_args.sign,
     notarize: raw.package_args.notarize,
   }
@@ -321,6 +350,12 @@ fn print_package_plan(plan : PackagePlan, dry_run : Bool) -> Unit {
   println("  output: " + plan.output)
   if plan.formats.contains(Nsis) {
     println("  NSIS install mode: " + plan.nsis_install_mode.to_string())
+    if !plan.nsis_languages.is_empty() {
+      println("  NSIS languages: " + plan.nsis_languages.join(", "))
+    }
+    if plan.nsis_include is Some(include_path) {
+      println("  NSIS include: " + include_path)
+    }
   }
   if plan.macos_minimum_system_version is Some(value) {
     println("  macOS minimum system version: " + value)

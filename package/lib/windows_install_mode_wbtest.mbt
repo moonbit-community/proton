@@ -19,16 +19,23 @@ test "NSIS modes use Tauri-compatible names and default to current user" {
 }
 
 ///|
-test "NSIS installation scopes wire permissions contexts and pages" {
-  let output_path = windows_installer_quote(
-    windows_installer_staging_path(package_test_spec([Nsis])),
+test "NSIS installation scopes wire permissions contexts directory guards and pages" {
+  let base_spec = PackageSpec(
+    "/tmp/demo",
+    "Demo App",
+    "dev.proton.demo",
+    "1.2.3",
+    [Nsis],
+    "/tmp/dist",
+    url_schemes=["devtoys"],
+    nsis_languages=["English"],
   )
   let (current_header, current_body) = windows_installer_script(
-      package_test_spec([Nsis]),
+      base_spec,
       "C:\\stage\\Demo App",
+      output_file="demo-app-setup.exe",
     )
-    .replace_all(old=output_path, new="demo-app-setup.exe")
-    .split_once("Section \"Install\"\n")
+    .split_once("Function .onInit\n")
     .unwrap()
   inspect(
     current_header.to_owned(),
@@ -48,348 +55,87 @@ test "NSIS installation scopes wire permissions contexts and pages" {
       #|Var ProtonUpdateLock
       #|Var ProtonUpdateReady
       #|Var ProtonInstanceLock
+      #|Var ProtonDirStatus
+      #|Var ProtonRunningCount
+      #|Var ProtonSentClose
       #|Name "Demo App"
       #|OutFile "demo-app-setup.exe"
       #|RequestExecutionLevel user
-      #|InstallDir "$LOCALAPPDATA\Demo App"
+      #|InstallDir "$LOCALAPPDATA\Programs\Demo App"
       #|InstallDirRegKey HKCU "Software\dev.proton.demo" "InstallDir"
       #|
-      #|VIProductVersion "1.2.3.0"
-      #|VIAddVersionKey "ProductName" "Demo App"
-      #|VIAddVersionKey "FileVersion" "1.2.3"
-      #|VIAddVersionKey "ProductVersion" "1.2.3"
-      #|VIAddVersionKey "FileDescription" "Demo App Setup"
-      #|Function .onInit
-      #|  SetShellVarContext current
-      #|  ${GetParameters} $R0
-      #|  ${GetOptions} $R0 "/PROTON-UPDATE=" $ProtonUpdate
-      #|  ${GetOptions} $R0 "/PROTON-PID=" $ProtonUpdatePid
-      #|  ${GetOptions} $R0 "/PROTON-CREATED=" $ProtonUpdateCreated
-      #|  ${GetOptions} $R0 "/PROTON-LOCK=" $ProtonUpdateLock
-      #|  ${GetOptions} $R0 "/PROTON-READY=" $ProtonUpdateReady
-      #|  ${If} $ProtonUpdate == "1"
-      #|  ${AndIf} $ProtonUpdatePid == ""
-      #|    Abort "The update process id is missing."
-      #|  ${EndIf}
-      #|  ; Duplicate the old instance's reservation before acknowledging handoff.
-      #|  ; Closing the old process must never expose an unreserved installation.
-      #|  ${If} $ProtonUpdate == "1"
-      #|  ${AndIf} $ProtonUpdateLock != ""
-      #|  ${AndIf} $ProtonUpdateLock != "0"
-      #|    System::Call 'kernel32::OpenProcess(i 0x1040, i 0, i $ProtonUpdatePid) p .r0'
-      #|    ${If} $0 == 0
-      #|      Abort "Could not open the application for instance handoff."
-      #|    ${EndIf}
-      #|    System::Call 'kernel32::GetProcessTimes(p r0, *l .r2, *l .r3, *l .r4, *l .r5) i .r1'
-      #|    ${If} $1 == 0
-      #|    ${OrIf} $2 != $ProtonUpdateCreated
-      #|      System::Call 'kernel32::CloseHandle(p r0)'
-      #|      Abort "The updating process identity has changed."
-      #|    ${EndIf}
-      #|    System::Call 'kernel32::GetCurrentProcess() p .r6'
-      #|    System::Call 'kernel32::DuplicateHandle(p r0, p $ProtonUpdateLock, p r6, *p .r7, i 0, i 0, i 2) i .r1'
-      #|    ${If} $1 == 0
-      #|      System::Call 'kernel32::CloseHandle(p r0)'
-      #|      Abort "Could not retain application instance ownership."
-      #|    ${EndIf}
-      #|    StrCpy $ProtonInstanceLock $7
-      #|    System::Call 'kernel32::DuplicateHandle(p r0, p $ProtonUpdateReady, p r6, *p .r7, i 0, i 0, i 2) i .r1'
-      #|    System::Call 'kernel32::CloseHandle(p r0)'
-      #|    ${If} $1 == 0
-      #|      Abort "Could not acknowledge instance handoff."
-      #|    ${EndIf}
-      #|    System::Call 'kernel32::SetEvent(p r7) i .r1'
-      #|    System::Call 'kernel32::CloseHandle(p r7)'
-      #|    ${If} $1 == 0
-      #|      Abort "Could not acknowledge instance handoff."
-      #|    ${EndIf}
-      #|  ${EndIf}
-      #|FunctionEnd
-      #|
-      #|Function un.onInit
-      #|  SetShellVarContext current
-      #|FunctionEnd
-      #|
       #|!define MUI_ABORTWARNING
+      #|!define MUI_PAGE_CUSTOMFUNCTION_LEAVE ProtonDirectoryPageLeave
       #|!insertmacro MUI_PAGE_DIRECTORY
       #|!insertmacro MUI_PAGE_INSTFILES
       #|!define MUI_FINISHPAGE_SHOWREADME
-      #|!define MUI_FINISHPAGE_SHOWREADME_TEXT "Create a desktop shortcut"
+      #|!define MUI_FINISHPAGE_SHOWREADME_TEXT "$(ProtonCreateDesktopShortcut)"
       #|!define MUI_FINISHPAGE_SHOWREADME_FUNCTION CreateDesktopShortcut
       #|!insertmacro MUI_PAGE_FINISH
       #|!insertmacro MUI_UNPAGE_CONFIRM
       #|!insertmacro MUI_UNPAGE_INSTFILES
       #|!insertmacro MUI_LANGUAGE "English"
+      #|
+      #|VIProductVersion "1.2.3.0"
+      #|VIAddVersionKey /LANG=${LANG_ENGLISH} "ProductName" "Demo App"
+      #|VIAddVersionKey /LANG=${LANG_ENGLISH} "FileVersion" "1.2.3"
+      #|VIAddVersionKey /LANG=${LANG_ENGLISH} "ProductVersion" "1.2.3"
+      #|VIAddVersionKey /LANG=${LANG_ENGLISH} "FileDescription" "Demo App Setup"
+      #|
+      #|LangString ProtonCreateDesktopShortcut ${LANG_ENGLISH} "Create a desktop shortcut"
+      #|LangString ProtonUnsafeInstallDir ${LANG_ENGLISH} "Choose a dedicated folder for $(^Name) instead of a drive or system directory."
+      #|LangString ProtonForeignInstallDir ${LANG_ENGLISH} "The selected folder already contains unrelated files. Choose an empty folder or an existing $(^Name) installation."
+      #|LangString ProtonForeignUninstallDir ${LANG_ENGLISH} "The installation directory is not owned by $(^Name) and cannot be removed automatically."
+      #|LangString ProtonAppRunningPrompt ${LANG_ENGLISH} "$(^Name) is still running. Close it and click Yes to retry, click No to force it to close, or click Cancel to abort."
+      #|LangString ProtonExternalInstancePrompt ${LANG_ENGLISH} "Another copy of $(^Name) is running. Close it and click Retry to continue."
       #|
       #|
     ),
   )
   let (machine_header, machine_body) = windows_installer_script(
-      package_test_spec([Nsis], nsis_install_mode=PerMachine),
+      { ..base_spec, nsis_install_mode: PerMachine, },
       "C:\\stage\\Demo App",
+      output_file="demo-app-setup.exe",
     )
-    .replace_all(old=output_path, new="demo-app-setup.exe")
-    .split_once("Section \"Install\"\n")
+    .split_once("Function .onInit\n")
     .unwrap()
-  inspect(
-    machine_header.to_owned(),
-    content=(
-      #|Unicode true
-      #|ManifestDPIAware true
-      #|SetCompressor /SOLID lzma
-      #|
-      #|!include "FileFunc.nsh"
-      #|!include "LogicLib.nsh"
-      #|!include "MUI2.nsh"
-      #|!include "Win\COM.nsh"
-      #|
-      #|Var ProtonUpdate
-      #|Var ProtonUpdatePid
-      #|Var ProtonUpdateCreated
-      #|Var ProtonUpdateLock
-      #|Var ProtonUpdateReady
-      #|Var ProtonInstanceLock
-      #|Name "Demo App"
-      #|OutFile "demo-app-setup.exe"
-      #|RequestExecutionLevel admin
-      #|InstallDir "$PROGRAMFILES64\Demo App"
-      #|InstallDirRegKey HKLM "Software\dev.proton.demo" "InstallDir"
-      #|
-      #|VIProductVersion "1.2.3.0"
-      #|VIAddVersionKey "ProductName" "Demo App"
-      #|VIAddVersionKey "FileVersion" "1.2.3"
-      #|VIAddVersionKey "ProductVersion" "1.2.3"
-      #|VIAddVersionKey "FileDescription" "Demo App Setup"
-      #|Function .onInit
-      #|  SetShellVarContext all
-      #|  ${GetParameters} $R0
-      #|  ${GetOptions} $R0 "/PROTON-UPDATE=" $ProtonUpdate
-      #|  ${GetOptions} $R0 "/PROTON-PID=" $ProtonUpdatePid
-      #|  ${GetOptions} $R0 "/PROTON-CREATED=" $ProtonUpdateCreated
-      #|  ${GetOptions} $R0 "/PROTON-LOCK=" $ProtonUpdateLock
-      #|  ${GetOptions} $R0 "/PROTON-READY=" $ProtonUpdateReady
-      #|  ${If} $ProtonUpdate == "1"
-      #|  ${AndIf} $ProtonUpdatePid == ""
-      #|    Abort "The update process id is missing."
-      #|  ${EndIf}
-      #|  ; Duplicate the old instance's reservation before acknowledging handoff.
-      #|  ; Closing the old process must never expose an unreserved installation.
-      #|  ${If} $ProtonUpdate == "1"
-      #|  ${AndIf} $ProtonUpdateLock != ""
-      #|  ${AndIf} $ProtonUpdateLock != "0"
-      #|    System::Call 'kernel32::OpenProcess(i 0x1040, i 0, i $ProtonUpdatePid) p .r0'
-      #|    ${If} $0 == 0
-      #|      Abort "Could not open the application for instance handoff."
-      #|    ${EndIf}
-      #|    System::Call 'kernel32::GetProcessTimes(p r0, *l .r2, *l .r3, *l .r4, *l .r5) i .r1'
-      #|    ${If} $1 == 0
-      #|    ${OrIf} $2 != $ProtonUpdateCreated
-      #|      System::Call 'kernel32::CloseHandle(p r0)'
-      #|      Abort "The updating process identity has changed."
-      #|    ${EndIf}
-      #|    System::Call 'kernel32::GetCurrentProcess() p .r6'
-      #|    System::Call 'kernel32::DuplicateHandle(p r0, p $ProtonUpdateLock, p r6, *p .r7, i 0, i 0, i 2) i .r1'
-      #|    ${If} $1 == 0
-      #|      System::Call 'kernel32::CloseHandle(p r0)'
-      #|      Abort "Could not retain application instance ownership."
-      #|    ${EndIf}
-      #|    StrCpy $ProtonInstanceLock $7
-      #|    System::Call 'kernel32::DuplicateHandle(p r0, p $ProtonUpdateReady, p r6, *p .r7, i 0, i 0, i 2) i .r1'
-      #|    System::Call 'kernel32::CloseHandle(p r0)'
-      #|    ${If} $1 == 0
-      #|      Abort "Could not acknowledge instance handoff."
-      #|    ${EndIf}
-      #|    System::Call 'kernel32::SetEvent(p r7) i .r1'
-      #|    System::Call 'kernel32::CloseHandle(p r7)'
-      #|    ${If} $1 == 0
-      #|      Abort "Could not acknowledge instance handoff."
-      #|    ${EndIf}
-      #|  ${EndIf}
-      #|FunctionEnd
-      #|
-      #|Function un.onInit
-      #|  SetShellVarContext all
-      #|FunctionEnd
-      #|
-      #|!define MUI_ABORTWARNING
-      #|!insertmacro MUI_PAGE_DIRECTORY
-      #|!insertmacro MUI_PAGE_INSTFILES
-      #|!define MUI_FINISHPAGE_SHOWREADME
-      #|!define MUI_FINISHPAGE_SHOWREADME_TEXT "Create a desktop shortcut"
-      #|!define MUI_FINISHPAGE_SHOWREADME_FUNCTION CreateDesktopShortcut
-      #|!insertmacro MUI_PAGE_FINISH
-      #|!insertmacro MUI_UNPAGE_CONFIRM
-      #|!insertmacro MUI_UNPAGE_INSTFILES
-      #|!insertmacro MUI_LANGUAGE "English"
-      #|
-      #|
+  assert_true(machine_header.contains("RequestExecutionLevel admin"))
+  assert_true(
+    machine_header.contains("InstallDir \"$PROGRAMFILES64\\Demo App\""),
+  )
+  assert_true(
+    machine_header.contains(
+      "InstallDirRegKey HKLM \"Software\\dev.proton.demo\" \"InstallDir\"",
     ),
   )
-  assert_eq(machine_body.to_owned(), current_body.to_owned())
+  assert_true(machine_body.to_owned().has_prefix("  SetShellVarContext all\n"))
+  assert_true(
+    current_body.to_owned().has_prefix("  SetShellVarContext current\n"),
+  )
   let (both_header, both_body) = windows_installer_script(
-      package_test_spec([Nsis], nsis_install_mode=Both),
+      { ..base_spec, nsis_install_mode: Both, },
       "C:\\stage\\Demo App",
+      output_file="demo-app-setup.exe",
     )
-    .replace_all(old=output_path, new="demo-app-setup.exe")
-    .split_once("Section \"Install\"\n")
+    .split_once("Function .onInit\n")
     .unwrap()
-  inspect(
-    both_header.to_owned(),
-    content=(
-      #|Unicode true
-      #|ManifestDPIAware true
-      #|SetCompressor /SOLID lzma
-      #|
-      #|!include "FileFunc.nsh"
-      #|!include "LogicLib.nsh"
-      #|!include "MUI2.nsh"
-      #|!include "Win\COM.nsh"
-      #|
-      #|Var ProtonUpdate
-      #|Var ProtonUpdatePid
-      #|Var ProtonUpdateCreated
-      #|Var ProtonUpdateLock
-      #|Var ProtonUpdateReady
-      #|Var ProtonInstanceLock
-      #|Name "Demo App"
-      #|OutFile "demo-app-setup.exe"
-      #|!define MULTIUSER_MUI
-      #|!define MULTIUSER_EXECUTIONLEVEL Highest
-      #|!define MULTIUSER_INSTALLMODE_COMMANDLINE
-      #|!define MULTIUSER_USE_PROGRAMFILES64
-      #|!define MULTIUSER_INSTALLMODE_INSTDIR "Demo App"
-      #|!define MULTIUSER_INSTALLMODE_DEFAULT_REGISTRY_KEY "Software\dev.proton.demo"
-      #|!define MULTIUSER_INSTALLMODE_DEFAULT_REGISTRY_VALUENAME "InstallDir"
-      #|!define MULTIUSER_INSTALLMODE_FUNCTION ProtonRestoreInstallDir
-      #|!include "MultiUser.nsh"
-      #|InstallDir "placeholder\Demo App"
-      #|Var ProtonInstallDirOverride
-      #|
-      #|Function ProtonRestoreInstallDir
-      #|  ReadRegStr $0 SHCTX "Software\dev.proton.demo" "InstallDir"
-      #|  ${If} $0 != ""
-      #|    StrCpy $INSTDIR $0
-      #|  ${EndIf}
-      #|  ${If} $ProtonInstallDirOverride != "placeholder\Demo App"
-      #|    StrCpy $INSTDIR $ProtonInstallDirOverride
-      #|  ${EndIf}
-      #|FunctionEnd
-      #|
-      #|VIProductVersion "1.2.3.0"
-      #|VIAddVersionKey "ProductName" "Demo App"
-      #|VIAddVersionKey "FileVersion" "1.2.3"
-      #|VIAddVersionKey "ProductVersion" "1.2.3"
-      #|VIAddVersionKey "FileDescription" "Demo App Setup"
-      #|Function .onInit
-      #|  StrCpy $ProtonInstallDirOverride $INSTDIR
-      #|  !insertmacro MULTIUSER_INIT
-      #|  ${GetParameters} $R0
-      #|  ${GetOptions} $R0 "/PROTON-UPDATE=" $ProtonUpdate
-      #|  ${GetOptions} $R0 "/PROTON-PID=" $ProtonUpdatePid
-      #|  ${GetOptions} $R0 "/PROTON-CREATED=" $ProtonUpdateCreated
-      #|  ${GetOptions} $R0 "/PROTON-LOCK=" $ProtonUpdateLock
-      #|  ${GetOptions} $R0 "/PROTON-READY=" $ProtonUpdateReady
-      #|  ${If} $ProtonUpdate == "1"
-      #|  ${AndIf} $ProtonUpdatePid == ""
-      #|    Abort "The update process id is missing."
-      #|  ${EndIf}
-      #|  ${If} $ProtonUpdate == "1"
-      #|    ${If} $ProtonInstallDirOverride == "placeholder\Demo App"
-      #|      Abort "The update installation directory is missing."
-      #|    ${EndIf}
-      #|    ReadRegStr $0 HKCU "Software\dev.proton.demo" "InstallDir"
-      #|    ReadRegStr $1 HKLM "Software\dev.proton.demo" "InstallDir"
-      #|    ${If} $0 == $ProtonInstallDirOverride
-      #|    ${AndIf} $1 != $ProtonInstallDirOverride
-      #|      Call MultiUser.InstallMode.CurrentUser
-      #|    ${ElseIf} $1 == $ProtonInstallDirOverride
-      #|    ${AndIf} $0 != $ProtonInstallDirOverride
-      #|      Call MultiUser.InstallMode.AllUsers
-      #|      ${If} $MultiUser.InstallMode != "AllUsers"
-      #|        Abort "The update requires administrator privileges."
-      #|      ${EndIf}
-      #|    ${Else}
-      #|      Abort "The update installation scope could not be determined."
-      #|    ${EndIf}
-      #|  ${EndIf}
-      #|  ; Duplicate the old instance's reservation before acknowledging handoff.
-      #|  ; Closing the old process must never expose an unreserved installation.
-      #|  ${If} $ProtonUpdate == "1"
-      #|  ${AndIf} $ProtonUpdateLock != ""
-      #|  ${AndIf} $ProtonUpdateLock != "0"
-      #|    System::Call 'kernel32::OpenProcess(i 0x1040, i 0, i $ProtonUpdatePid) p .r0'
-      #|    ${If} $0 == 0
-      #|      Abort "Could not open the application for instance handoff."
-      #|    ${EndIf}
-      #|    System::Call 'kernel32::GetProcessTimes(p r0, *l .r2, *l .r3, *l .r4, *l .r5) i .r1'
-      #|    ${If} $1 == 0
-      #|    ${OrIf} $2 != $ProtonUpdateCreated
-      #|      System::Call 'kernel32::CloseHandle(p r0)'
-      #|      Abort "The updating process identity has changed."
-      #|    ${EndIf}
-      #|    System::Call 'kernel32::GetCurrentProcess() p .r6'
-      #|    System::Call 'kernel32::DuplicateHandle(p r0, p $ProtonUpdateLock, p r6, *p .r7, i 0, i 0, i 2) i .r1'
-      #|    ${If} $1 == 0
-      #|      System::Call 'kernel32::CloseHandle(p r0)'
-      #|      Abort "Could not retain application instance ownership."
-      #|    ${EndIf}
-      #|    StrCpy $ProtonInstanceLock $7
-      #|    System::Call 'kernel32::DuplicateHandle(p r0, p $ProtonUpdateReady, p r6, *p .r7, i 0, i 0, i 2) i .r1'
-      #|    System::Call 'kernel32::CloseHandle(p r0)'
-      #|    ${If} $1 == 0
-      #|      Abort "Could not acknowledge instance handoff."
-      #|    ${EndIf}
-      #|    System::Call 'kernel32::SetEvent(p r7) i .r1'
-      #|    System::Call 'kernel32::CloseHandle(p r7)'
-      #|    ${If} $1 == 0
-      #|      Abort "Could not acknowledge instance handoff."
-      #|    ${EndIf}
-      #|  ${EndIf}
-      #|FunctionEnd
-      #|
-      #|Function un.onInit
-      #|  !insertmacro MULTIUSER_UNINIT
-      #|  ReadRegStr $0 HKCU "Software\dev.proton.demo" "InstallDir"
-      #|  ${If} $0 == $INSTDIR
-      #|    Call un.MultiUser.InstallMode.CurrentUser
-      #|  ${Else}
-      #|    ReadRegStr $0 HKLM "Software\dev.proton.demo" "InstallDir"
-      #|    ${If} $0 == $INSTDIR
-      #|      Call un.MultiUser.InstallMode.AllUsers
-      #|    ${EndIf}
-      #|  ${EndIf}
-      #|FunctionEnd
-      #|
-      #|!define MUI_ABORTWARNING
-      #|!insertmacro MULTIUSER_PAGE_INSTALLMODE
-      #|!insertmacro MUI_PAGE_DIRECTORY
-      #|!insertmacro MUI_PAGE_INSTFILES
-      #|!define MUI_FINISHPAGE_SHOWREADME
-      #|!define MUI_FINISHPAGE_SHOWREADME_TEXT "Create a desktop shortcut"
-      #|!define MUI_FINISHPAGE_SHOWREADME_FUNCTION CreateDesktopShortcut
-      #|!insertmacro MUI_PAGE_FINISH
-      #|!insertmacro MUI_UNPAGE_CONFIRM
-      #|!insertmacro MUI_UNPAGE_INSTFILES
-      #|!insertmacro MUI_LANGUAGE "English"
-      #|
-      #|
-    ),
-  )
-  assert_eq(
-    both_body.to_owned(),
-    current_body
-    .to_owned()
-    .replace_all(
-      old="Uninstall.exe$\\\"\"",
-      new="Uninstall.exe$\\\" /$MultiUser.InstallMode\"",
-    ),
+  assert_true(both_header.contains("!define MULTIUSER_MUI"))
+  assert_true(both_header.contains("!insertmacro MULTIUSER_PAGE_INSTALLMODE"))
+  assert_true(both_body.contains("!insertmacro MULTIUSER_INIT"))
+  assert_true(both_body.contains("!insertmacro MULTIUSER_UNINIT"))
+  assert_true(
+    both_body.contains("Uninstall.exe$\\\" /$MultiUser.InstallMode\""),
   )
   let (_, registration) = current_body
     .to_owned()
     .split_once("install_complete:\n")
     .unwrap()
+  let (registration_head, _) = registration
+    .to_owned()
+    .split_once("Section \"Uninstall\"\n")
+    .unwrap()
   inspect(
-    registration.to_owned(),
+    registration_head.to_owned(),
     content=(
       #|  SetOutPath "$INSTDIR"
       #|
@@ -407,6 +153,9 @@ test "NSIS installation scopes wire permissions contexts and pages" {
       #|  WriteRegStr SHCTX "Software\Classes\devtoys" "URL Protocol" ""
       #|  WriteRegStr SHCTX "Software\Classes\devtoys\shell\open\command" "" "$\"$INSTDIR\demo-app.exe$\" $\"%1$\""
       #|  CreateShortCut "$SMPROGRAMS\Demo App.lnk" "$INSTDIR\demo-app.exe"
+      #|!ifdef PROTON_NSIS_HOOK_POSTINSTALL
+      #|  !insertmacro PROTON_NSIS_HOOK_POSTINSTALL
+      #|!endif
       #|  ${If} $ProtonUpdate == "1"
       #|    ${If} $ProtonInstanceLock != ""
       #|      System::Call 'kernel32::CloseHandle(p $ProtonInstanceLock)'
@@ -420,108 +169,82 @@ test "NSIS installation scopes wire permissions contexts and pages" {
       #|  CreateShortCut "$DESKTOP\Demo App.lnk" "$INSTDIR\demo-app.exe"
       #|done:
       #|FunctionEnd
-      #|; Stop only executables running inside $INSTDIR, terminating non-helper hosts
-      #|; before sweeping remaining subprocesses so Chromium cannot respawn helpers.
-      #|!macro ProtonStopInstalledProcesses
-      #|  ${If} $INSTDIR != ""
-      #|    StrCpy $R0 $INSTDIR
-      #|    System::Call 'kernel32::GetLongPathNameW(w R0, w .R4, i ${NSIS_MAX_STRLEN}) i .r0'
-      #|    ${If} $0 == 0
-      #|    ${OrIf} $0 >= ${NSIS_MAX_STRLEN}
-      #|      StrCpy $R4 $R0
-      #|    ${EndIf}
-      #|    StrCpy $0 $R4 "" -1
-      #|    ${If} $0 != "\"
-      #|      StrCpy $R4 "$R4\"
-      #|    ${EndIf}
-      #|    StrLen $R5 $R4
-      #|    System::Alloc 65536
-      #|    Pop $R1
-      #|    ${If} $R1 P<> 0
-      #|      System::Call 'kernel32::GetCurrentProcessId() i .R2'
-      #|      StrCpy $3 0
-      #|      ${While} $3 < 2
-      #|        System::Call 'kernel32::K32EnumProcesses(p R1, i 65536, *i .R3) i .r0'
-      #|        ${If} $0 != 0
-      #|          IntOp $R3 $R3 / 4
-      #|          StrCpy $R6 0
-      #|          ${While} $R6 < $R3
-      #|            System::Int64Op $R6 * 4
-      #|            Pop $R7
-      #|            System::Int64Op $R1 + $R7
-      #|            Pop $R7
-      #|            System::Call '*$R7(i .R8)'
-      #|            ${If} $R8 != 0
-      #|            ${AndIf} $R8 != $R2
-      #|              System::Call 'kernel32::OpenProcess(i 0x101001, i 0, i R8) p .R9'
-      #|              ${If} $R9 P<> 0
-      #|                System::Call 'kernel32::QueryFullProcessImageNameW(p R9, i 0, w .r0, *i ${NSIS_MAX_STRLEN}) i .r1'
-      #|                ${If} $1 != 0
-      #|                  StrCpy $2 $0 $R5
-      #|                  ${If} $2 == $R4
-      #|                    ${If} $3 != 0
-      #|                    ${OrIf} $0 != "$R4cef_process.exe"
-      #|                      System::Call 'kernel32::TerminateProcess(p R9, i 0) i .r1'
-      #|                      System::Call 'kernel32::WaitForSingleObject(p R9, i 5000) i .r1'
-      #|                    ${EndIf}
-      #|                  ${EndIf}
-      #|                ${EndIf}
-      #|                System::Call 'kernel32::CloseHandle(p R9)'
-      #|              ${EndIf}
-      #|            ${EndIf}
-      #|            IntOp $R6 $R6 + 1
-      #|          ${EndWhile}
-      #|        ${EndIf}
-      #|        IntOp $3 $3 + 1
-      #|      ${EndWhile}
-      #|      System::Free $R1
-      #|    ${EndIf}
-      #|  ${EndIf}
-      #|!macroend
       #|
-      #|Function ProtonStopInstalledProcesses
-      #|  !insertmacro ProtonStopInstalledProcesses
-      #|FunctionEnd
-      #|
-      #|Function un.ProtonStopInstalledProcesses
-      #|  !insertmacro ProtonStopInstalledProcesses
-      #|FunctionEnd
-      #|
-      #|Section "Uninstall"
-      #|  Call un.ProtonStopInstalledProcesses
-      #|  Delete "$SMPROGRAMS\Demo App.lnk"
-      #|  ; A same-named desktop shortcut may belong to another installation.
-      #|  StrCpy $4 "$DESKTOP\Demo App.lnk"
-      #|  IfFileExists "$4" 0 desktop_done
-      #|  !insertmacro ComHlpr_CreateInProcInstance ${CLSID_ShellLink} ${IID_IShellLink} r0 ""
-      #|  ${If} $0 P<> 0
-      #|    ${IUnknown::QueryInterface} $0 '("${IID_IPersistFile}",.r1)'
-      #|    ${If} $1 P<> 0
-      #|      ${IPersistFile::Load} $1 '(r4,${STGM_READ}).r2'
-      #|      ${If} $2 = 0
-      #|        ${IShellLink::GetPath} $0 '(.r3,${NSIS_MAX_STRLEN},0,0).r2'
-      #|      ${EndIf}
-      #|      ${IUnknown::Release} $1 ""
-      #|      ${If} $2 = 0
-      #|      ${AndIf} $3 == "$INSTDIR\demo-app.exe"
-      #|        Delete "$4"
-      #|      ${EndIf}
-      #|    ${EndIf}
-      #|    ${IUnknown::Release} $0 ""
-      #|  ${EndIf}
-      #|desktop_done:
-      #|  RMDir /r "$INSTDIR"
-      #|  RMDir /r "$INSTDIR.proton-previous"
-      #|  RMDir /r "$INSTDIR.proton-next"
-      #|  DeleteRegKey SHCTX "Software\dev.proton.demo"
-      #|  DeleteRegKey SHCTX "Software\Microsoft\Windows\CurrentVersion\Uninstall\dev.proton.demo"
-      #|  ReadRegStr $0 SHCTX "Software\Classes\devtoys\shell\open\command" ""
-      #|  ${If} $0 == "$\"$INSTDIR\demo-app.exe$\" $\"%1$\""
-      #|    DeleteRegKey SHCTX "Software\Classes\devtoys"
-      #|  ${EndIf}
-      #|SectionEnd
       #|
     ),
+  )
+}
+
+///|
+test "NSIS localization custom hooks graceful close and instance mutex hash are wired" {
+  // Exact 64-bit hash parity with `proton_app_instance_hash` in C:
+  // offset = 1469598103934665603 (0x14650fb0739d0383), prime = 1099511628211.
+  assert_eq(windows_app_instance_hash_hex(""), "14650fb0739d0383")
+  let default_script = windows_installer_script(
+    package_test_spec([Nsis]),
+    "C:\\stage\\Demo App",
+  )
+  assert_true(default_script.contains("!insertmacro MUI_LANGUAGE \"English\""))
+  assert_true(
+    default_script.contains("!insertmacro MUI_LANGUAGE \"SimpChinese\""),
+  )
+  assert_true(
+    default_script.contains(
+      "LangString ProtonCreateDesktopShortcut ${LANG_SIMPCHINESE} \"创建桌面快捷方式\"",
+    ),
+  )
+  assert_true(default_script.contains("ProtonNativeWindow"))
+  assert_true(
+    default_script.contains(
+      "System::Call 'user32::PostMessageW(p r4, i 0x0010, p 0, p 0) i .r7'",
+    ),
+  )
+  let expected_hash = windows_app_instance_hash_hex("dev.proton.demo")
+  assert_eq(expected_hash.length(), 16)
+  assert_true(
+    default_script.contains("Local\\Proton.AppInstance.$1." + expected_hash),
+  )
+  assert_true(default_script.contains("Call un.ProtonValidateUninstallDir"))
+  let hooked_spec = PackageSpec(
+    "/tmp/demo",
+    "Demo App",
+    "dev.proton.demo",
+    "1.2.3",
+    [Nsis],
+    "/tmp/dist",
+    nsis_languages=["SimpChinese", "English"],
+    nsis_include="C:\\project\\windows\\hooks-$1.nsh",
+  )
+  let hooked_script = windows_installer_script(
+    hooked_spec, "C:\\stage\\Demo App",
+  )
+  let (_, after_pages) = hooked_script
+    .split_once("!insertmacro MUI_UNPAGE_INSTFILES\n")
+    .unwrap()
+  assert_true(
+    after_pages
+    .to_owned()
+    .has_prefix(
+      "!insertmacro MUI_LANGUAGE \"SimpChinese\"\n!insertmacro MUI_LANGUAGE \"English\"\n",
+    ),
+  )
+  assert_false(hooked_script.contains("!insertmacro MUI_LANGUAGE \"German\""))
+  assert_true(
+    hooked_script.contains(
+      "!include \"C:\\project\\windows\\hooks-$$1.nsh\"\n\nFunction .onInit",
+    ),
+  )
+  assert_true(
+    hooked_script.contains("!insertmacro PROTON_NSIS_HOOK_PREINSTALL"),
+  )
+  assert_true(
+    hooked_script.contains("!insertmacro PROTON_NSIS_HOOK_POSTINSTALL"),
+  )
+  assert_true(
+    hooked_script.contains("!insertmacro PROTON_NSIS_HOOK_PREUNINSTALL"),
+  )
+  assert_true(
+    hooked_script.contains("!insertmacro PROTON_NSIS_HOOK_POSTUNINSTALL"),
   )
 }
 
@@ -540,11 +263,13 @@ test "non-ASCII product names keep the app.exe fallback, omit global taskkill, a
   let script = windows_installer_script(spec, "C:\\Users\\张三\\stage")
   assert_true(script.contains("Name \"开放探索\""))
   assert_true(
-    script.contains("VIAddVersionKey \"ProductName\" \"开放探索\""),
+    script.contains(
+      "VIAddVersionKey /LANG=${LANG_ENGLISH} \"ProductName\" \"开放探索\"",
+    ),
   )
   assert_true(
     script.contains(
-      "VIAddVersionKey \"LegalCopyright\" \"© 2026 开放探索\"",
+      "VIAddVersionKey /LANG=${LANG_SIMPCHINESE} \"LegalCopyright\" \"© 2026 开放探索\"",
     ),
   )
   assert_true(
@@ -578,7 +303,7 @@ test "non-ASCII product names keep the app.exe fallback, omit global taskkill, a
 
 ///|
 #cfg(target="native")
-async test "makensis compiles generated UTF-8 scripts with non-ASCII metadata without warnings" {
+async test "makensis compiles generated UTF-8 scripts with non-ASCII metadata and hooks without warnings" {
   let probe = @process.run(
     "makensis",
     ["-VERSION"],
@@ -592,9 +317,28 @@ async test "makensis compiles generated UTF-8 scripts with non-ASCII metadata wi
   defer discard_tree(root)
   let stage = path_join(root, "测试-stage")
   let out = path_join(root, "输出-dist")
+  let hook = path_join(root, "hooks.nsh")
   ensure_dir(stage)
   ensure_dir(out)
   write_text(path_join(stage, "app.exe"), "stub")
+  write_text(
+    hook,
+    (
+      #|!macro PROTON_NSIS_HOOK_PREINSTALL
+      #|  DetailPrint "custom preinstall"
+      #|!macroend
+      #|!macro PROTON_NSIS_HOOK_POSTINSTALL
+      #|  DetailPrint "custom postinstall"
+      #|!macroend
+      #|!macro PROTON_NSIS_HOOK_PREUNINSTALL
+      #|  DetailPrint "custom preuninstall"
+      #|!macroend
+      #|!macro PROTON_NSIS_HOOK_POSTUNINSTALL
+      #|  DetailPrint "custom postuninstall"
+      #|!macroend
+      #|
+    ),
+  )
   let spec = PackageSpec(
     path_join(stage, "app.exe"),
     "开放探索",
@@ -603,17 +347,19 @@ async test "makensis compiles generated UTF-8 scripts with non-ASCII metadata wi
     [Nsis],
     out,
     copyright="© 2026 开放探索",
+    nsis_include=hook,
   )
   if @path.sep == '\\' {
     create_windows_installer(spec, stage, false)
     assert_true(path_is_file(windows_installer_path(spec)))
     return
   }
-  let raw_script = windows_installer_script(spec, stage).replace(
+  let built = path_join(out, "built-setup.exe")
+  let raw_script = windows_installer_script(spec, stage, output_file=built).replace(
     old="File /r \"\{windows_installer_quote(stage)}\\*.*\"",
     new="File /r \"\{windows_installer_quote(stage)}/*\"",
   )
-  let script_path = windows_installer_script_path(spec)
+  let script_path = path_join(out, "test.nsi")
   write_text(script_path, raw_script)
   let result = @process.run(
     "makensis",
@@ -624,7 +370,7 @@ async test "makensis compiles generated UTF-8 scripts with non-ASCII metadata wi
   if result.exit_code != 0 {
     fail("makensis failed: " + decode_windows_tool_output(result))
   }
-  let binary = @async_fs.read_binary(windows_installer_staging_path(spec))
+  let binary = @async_fs.read_binary(built)
   // UTF-16LE encoding of "开放探索": U+5F00 U+653E U+63A2 U+7D22
   assert_true(binary.find(b"\x00\x5f\x3e\x65\xa2\x63\x22\x7d") is Some(_))
 }

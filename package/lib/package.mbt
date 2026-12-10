@@ -175,6 +175,11 @@ fn validate_spec(spec : PackageSpec) -> PackageSpec raise PackagePlanError {
   let identifier = validate_identifier(spec.identifier)
   let version = validate_package_version(spec.version)
   let url_schemes = validate_url_schemes(spec.url_schemes)
+  let nsis_languages = validate_nsis_languages(spec.nsis_languages)
+  let nsis_include = match spec.nsis_include {
+    Some(path) => Some(validate_nsis_include(path))
+    None => None
+  }
   for payload in spec.payloads {
     validate_relative_destination(payload.destination)
   }
@@ -184,6 +189,8 @@ fn validate_spec(spec : PackageSpec) -> PackageSpec raise PackagePlanError {
     identifier,
     version,
     url_schemes,
+    nsis_languages,
+    nsis_include,
     sign: spec.sign || spec.notarize,
   }
 }
@@ -279,6 +286,58 @@ pub fn validate_identifier(value : String) -> String raise PackagePlanError {
           reason="contains an unsupported character",
         )
       }
+    }
+  }
+  value
+}
+
+///|
+let nsis_supported_languages : Array[String] = [
+  "Afrikaans", "Albanian", "Arabic", "Armenian", "Asturian", "Basque", "Belarusian",
+  "Bosnian", "Breton", "Bulgarian", "Catalan", "Corsican", "Croatian", "Czech", "Danish",
+  "Dutch", "English", "Esperanto", "Estonian", "Farsi", "Finnish", "French", "Galician",
+  "Georgian", "German", "Greek", "Hebrew", "Hindi", "Hungarian", "Icelandic", "Indonesian",
+  "Irish", "Italian", "Japanese", "Korean", "Kurdish", "Latvian", "Lithuanian", "Luxembourgish",
+  "Macedonian", "Malay", "Mongolian", "Norwegian", "NorwegianNynorsk", "Pashto",
+  "Polish", "Portuguese", "PortugueseBR", "Romanian", "Russian", "ScotsGaelic", "Serbian",
+  "SerbianLatin", "SimpChinese", "Slovak", "Slovenian", "Spanish", "SpanishInternational",
+  "Swedish", "Tatar", "Thai", "TradChinese", "Turkish", "Ukrainian", "Uzbek", "Vietnamese",
+  "Welsh",
+]
+
+///|
+/// Validates NSIS MUI2 language names, preserving caller order.
+pub fn validate_nsis_languages(
+  languages : Array[String],
+) -> Array[String] raise PackagePlanError {
+  let validated : Array[String] = []
+  let seen : Map[String, Unit] = Map([])
+  for language in languages {
+    let language = language.trim().to_owned()
+    guard nsis_supported_languages.contains(language) else {
+      raise UnsupportedNsisLanguage(value=language)
+    }
+    let normalized = language.to_lower()
+    guard !seen.contains(normalized) else {
+      raise DuplicateNsisLanguage(value=language)
+    }
+    seen[normalized] = ()
+    validated.push(language)
+  }
+  validated
+}
+
+///|
+/// Validates and trims an NSIS `.nsh` include path.
+pub fn validate_nsis_include(value : String) -> String raise PackagePlanError {
+  let value = value.trim().to_owned()
+  guard value != "" else {
+    raise InvalidNsisInclude(reason="must not be empty")
+  }
+  for char in value {
+    let code = char.to_int()
+    if code < 32 || code == 127 {
+      raise InvalidNsisInclude(reason="contains an ASCII control character")
     }
   }
   value

@@ -167,6 +167,8 @@ Builds and assembles the application, frontend assets, CEF runtime, matching sub
 | `--icon <path>` | Repeatable; override configured icons |
 | `--url-scheme <scheme>` | Repeatable; override configured URL schemes |
 | `--nsis-install-mode <mode>` | `currentUser`, `perMachine` or `both`; overrides Windows configuration |
+| `--nsis-language <language>` | Repeatable; official NSIS MUI2 language name (e.g. `English`, `SimpChinese`); overrides `platforms.windows.package.nsis_languages` (unreleased) |
+| `--nsis-include <path>` | Custom `.nsh` header included in the NSIS installer script; overrides `platforms.windows.package.nsis_include` (unreleased) |
 | `--macos-minimum-system-version <version>` | Override `platforms.macos.package.minimum_system_version` |
 | `--sign` | Sign the application; disabled by default |
 | `--notarize` | macOS signing, notarization and stapling; implies `--sign` |

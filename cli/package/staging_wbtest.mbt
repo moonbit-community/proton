@@ -15,6 +15,8 @@ async test "staging preserves package metadata and icons" {
       ..test_staging_plan("."),
       macos_minimum_system_version: Some("15.0"),
       nsis_install_mode: mode,
+      nsis_languages: ["English", "SimpChinese"],
+      nsis_include: Some("windows/hooks.nsh"),
       copyright: Some("© Example"),
       icons: ["app.icns", "app.png", "app.ico"],
       url_schemes: ["demo"],
@@ -28,6 +30,8 @@ async test "staging preserves package metadata and icons" {
     )
     assert_eq(output.macos_minimum_system_version, Some("15.0"))
     assert_eq(output.nsis_install_mode, mode)
+    assert_eq(output.nsis_languages, ["English", "SimpChinese"])
+    assert_eq(output.nsis_include, Some("windows/hooks.nsh"))
     assert_eq(output.copyright, plan.copyright)
     assert_eq(output.icons, plan.icons)
     assert_eq(output.url_schemes, plan.url_schemes)
