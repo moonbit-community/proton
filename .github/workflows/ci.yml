@@ -279,7 +279,8 @@ jobs:
           }
           $wrongCaseDir = Join-Path $env:RUNNER_TEMP "proton-nsis-wrong-case"
           New-Item -ItemType Directory -Path $wrongCaseDir -Force | Out-Null
-          Set-Content -Encoding utf8NoBOM -NoNewline (Join-Path $wrongCaseDir ".proton-install") "DEV.PROTON.OPEN-SEEK"
+          $wrongCaseMarker = Join-Path $wrongCaseDir ".proton-install"
+          [System.IO.File]::WriteAllText($wrongCaseMarker, "DEV.PROTON.OPEN-SEEK", [System.Text.UTF8Encoding]::new($false))
           $wrongCaseRun = Start-Process -FilePath $unicodeInstaller -ArgumentList "/S /D=$wrongCaseDir" -Wait -PassThru
           if ($wrongCaseRun.ExitCode -eq 0 -or (Test-Path -LiteralPath (Join-Path $wrongCaseDir "app.exe"))) {
             throw "NSIS install accepted a .proton-install marker whose identifier differed in case"
