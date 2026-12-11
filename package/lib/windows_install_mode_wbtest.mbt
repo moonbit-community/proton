@@ -300,6 +300,36 @@ test "non-ASCII product names keep the app.exe fallback, omit global taskkill, a
   } noraise {
     _ => fail("expected Uninstall.exe collision to be rejected")
   }
+  assert_true(script.contains("${If} $1 S== \"com.example.open-seek\""))
+  let dollar_spec = PackageSpec(
+    "build/cost-5.exe",
+    "Cost $5",
+    "com.example.cost-five",
+    "1.0.0",
+    [Nsis],
+    "C:\\Users\\张三\\dist",
+  )
+  let dollar_script = windows_installer_script(
+    dollar_spec, "C:\\Users\\张三\\stage",
+  )
+  assert_true(dollar_script.contains("${If} $9 == \"Cost $$5\""))
+  assert_true(dollar_script.contains("${OrIf} $9 == \"Cost $$$$5\""))
+  validate_windows_installer_executable({
+    ..spec,
+    payloads: [Payload("marker.txt", ".proton-install", location=Resources)],
+  })
+  try
+    validate_windows_installer_executable({
+      ..spec,
+      payloads: [Payload("marker.txt", ".proton-install", location=Executables)],
+    })
+  catch {
+    InvalidConfiguration(detail~) =>
+      assert_true(detail.contains(".proton-install"))
+    _ => fail("expected an InvalidConfiguration error for .proton-install")
+  } noraise {
+    _ => fail("expected root .proton-install payload to be rejected")
+  }
 }
 
 ///|

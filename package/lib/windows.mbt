@@ -159,14 +159,14 @@ async fn create_windows_zip(
     #|  $prefixLen = $src.TrimEnd('\', '/').Length + 1
     #|  $archive = [System.IO.Compression.ZipFile]::Open($dst, [System.IO.Compression.ZipArchiveMode]::Create)
     #|  try {
-    #|    $items = @(Get-ChildItem -LiteralPath $src -Recurse -Force)
+    #|    $items = @(Get-ChildItem -LiteralPath $src -Recurse)
     #|    if ($items.Count -eq 0) {
     #|      [void]$archive.CreateEntry("$root/")
     #|    }
     #|    foreach ($item in $items) {
     #|      $rel = $item.FullName.Substring($prefixLen).Replace('\', '/')
     #|      if ($item.PSIsContainer) {
-    #|        if (@(Get-ChildItem -LiteralPath $item.FullName -Force).Count -eq 0) {
+    #|        if (@(Get-ChildItem -LiteralPath $item.FullName).Count -eq 0) {
     #|          [void]$archive.CreateEntry("$root/$rel/")
     #|        }
     #|      } else {

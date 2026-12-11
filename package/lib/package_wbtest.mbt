@@ -371,6 +371,15 @@ test "NSIS staging transaction leaves the working directory before moving or rem
       #|  ${Else}
       #|    Call ProtonStopInstalledProcesses
       #|  ${EndIf}
+      #|  !insertmacro ProtonInspectMarker "$INSTDIR" $6
+      #|  ${If} $6 == 0
+      #|    ClearErrors
+      #|    FileOpen $0 "$INSTDIR\.proton-install" w
+      #|    IfErrors install_failed
+      #|    FileWrite $0 "dev.proton.demo"
+      #|    FileClose $0
+      #|    IfErrors install_failed
+      #|  ${EndIf}
       #|  ClearErrors
       #|  Rename "$INSTDIR" "$INSTDIR.proton-previous"
       #|  IfErrors install_failed
@@ -775,11 +784,37 @@ async test "Windows packaging stages in short temp dir and leaves deep output di
   @async_fs.write_text(executable, "fixture", create_mode=CreateOrTruncate)
   let payload_dir = path_join(root, "payload")
   ensure_dir(path_join(payload_dir, "deeply/nested/assets"))
+  ensure_dir(path_join(payload_dir, "empty-visible"))
+  ensure_dir(path_join(payload_dir, "hidden-dir"))
   @async_fs.write_text(
     path_join(payload_dir, "deeply/nested/assets/bundle.txt"),
     "hello",
     create_mode=CreateOrTruncate,
   )
+  @async_fs.write_text(
+    path_join(payload_dir, "hidden-file.txt"),
+    "secret",
+    create_mode=CreateOrTruncate,
+  )
+  @async_fs.write_text(
+    path_join(payload_dir, "hidden-dir/inside.txt"),
+    "secret-dir",
+    create_mode=CreateOrTruncate,
+  )
+  let hide_out = @process.run(
+    "powershell",
+    [
+      "-NoProfile", "-NonInteractive", "-Command", "(Get-Item -LiteralPath $env:HIDE_FILE).Attributes += [System.IO.FileAttributes]::Hidden; (Get-Item -LiteralPath $env:HIDE_DIR).Attributes += [System.IO.FileAttributes]::Hidden",
+    ],
+    extra_env={
+      "HIDE_FILE": path_join(payload_dir, "hidden-file.txt"),
+      "HIDE_DIR": path_join(payload_dir, "hidden-dir"),
+    },
+    no_console_window=true,
+    stdout=Discard,
+    stderr=Discard,
+  )
+  assert_eq(hide_out.exit_code, 0)
   let deep_output = path_join(
     root, "workspace-checkout-segment-one/workspace-checkout-segment-two/desktop/package/distribution-artifacts",
   )
@@ -825,8 +860,64 @@ async test "Windows packaging stages in short temp dir and leaves deep output di
       "deep-path-app/Resources/bundled/deeply/nested/assets/bundle.txt",
     ),
   )
+  assert_true(
+    zip_entries.contains("deep-path-app/Resources/bundled/empty-visible/"),
+  )
+  assert_false(zip_entries.contains("hidden-file.txt"))
+  assert_false(zip_entries.contains("hidden-dir"))
+  assert_false(zip_entries.contains("inside.txt"))
   assert_false(zip_entries.contains("a/deep-path-app.exe"))
   assert_false(zip_entries.contains("a\\deep-path-app.exe"))
+  // Reserving `.proton-install` at the staged root rejects both payloads and prepare hooks.
+  let marker_payload_file = path_join(root, "custom-marker.txt")
+  @async_fs.write_text(
+    marker_payload_file,
+    "spoof",
+    create_mode=CreateOrTruncate,
+  )
+  let reserved_payload_spec = PackageSpec(
+    executable,
+    "Deep Path App",
+    "dev.proton.deep-path",
+    "1.2.3",
+    [Nsis],
+    deep_output,
+    payloads=[
+      Payload(marker_payload_file, ".PROTON-INSTALL", location=Libraries),
+    ],
+  )
+  try ignore(build(reserved_payload_spec)) catch {
+    WindowsPackagingError::InvalidConfiguration(detail~) =>
+      assert_true(detail.contains(".proton-install"))
+    error => raise error
+  } noraise {
+    _ => fail("expected root .proton-install payload to be rejected")
+  }
+  let nsis_only_spec = PackageSpec(
+    executable,
+    "Deep Path App",
+    "dev.proton.deep-path",
+    "1.2.3",
+    [Nsis],
+    deep_output,
+  )
+  try
+    ignore(
+      build_with(nsis_only_spec, PackageCustomization(), layout => {
+        @async_fs.write_text(
+          path_join(layout.root, ".proton-install"),
+          "spoof",
+          create_mode=CreateOrTruncate,
+        )
+      }),
+    )
+  catch {
+    WindowsPackagingError::InvalidConfiguration(detail~) =>
+      assert_true(detail.contains(".proton-install"))
+    error => raise error
+  } noraise {
+    _ => fail("expected prepare-written .proton-install to be rejected")
+  }
   // Verify multi-chunk (>192 KiB) streaming file copy preserves contents.
   let large_source = path_join(root, "large.bin")
   let large_dest = path_join(root, "large-copy.bin")

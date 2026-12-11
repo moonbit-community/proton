@@ -203,6 +203,9 @@ jobs:
           $deepPayloadDir = Join-Path $env:RUNNER_TEMP "proton-nsis-payload\nested\assets\bundle"
           New-Item -ItemType Directory -Path $deepPayloadDir -Force | Out-Null
           Set-Content -Encoding utf8NoBOM (Join-Path $deepPayloadDir "resource-manifest-entry-file.txt") "payload"
+          $hiddenPayloadFile = Join-Path $env:RUNNER_TEMP "proton-nsis-payload\hidden-secret.txt"
+          Set-Content -Encoding utf8NoBOM $hiddenPayloadFile "hidden"
+          (Get-Item -LiteralPath $hiddenPayloadFile).Attributes += [System.IO.FileAttributes]::Hidden
           $hookFile = Join-Path $env:RUNNER_TEMP "proton-nsis-hooks-`$1.nsh"
           @(
             '!macro PROTON_NSIS_HOOK_POSTINSTALL'
@@ -252,6 +255,9 @@ jobs:
             if ($zipNames | Where-Object { $_.StartsWith("a/") }) {
               throw "Portable ZIP leaked short staging directory prefix a/: $($zipNames -join ', ')"
             }
+            if ($zipNames | Where-Object { $_ -like "*hidden-secret.txt*" }) {
+              throw "Portable ZIP included hidden file hidden-secret.txt: $($zipNames -join ', ')"
+            }
           }
           finally {
             $zipArchive.Dispose()
@@ -270,6 +276,13 @@ jobs:
           }
           if (-not (Test-Path -LiteralPath $foreignFile) -or (Test-Path -LiteralPath (Join-Path $foreignDir "app.exe"))) {
             throw "Rejected NSIS install modified a non-empty unowned directory"
+          }
+          $wrongCaseDir = Join-Path $env:RUNNER_TEMP "proton-nsis-wrong-case"
+          New-Item -ItemType Directory -Path $wrongCaseDir -Force | Out-Null
+          Set-Content -Encoding utf8NoBOM -NoNewline (Join-Path $wrongCaseDir ".proton-install") "DEV.PROTON.OPEN-SEEK"
+          $wrongCaseRun = Start-Process -FilePath $unicodeInstaller -ArgumentList "/S /D=$wrongCaseDir" -Wait -PassThru
+          if ($wrongCaseRun.ExitCode -eq 0 -or (Test-Path -LiteralPath (Join-Path $wrongCaseDir "app.exe"))) {
+            throw "NSIS install accepted a .proton-install marker whose identifier differed in case"
           }
           $siblingNextBase = Join-Path $env:RUNNER_TEMP "proton-nsis-sibling-next"
           $siblingNextDir = "$siblingNextBase.proton-next"
@@ -342,6 +355,57 @@ jobs:
             }
             if ($unrelatedApp.HasExited) {
               throw "NSIS reinstall terminated an unrelated process with the same executable name"
+            }
+            # Verify legacy unmarked installation with `$` in product name upgrades cleanly
+            # under a renamed product_name, stamps `.proton-previous`, and uninstalls cleanly.
+            $legacyStubRoot = Join-Path $env:RUNNER_TEMP "proton-nsis-legacy-stub"
+            $legacyInstallDir = Join-Path $env:RUNNER_TEMP "proton-nsis-legacy-upgrade"
+            New-Item -ItemType Directory -Path $legacyStubRoot -Force | Out-Null
+            $legacyScript = Join-Path $legacyStubRoot "legacy.nsi"
+            @(
+              'Unicode true'
+              'Name "Old $$5"'
+              "OutFile `"$(Join-Path $legacyStubRoot 'legacy-setup.exe')`""
+              'RequestExecutionLevel user'
+              "InstallDir `"$legacyInstallDir`""
+              'VIProductVersion "0.9.0.0"'
+              'VIAddVersionKey "ProductName" "Old $$5"'
+              'VIAddVersionKey "FileVersion" "0.9.0"'
+              'VIAddVersionKey "ProductVersion" "0.9.0"'
+              'VIAddVersionKey "FileDescription" "Old $$5 Setup"'
+              'Section "Install"'
+              '  SetShellVarContext current'
+              '  SetOutPath "$INSTDIR"'
+              "  File `"$pingExe`""
+              '  WriteUninstaller "$INSTDIR\Uninstall.exe"'
+              '  WriteRegStr HKCU "Software\dev.proton.open-seek" "InstallDir" "$INSTDIR"'
+              '  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\dev.proton.open-seek" "DisplayName" "Old $$5"'
+              '  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\dev.proton.open-seek" "InstallLocation" "$INSTDIR"'
+              'SectionEnd'
+              'Section "Uninstall"'
+              'SectionEnd'
+            ) -join "`n" | Set-Content -Encoding utf8NoBOM $legacyScript
+            & makensis /V2 /INPUTCHARSET UTF8 /OUTPUTCHARSET UTF8 $legacyScript
+            if ($LASTEXITCODE -ne 0) {
+              throw "Failed to compile legacy NSIS fixture"
+            }
+            $legacyInit = Start-Process -FilePath (Join-Path $legacyStubRoot "legacy-setup.exe") -ArgumentList "/S /D=$legacyInstallDir" -Wait -PassThru
+            if ($legacyInit.ExitCode -ne 0 -or (Test-Path -LiteralPath (Join-Path $legacyInstallDir ".proton-install"))) {
+              throw "Legacy unmarked fixture setup failed"
+            }
+            $legacyUpgrade = Start-Process -FilePath $unicodeInstaller -ArgumentList "/S /D=$legacyInstallDir" -Wait -PassThru
+            if ($legacyUpgrade.ExitCode -ne 0) {
+              throw "Upgrade of renamed legacy unmarked installation with `$ in product name failed ($($legacyUpgrade.ExitCode))"
+            }
+            $prevMarker = Join-Path "$legacyInstallDir.proton-previous" ".proton-install"
+            if (-not (Test-Path -LiteralPath $prevMarker) -or ((Get-Content -LiteralPath $prevMarker -Raw).Trim() -cne "dev.proton.open-seek")) {
+              throw "Upgrading unmarked legacy tree did not stamp .proton-install on .proton-previous"
+            }
+            $newUninstallerCopy = Join-Path $legacyStubRoot "run-new-uninstall.exe"
+            Copy-Item -LiteralPath (Join-Path $legacyInstallDir "Uninstall.exe") -Destination $newUninstallerCopy -Force
+            $legacyUninstall = Start-Process -FilePath $newUninstallerCopy -ArgumentList "/S _?=$legacyInstallDir" -Wait -PassThru
+            if ($legacyUninstall.ExitCode -ne 0 -or (Test-Path -LiteralPath (Join-Path $legacyInstallDir "app.exe")) -or (Test-Path -LiteralPath "$legacyInstallDir.proton-previous")) {
+              throw "Uninstalling renamed legacy-upgraded installation failed ($($legacyUninstall.ExitCode))"
             }
           }
           finally {

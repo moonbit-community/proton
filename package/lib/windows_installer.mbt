@@ -17,6 +17,50 @@ fn validate_windows_installer_executable(
       detail="Windows NSIS installer reserves Uninstall.exe; choose a product_name that does not produce uninstall.exe",
     )
   }
+  let reserved_marker = windows_install_marker_file.to_lower()
+  for payload in plan.payloads {
+    if payload.location is (Libraries | Executables) {
+      let normalized = payload.destination
+        .replace_all(old="\\", new="/")
+        .trim_start(chars="/")
+        .trim_end(chars="/")
+        .to_owned()
+      let trimmed = if normalized.has_prefix("./") {
+        normalized.unsafe_substring(start=2, end=normalized.length())
+      } else {
+        normalized
+      }
+      let first_segment = match trimmed.split_once("/") {
+        Some((head, _)) => head.to_owned()
+        None => trimmed
+      }
+      if first_segment.to_lower() == reserved_marker {
+        raise InvalidConfiguration(
+          detail="Windows NSIS installer reserves .proton-install in the package root",
+        )
+      }
+    }
+  }
+}
+
+///|
+async fn validate_windows_installer_staged_root(source : String) -> Unit {
+  let reserved_marker = windows_install_marker_file.to_lower()
+  if path_exists(path_join(source, windows_install_marker_file)) {
+    raise WindowsPackagingError::InvalidConfiguration(
+      detail="Windows NSIS installer reserves .proton-install in the staged application root",
+    )
+  }
+  if path_is_dir(source) {
+    let entries = @async_fs.readdir(source) catch { _ => [] }
+    for entry in entries {
+      if entry.to_lower() == reserved_marker {
+        raise WindowsPackagingError::InvalidConfiguration(
+          detail="Windows NSIS installer reserves .proton-install in the staged application root",
+        )
+      }
+    }
+  }
 }
 
 ///|
@@ -174,6 +218,9 @@ fn windows_installer_compile_quote(value : String) -> String {
 ///|
 fn windows_directory_safety_script(plan : PackageSpec) -> String {
   let product = windows_installer_quote(plan.product_name)
+  let legacy_product = windows_installer_quote(
+    plan.product_name.replace_all(old="$", new="$$"),
+  )
   let identifier = windows_installer_quote(plan.identifier)
   let reg_key = windows_installer_quote(windows_installer_registry_key(plan))
   let uninstall_reg_key = windows_installer_quote(
@@ -287,7 +334,7 @@ fn windows_directory_safety_script(plan : PackageSpec) -> String {
     #|              ${ExitDo}
     #|            ${EndIf}
     #|          ${Loop}
-    $|          ${If} $1 == "\{identifier}"
+    $|          ${If} $1 S== "\{identifier}"
     #|            StrCpy ${StateVar} 1
     #|          ${EndIf}
     #|        ${EndIf}
@@ -327,10 +374,30 @@ fn windows_directory_safety_script(plan : PackageSpec) -> String {
     #|            ${AndIf} $R9 > 0
     #|              System::Call '*$R8(&w${NSIS_MAX_STRLEN} .r9)'
     $|              ${If} $9 == "\{product}"
+    $|              ${OrIf} $9 == "\{legacy_product}"
     #|                StrCpy ${ValidVar} 1
     #|              ${ElseIf} ${FallbackNameVar} != ""
-    #|              ${AndIf} $9 == ${FallbackNameVar}
-    #|                StrCpy ${ValidVar} 1
+    #|                ${If} $9 == ${FallbackNameVar}
+    #|                  StrCpy ${ValidVar} 1
+    #|                ${Else}
+    #|                  ; Earlier Proton releases doubled `$` in compile-time
+    #|                  ; VIAddVersionKey while storing single `$` in DisplayName.
+    #|                  StrCpy $8 ""
+    #|                  StrLen $3 ${FallbackNameVar}
+    #|                  StrCpy $4 0
+    #|                  ${While} $4 < $3
+    #|                    StrCpy $0 ${FallbackNameVar} 1 $4
+    #|                    ${If} $0 == "$$"
+    #|                      StrCpy $8 "$8$$$$"
+    #|                    ${Else}
+    #|                      StrCpy $8 "$8$0"
+    #|                    ${EndIf}
+    #|                    IntOp $4 $4 + 1
+    #|                  ${EndWhile}
+    #|                  ${If} $9 == $8
+    #|                    StrCpy ${ValidVar} 1
+    #|                  ${EndIf}
+    #|                ${EndIf}
     #|              ${EndIf}
     #|            ${EndIf}
     #|          ${EndIf}
@@ -931,6 +998,15 @@ fn windows_installer_script(
     $|  ${Else}
     $|    Call ProtonStopInstalledProcesses
     $|  ${EndIf}
+    $|  !insertmacro ProtonInspectMarker "$INSTDIR" $6
+    $|  ${If} $6 == 0
+    $|    ClearErrors
+    $|    FileOpen $0 "$INSTDIR\{'\\'}\{windows_install_marker_file}" w
+    $|    IfErrors install_failed
+    $|    FileWrite $0 "\{identifier}"
+    $|    FileClose $0
+    $|    IfErrors install_failed
+    $|  ${EndIf}
     $|  ClearErrors
     $|  Rename "$INSTDIR" "$INSTDIR.proton-previous"
     $|  IfErrors install_failed
@@ -1034,6 +1110,7 @@ async fn create_windows_installer(
   work_dir? : String,
 ) -> Unit {
   validate_windows_installer_executable(plan)
+  validate_windows_installer_staged_root(source)
   let plan = match plan.nsis_include {
     Some(include_path) => {
       let resolved = resolve_caller_path(validate_nsis_include(include_path))
