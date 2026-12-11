@@ -12,6 +12,8 @@ pub(all) struct PackageArguments {
   url_schemes : Array[String]
   macos_minimum_system_version : String?
   nsis_install_mode : @package.NsisInstallMode?
+  nsis_languages : Array[String]
+  nsis_include : String?
   sign : Bool
   notarize : Bool
 }
@@ -51,6 +53,15 @@ pub fn options(include_identifier~ : Bool = true) -> Array[@argparse.OptionArg] 
       "nsis-install-mode",
       about="NSIS installation scope: currentUser (default), perMachine, or both",
     ),
+    OptionArg(
+      "nsis-language",
+      action=Append,
+      about="NSIS installer UI language (e.g. English, SimpChinese); may be repeated",
+    ),
+    OptionArg(
+      "nsis-include",
+      about="Custom NSIS header (.nsh) included in the Windows installer script",
+    ),
     OptionArg("icon", action=Append, about="Platform icon; may be repeated"),
     OptionArg(
       "url-scheme",
@@ -89,6 +100,13 @@ pub fn from_matches(
     nsis_install_mode: first(matches.values, "nsis-install-mode").map(
       @package.NsisInstallMode::parse,
     ),
+    nsis_languages: @package.validate_nsis_languages(
+      values(matches.values, "nsis-language"),
+    ),
+    nsis_include: match first(matches.values, "nsis-include") {
+      Some(path) => Some(@package.validate_nsis_include(path))
+      None => None
+    },
     sign: matches.flags.get("sign").unwrap_or(false) ||
     matches.flags.get("notarize").unwrap_or(false),
     notarize: matches.flags.get("notarize").unwrap_or(false),

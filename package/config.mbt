@@ -31,6 +31,8 @@ priv struct PackageConfig {
   document_types : Array[ConfigDocumentType]?
   macos_minimum_system_version : String?
   nsis_install_mode : String?
+  nsis_languages : Array[String]?
+  nsis_include : String?
   sign : Bool?
   notarize : Bool?
 }

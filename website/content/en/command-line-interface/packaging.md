@@ -8,7 +8,7 @@ Field types and defaults are defined in [Configuration](../configuration/project
 
 ## Platform overrides
 
-Each platform object accepts `formats`, `resources` and `sign`. Windows additionally accepts `nsis_install_mode`; macOS accepts `minimum_system_version`. A platform format list replaces the shared list. Platform resources are combined with shared resources. Path values use the project configuration directory as their base.
+Each platform object accepts `formats`, `resources` and `sign`. Windows additionally accepts `nsis_install_mode`, `nsis_languages` (unreleased) and `nsis_include` (unreleased); macOS accepts `minimum_system_version`. A platform format list replaces the shared list. Platform resources are combined with shared resources. Path values use the project configuration directory as their base.
 
 | Platform | Formats | Default |
 | --- | --- | --- |
@@ -32,7 +32,7 @@ The default scaffold does not provide icons. On Linux, missing PNG validation fa
 
 | Value | Behavior |
 | --- | --- |
-| `currentUser` | Default; current user, no administrator installation required; installs under `%LOCALAPPDATA%` with current-user registration |
+| `currentUser` | Default; current user, no administrator installation required; installs under `%LOCALAPPDATA%\Programs\<ProductName>` (unreleased; `%LOCALAPPDATA%\<ProductName>` in 0.11.5 and earlier) with current-user registration |
 | `perMachine` | All users, elevation required; installs under Program Files with machine-wide registration |
 | `both` | Installer offers a scope choice; may prompt for elevation even for current-user installation |
 
@@ -44,7 +44,12 @@ Changing the mode is not an installation-scope migration. Updates to an existing
 
 **0.11.2+** The NSIS finish page offers **Create a desktop shortcut**, selected by default. The shortcut uses the chosen installation scope. Silent installs and automatic updates skip this page and leave desktop shortcuts alone.
 
-**Unreleased:** Manual NSIS reinstalls and uninstalls stop only executables running inside the target installation directory instead of terminating processes globally by executable name.
+**Unreleased:**
+- Fresh `currentUser` installs default to `%LOCALAPPDATA%\Programs\<ProductName>` (matching `both` mode's per-user path), while existing installations continue to reuse their registered `InstallDir`. Installers write a `.proton-install` ownership marker and refuse to overwrite or `RMDir /r` drive/system roots or non-empty directories that do not belong to the application (or a legacy registered installation with `Uninstall.exe`).
+- Manual reinstalls and uninstalls stop only executables inside the target installation directory, requesting graceful `WM_CLOSE` shutdown first (prompting the user in interactive mode if the application remains open or if another copy sharing the same `identifier` is running) before falling back to forced termination.
+- NSIS installers include localized Modern UI language tables and translated finish-page / safety prompts by default (`English`, `SimpChinese`, `TradChinese`, `Japanese`, `French`, `German`, `Spanish`, `PortugueseBR`, and `Russian`). Set `platforms.windows.package.nsis_languages` or pass repeatable `--nsis-language <Name>` to customize the language list; the first entry is the fallback language.
+- Set `platforms.windows.package.nsis_include` or `--nsis-include <path>` to include a custom `.nsh` header before compilation. The header is included after `MUI_LANGUAGE` definitions (so `${LANG_*}` constants and `${__FILEDIR__}` are available) and may define `PROTON_NSIS_HOOK_PREINSTALL`, `PROTON_NSIS_HOOK_POSTINSTALL`, `PROTON_NSIS_HOOK_PREUNINSTALL`, and `PROTON_NSIS_HOOK_POSTUNINSTALL`.
+- Windows packaging stages payloads and temporary NSIS files in a short temporary directory before promoting finished artifacts into `package.output`, avoiding `makensis.exe` `MAX_PATH` failures in deep workspace checkouts.
 
 ## Minimum macOS version
 

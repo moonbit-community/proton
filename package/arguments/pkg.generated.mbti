@@ -28,6 +28,8 @@ pub(all) struct PackageArguments {
   url_schemes : Array[String]
   macos_minimum_system_version : String?
   nsis_install_mode : @lib.NsisInstallMode?
+  nsis_languages : Array[String]
+  nsis_include : String?
   sign : Bool
   notarize : Bool
 }

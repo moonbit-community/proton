@@ -18,6 +18,10 @@ pub async fn resolve_package_formats(Array[PackageFormat]) -> Array[PackageForma
 
 pub fn validate_identifier(String) -> String raise PackagePlanError
 
+pub fn validate_nsis_include(String) -> String raise PackagePlanError
+
+pub fn validate_nsis_languages(Array[String]) -> Array[String] raise PackagePlanError
+
 pub fn validate_package_version(String) -> String raise PackagePlanError
 
 pub fn validate_product_name(String) -> String raise PackagePlanError
@@ -66,6 +70,9 @@ pub(all) suberror PackagePlanError {
   InvalidVersion(version~ : String, reason~ : String)
   UnsupportedFormat(format~ : String)
   UnsupportedNsisInstallMode(value~ : String)
+  UnsupportedNsisLanguage(value~ : String)
+  DuplicateNsisLanguage(value~ : String)
+  InvalidNsisInclude(reason~ : String)
   DuplicateFormat(format~ : String)
   UnsupportedFormatForPlatform(format~ : String, platform~ : String)
   MissingExecutable(path~ : String)
@@ -203,10 +210,12 @@ pub struct PackageSpec {
   document_types : Array[DocumentType]
   macos_minimum_system_version : String?
   nsis_install_mode : NsisInstallMode
+  nsis_languages : Array[String]
+  nsis_include : String?
   sign : Bool
   notarize : Bool
 }
-pub fn PackageSpec::PackageSpec(String, String, String, String, Array[PackageFormat], String, copyright? : String, payloads? : Array[Payload], icons? : Array[String], url_schemes? : Array[String], document_types? : Array[DocumentType], macos_minimum_system_version? : String, nsis_install_mode? : NsisInstallMode, sign? : Bool, notarize? : Bool) -> Self
+pub fn PackageSpec::PackageSpec(String, String, String, String, Array[PackageFormat], String, copyright? : String, payloads? : Array[Payload], icons? : Array[String], url_schemes? : Array[String], document_types? : Array[DocumentType], macos_minimum_system_version? : String, nsis_install_mode? : NsisInstallMode, nsis_languages? : Array[String], nsis_include? : String, sign? : Bool, notarize? : Bool) -> Self
 pub fn PackageSpec::equal(Self, Self) -> Bool
 pub fn PackageSpec::not_equal(Self, Self) -> Bool
 pub fn PackageSpec::to_repr(Self) -> @debug.Repr

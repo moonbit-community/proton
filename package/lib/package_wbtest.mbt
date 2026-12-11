@@ -216,6 +216,40 @@ test "NSIS versions and quoting follow installer syntax" {
   )
   assert_eq(windows_installer_quote("Cost $5"), "Cost $$5")
   assert_eq(windows_installer_quote("say \"hi\""), "say $\\\"hi$\\\"")
+  assert_eq(
+    windows_installer_compile_quote("C:\\hooks\\hooks-$1-${FOO}.nsh"),
+    "C:\\hooks\\hooks-${U+0024}1-${U+0024}{FOO}.nsh",
+  )
+}
+
+///|
+test "NSIS language validation matches project configuration rules and resolves relative include paths" {
+  assert_eq(validate_nsis_languages(["English", "SimpChinese"]), [
+    "English", "SimpChinese",
+  ])
+  for invalid_lang in ["", " English ", "English\n", "english", "zh-CN"] {
+    try ignore(validate_nsis_languages([invalid_lang])) catch {
+      UnsupportedNsisLanguage(value~) => assert_eq(value, invalid_lang)
+      _ => abort("expected UnsupportedNsisLanguage")
+    } noraise {
+      _ => abort("expected invalid NSIS language to be rejected")
+    }
+  }
+  try ignore(validate_nsis_languages(["English", "English"])) catch {
+    DuplicateNsisLanguage(value="English") => ()
+    _ => abort("expected DuplicateNsisLanguage")
+  } noraise {
+    _ => abort("expected duplicate NSIS language to be rejected")
+  }
+  let validated = validate_spec({
+    ..package_test_spec([Nsis]),
+    nsis_include: Some("windows/hooks-$1.nsh"),
+  })
+  let resolved_include = validated.nsis_include.unwrap()
+  if @env.current_dir() is Some(_) {
+    assert_true(host_path(resolved_include).is_absolute())
+  }
+  assert_true(resolved_include.has_suffix("hooks-$1.nsh"))
 }
 
 ///|
@@ -240,7 +274,7 @@ test "NSIS script carries package identity and update behavior" {
   )
   assert_true(
     empty_script.contains(
-      "DeleteRegKey SHCTX \"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\dev.proton.demo\"\nSectionEnd",
+      "DeleteRegKey SHCTX \"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\dev.proton.demo\"\n!ifmacrodef PROTON_NSIS_HOOK_POSTUNINSTALL\n  !insertmacro PROTON_NSIS_HOOK_POSTUNINSTALL\n!endif\nSectionEnd",
     ),
   )
   assert_true(
@@ -265,10 +299,32 @@ test "NSIS staging transaction leaves the working directory before moving or rem
   inspect(
     transaction.to_owned(),
     content=(
+      #|!ifmacrodef PROTON_NSIS_HOOK_PREINSTALL
+      #|  !insertmacro PROTON_NSIS_HOOK_PREINSTALL
+      #|!endif
+      #|  Call ProtonValidateInstallDir
+      #|  ${If} $ProtonDirStatus == 1
+      #|    MessageBox MB_OK|MB_ICONSTOP "$(ProtonUnsafeInstallDir)" /SD IDOK
+      #|    SetErrorLevel 2
+      #|    Abort "$(ProtonUnsafeInstallDir)"
+      #|  ${ElseIf} $ProtonDirStatus != 0
+      #|    MessageBox MB_OK|MB_ICONSTOP "$(ProtonForeignInstallDir)" /SD IDOK
+      #|    SetErrorLevel 2
+      #|    Abort "$(ProtonForeignInstallDir)"
+      #|  ${EndIf}
+      #|  ${If} $ProtonUpdate != "1"
+      #|    Call ProtonStopInstalledProcesses
+      #|  ${EndIf}
       #|  ; Expand the complete release beside the installed tree before moving
       #|  ; either one. A failed extraction therefore leaves the old app intact.
       #|  RMDir /r "$INSTDIR.proton-next"
       #|  SetOutPath "$INSTDIR.proton-next"
+      #|  ClearErrors
+      #|  FileOpen $0 "$INSTDIR.proton-next\.proton-install" w
+      #|  IfErrors install_failed
+      #|  FileWrite $0 "dev.proton.demo"
+      #|  FileClose $0
+      #|  IfErrors install_failed
       #|  ClearErrors
       #|  File /r "C:\stage\Demo App\*.*"
       #|  IfErrors install_failed
@@ -314,6 +370,15 @@ test "NSIS staging transaction leaves the working directory before moving or rem
       #|    ${EndIf}
       #|  ${Else}
       #|    Call ProtonStopInstalledProcesses
+      #|  ${EndIf}
+      #|  !insertmacro ProtonInspectMarker "$INSTDIR" $6
+      #|  ${If} $6 == 0
+      #|    ClearErrors
+      #|    FileOpen $0 "$INSTDIR\.proton-install" w
+      #|    IfErrors install_failed
+      #|    FileWrite $0 "dev.proton.demo"
+      #|    FileClose $0
+      #|    IfErrors install_failed
       #|  ${EndIf}
       #|  ClearErrors
       #|  Rename "$INSTDIR" "$INSTDIR.proton-previous"
@@ -707,5 +772,182 @@ async test "directory copies accept leading-dash source and destination paths" {
         "directory payload",
       )
     }
+  }
+}
+
+///|
+async test "Windows packaging stages in short temp dir and leaves deep output directory clean" {
+  guard current_package_host() is Windows else { return }
+  let root = @async_fs.tmpdir(prefix="proton-win-deep-")
+  defer discard_tree(root)
+  let executable = path_join(root, "fixture.exe")
+  @async_fs.write_text(executable, "fixture", create_mode=CreateOrTruncate)
+  let payload_dir = path_join(root, "payload")
+  ensure_dir(path_join(payload_dir, "deeply/nested/assets"))
+  ensure_dir(path_join(payload_dir, "empty-visible"))
+  ensure_dir(path_join(payload_dir, "hidden-dir"))
+  @async_fs.write_text(
+    path_join(payload_dir, "deeply/nested/assets/bundle.txt"),
+    "hello",
+    create_mode=CreateOrTruncate,
+  )
+  @async_fs.write_text(
+    path_join(payload_dir, "hidden-file.txt"),
+    "secret",
+    create_mode=CreateOrTruncate,
+  )
+  @async_fs.write_text(
+    path_join(payload_dir, "hidden-dir/inside.txt"),
+    "secret-dir",
+    create_mode=CreateOrTruncate,
+  )
+  let hide_out = @process.run(
+    "powershell",
+    [
+      "-NoProfile", "-NonInteractive", "-Command", "(Get-Item -LiteralPath $env:HIDE_FILE).Attributes += [System.IO.FileAttributes]::Hidden; (Get-Item -LiteralPath $env:HIDE_DIR).Attributes += [System.IO.FileAttributes]::Hidden",
+    ],
+    extra_env={
+      "HIDE_FILE": path_join(payload_dir, "hidden-file.txt"),
+      "HIDE_DIR": path_join(payload_dir, "hidden-dir"),
+    },
+    no_console_window=true,
+    stdout=Discard,
+    stderr=Discard,
+  )
+  assert_eq(hide_out.exit_code, 0)
+  let deep_output = path_join(
+    root, "workspace-checkout-segment-one/workspace-checkout-segment-two/desktop/package/distribution-artifacts",
+  )
+  let spec = PackageSpec(
+    executable,
+    "Deep Path App",
+    "dev.proton.deep-path",
+    "1.2.3",
+    [App, Zip],
+    deep_output,
+    payloads=[Payload(payload_dir, "bundled", location=Resources)],
+  )
+  let artifacts = build(spec)
+  assert_eq(artifacts.length(), 2)
+  assert_true(path_is_dir(path_join(deep_output, "deep-path-app")))
+  assert_true(
+    path_is_file(
+      path_join(
+        deep_output, "deep-path-app/Resources/bundled/deeply/nested/assets/bundle.txt",
+      ),
+    ),
+  )
+  assert_true(path_is_file(path_join(deep_output, "deep-path-app.zip")))
+  assert_false(path_exists(path_join(deep_output, ".deep-path-app.staging")))
+  assert_false(
+    path_exists(path_join(deep_output, "deep-path-app.zip.staging.zip")),
+  )
+  let zip_check = @process.run(
+    "powershell",
+    [
+      "-NoProfile", "-NonInteractive", "-Command", "Add-Type -AssemblyName System.IO.Compression.FileSystem; $z = [System.IO.Compression.ZipFile]::OpenRead($env:TEST_ZIP); try { $z.Entries | ForEach-Object { $_.FullName } } finally { $z.Dispose() }",
+    ],
+    extra_env={ "TEST_ZIP": path_join(deep_output, "deep-path-app.zip") },
+    no_console_window=true,
+    stdout=Collect,
+    stderr=DuplicateStdout,
+  )
+  assert_eq(zip_check.exit_code, 0)
+  let zip_entries = decode_windows_tool_output(zip_check)
+  assert_true(zip_entries.contains("deep-path-app/deep-path-app.exe"))
+  assert_true(
+    zip_entries.contains(
+      "deep-path-app/Resources/bundled/deeply/nested/assets/bundle.txt",
+    ),
+  )
+  assert_true(
+    zip_entries.contains("deep-path-app/Resources/bundled/empty-visible/"),
+  )
+  assert_false(zip_entries.contains("hidden-file.txt"))
+  assert_false(zip_entries.contains("hidden-dir"))
+  assert_false(zip_entries.contains("inside.txt"))
+  assert_false(zip_entries.contains("a/deep-path-app.exe"))
+  assert_false(zip_entries.contains("a\\deep-path-app.exe"))
+  // Reserving `.proton-install` at the staged root rejects both payloads and prepare hooks.
+  let marker_payload_file = path_join(root, "custom-marker.txt")
+  @async_fs.write_text(
+    marker_payload_file,
+    "spoof",
+    create_mode=CreateOrTruncate,
+  )
+  let reserved_payload_spec = PackageSpec(
+    executable,
+    "Deep Path App",
+    "dev.proton.deep-path",
+    "1.2.3",
+    [Nsis],
+    deep_output,
+    payloads=[
+      Payload(marker_payload_file, ".PROTON-INSTALL", location=Libraries),
+    ],
+  )
+  try ignore(build(reserved_payload_spec)) catch {
+    WindowsPackagingError::InvalidConfiguration(detail~) =>
+      assert_true(detail.contains(".proton-install"))
+    error => raise error
+  } noraise {
+    _ => fail("expected root .proton-install payload to be rejected")
+  }
+  let nsis_only_spec = PackageSpec(
+    executable,
+    "Deep Path App",
+    "dev.proton.deep-path",
+    "1.2.3",
+    [Nsis],
+    deep_output,
+  )
+  try
+    ignore(
+      build_with(nsis_only_spec, PackageCustomization(), layout => {
+        @async_fs.write_text(
+          path_join(layout.root, ".proton-install"),
+          "spoof",
+          create_mode=CreateOrTruncate,
+        )
+      }),
+    )
+  catch {
+    WindowsPackagingError::InvalidConfiguration(detail~) =>
+      assert_true(detail.contains(".proton-install"))
+    error => raise error
+  } noraise {
+    _ => fail("expected prepare-written .proton-install to be rejected")
+  }
+  // Verify multi-chunk (>192 KiB) streaming file copy preserves contents.
+  let large_source = path_join(root, "large.bin")
+  let large_dest = path_join(root, "large-copy.bin")
+  let total_bytes = 200000
+  let large_buf = FixedArray::make(total_bytes, b'\x00')
+  for i = 0; i < total_bytes; i = i + 1 {
+    large_buf[i] = ((i * 31 + 17) & 0xff).to_byte()
+  }
+  let expected_bytes = Bytes::from_array(large_buf[:])
+  @async_fs.write_binary(
+    large_source,
+    expected_bytes,
+    create_mode=CreateOrTruncate,
+  )
+  copy_file(large_source, large_dest)
+  assert_eq(@async_fs.read_binary(large_dest), expected_bytes)
+  let missing_hook_spec = PackageSpec(
+    executable,
+    "Deep Path App",
+    "dev.proton.deep-path",
+    "1.2.3",
+    [Nsis],
+    deep_output,
+    nsis_include=path_join(root, "missing-hooks.nsh"),
+  )
+  try ignore(build(missing_hook_spec)) catch {
+    PackagePlanError::MissingInput(path~) =>
+      assert_true(path.has_suffix("missing-hooks.nsh"))
+    error => raise error
+  } noraise {
+    _ => fail("expected missing NSIS include file to fail")
   }
 }
