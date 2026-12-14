@@ -48,7 +48,7 @@ configuration) accepts the same mode names as Tauri:
 
 | Mode | Permissions and scope |
 | --- | --- |
-| `currentUser` (default) | No elevation; `%LOCALAPPDATA%`; current-user registration and shortcuts. |
+| `currentUser` (default) | No elevation; `%LOCALAPPDATA%\Programs\<ProductName>`; current-user registration and shortcuts. |
 | `perMachine` | Administrator privileges; Program Files; machine-wide registration and shortcuts. |
 | `both` | NSIS MultiUser selection page; highest available privileges, potentially prompting for elevation. |
 
@@ -56,6 +56,24 @@ The library equivalent is `PackageSpec(..., nsis_install_mode=PerMachine)`.
 The mode affects only NSIS installers, not portable directories or ZIP files.
 Command-line options override JSON configuration. Installation and uninstall
 records, URL schemes, and shortcuts all follow the selected scope.
+
+Installers write a `.proton-install` ownership marker inside managed directories
+and refuse to overwrite or `RMDir /r` drive/system roots or non-empty folders
+that lack a matching marker (or a legacy registered `InstallDir` with
+`Uninstall.exe`). Manual reinstalls and uninstalls request graceful `WM_CLOSE`
+shutdown before falling back to forced termination and verify that no external
+copy holds the application's single-instance mutex.
+
+NSIS installers include localized Modern UI language tables by default
+(`English`, `SimpChinese`, `TradChinese`, `Japanese`, `French`, `German`,
+`Spanish`, `PortugueseBR`, and `Russian`). Override the list with
+repeated `--nsis-language <Name>`, JSON `nsis_languages`, or
+`PackageSpec(..., nsis_languages=[...])`; the first listed language is the
+fallback. To inject custom NSIS logic before compilation, pass
+`--nsis-include <path.nsh>`, JSON `nsis_include`, or
+`PackageSpec(..., nsis_include="...")`; the included header may define any of
+`PROTON_NSIS_HOOK_PREINSTALL`, `PROTON_NSIS_HOOK_POSTINSTALL`,
+`PROTON_NSIS_HOOK_PREUNINSTALL`, and `PROTON_NSIS_HOOK_POSTUNINSTALL`.
 
 Applications distributed using Proton's previous machine-wide default must
 explicitly select `perMachine` for subsequent releases. Fixed modes reuse

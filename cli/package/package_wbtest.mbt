@@ -33,7 +33,8 @@ test "parse package args accepts repeated formats and overrides" {
   let raw = parse_package_args([
     "--package", "desktop", "--format", "app", "--format", "zip", "--format", "dmg",
     "--output", "dist", "--product-name", "Demo", "--version", "1.2.3", "--icon",
-    "app.icns", "--url-scheme", "demo", "--dry-run",
+    "app.icns", "--url-scheme", "demo", "--nsis-language", "English", "--nsis-language",
+    "SimpChinese", "--nsis-include", "windows/hooks.nsh", "--dry-run",
   ])
   @debug.assert_eq(raw.app_package, Some("desktop"))
   @debug.assert_eq(raw.package_args.formats, [App, Zip, Dmg])
@@ -43,6 +44,8 @@ test "parse package args accepts repeated formats and overrides" {
   assert_eq(raw.package_args.version, Some("1.2.3"))
   assert_eq(raw.package_args.icons, ["app.icns"])
   assert_eq(raw.package_args.url_schemes, ["demo"])
+  assert_eq(raw.package_args.nsis_languages, ["English", "SimpChinese"])
+  assert_eq(raw.package_args.nsis_include, Some("windows/hooks.nsh"))
   assert_false(raw.release)
   assert_true(raw.dry_run)
 }

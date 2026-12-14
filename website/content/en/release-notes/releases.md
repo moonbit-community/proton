@@ -4,7 +4,12 @@
 
 Linux windows on X11 and Xwayland desktops (including GNOME Wayland sessions) now forward native frame focus to the active page or child view. Clicking inside a page or switching back to the window keeps keyboard input reaching web content, while native menu bar shortcuts continue to work while the page has focus.
 
-Windows NSIS installers and uninstallers now stop only executables running inside the target installation directory rather than terminating processes system-wide by executable name.
+Windows NSIS packaging and installers include several safety, localization, and customization improvements:
+- Fresh `currentUser` installations now default to `%LOCALAPPDATA%\Programs\<ProductName>` (matching `both` mode's per-user path) while reusing registered paths for existing installations. Managed installations record a `.proton-install` ownership marker and refuse to overwrite or remove drive/system roots or non-empty unrelated directories.
+- Manual reinstalls and uninstalls scope process shutdown to the target installation directory, request graceful `WM_CLOSE` exit before falling back to forced termination, and detect active copies holding the same application `identifier` single-instance lock outside `$INSTDIR`.
+- Installers ship localized Modern UI language tables and translated desktop-shortcut / prompt strings by default (`English`, `SimpChinese`, `TradChinese`, `Japanese`, `French`, `German`, `Spanish`, `PortugueseBR`, and `Russian`), configurable via `platforms.windows.package.nsis_languages` or repeatable `--nsis-language`.
+- Custom NSIS logic can be injected in a single build via `platforms.windows.package.nsis_include` or `--nsis-include` using `PROTON_NSIS_HOOK_PREINSTALL`, `PROTON_NSIS_HOOK_POSTINSTALL`, `PROTON_NSIS_HOOK_PREUNINSTALL`, and `PROTON_NSIS_HOOK_POSTUNINSTALL`.
+- Windows packaging stages payloads and temporary NSIS scripts in a short temporary directory before promoting finished artifacts, avoiding `makensis.exe` `MAX_PATH` limits in deep workspace paths.
 
 `proton_cli package` now percent-encodes spaces, non-ASCII characters, and reserved URI characters in generated update artifact URLs, and update manifest parsing requires every `platforms.<id>.url` to be a well-formed HTTPS URI (optional port `1`–`65535` and valid `%XX` escapes, with no raw spaces or non-ASCII characters). Because an invalid URL in any platform entry causes the entire manifest to fail parsing, publishers maintaining update feeds manually must percent-encode filenames in `platforms.<id>.url` and re-sign the edited manifest.
 

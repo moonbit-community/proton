@@ -161,6 +161,8 @@ proton_cli package [options]
 | `--icon <path>` | 可重复；覆盖配置的图标 |
 | `--url-scheme <scheme>` | 可重复；覆盖配置的 URL scheme |
 | `--nsis-install-mode <mode>` | `currentUser`、`perMachine`、`both`；覆盖 Windows 配置 |
+| `--nsis-language <language>` | 可重复；NSIS 官方 MUI2 语言名（如 `English`、`SimpChinese`）；覆盖 `platforms.windows.package.nsis_languages`（尚未发布） |
+| `--nsis-include <path>` | 注入到 NSIS 安装脚本的自定义 `.nsh` 头文件；覆盖 `platforms.windows.package.nsis_include`（尚未发布） |
 | `--macos-minimum-system-version <version>` | 覆盖 `platforms.macos.package.minimum_system_version` |
 | `--sign` | 签名应用，默认关闭 |
 | `--notarize` | macOS 签名、公证和 stapling；隐含 `--sign` |

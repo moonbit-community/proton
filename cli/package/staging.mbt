@@ -27,6 +27,8 @@ async fn resolved_package_spec(
     }),
     macos_minimum_system_version?=spec.macos_minimum_system_version,
     nsis_install_mode=spec.nsis_install_mode,
+    nsis_languages=spec.nsis_languages,
+    nsis_include?=spec.nsis_include,
     sign=spec.sign,
     notarize=spec.notarize,
   )

@@ -7,6 +7,9 @@ pub(all) suberror PackagePlanError {
   InvalidVersion(version~ : String, reason~ : String)
   UnsupportedFormat(format~ : String)
   UnsupportedNsisInstallMode(value~ : String)
+  UnsupportedNsisLanguage(value~ : String)
+  DuplicateNsisLanguage(value~ : String)
+  InvalidNsisInclude(reason~ : String)
   DuplicateFormat(format~ : String)
   UnsupportedFormatForPlatform(format~ : String, platform~ : String)
   MissingExecutable(path~ : String)
@@ -36,6 +39,9 @@ pub fn PackagePlanError::message(self : PackagePlanError) -> String {
       "unsupported NSIS install mode: " +
       value +
       " (expected currentUser, perMachine, or both)"
+    UnsupportedNsisLanguage(value~) => "unsupported NSIS language: " + value
+    DuplicateNsisLanguage(value~) => "duplicate NSIS language: " + value
+    InvalidNsisInclude(reason~) => "invalid NSIS include path: " + reason
     DuplicateFormat(format~) => "duplicate package format: " + format
     UnsupportedFormatForPlatform(format~, platform~) =>
       "package format " + format + " is not supported on " + platform

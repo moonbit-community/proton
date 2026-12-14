@@ -156,6 +156,8 @@ fn check_config_fields(
       }
       if scope == "platforms.windows.package" {
         keys.push("nsis_install_mode")
+        keys.push("nsis_languages")
+        keys.push("nsis_include")
       }
       keys
     }
@@ -231,6 +233,7 @@ fn decode_effective(value : Json) -> AppConfig raise AppConfigError {
         "resources": [],
         "url_schemes": [],
         "document_types": [],
+        "nsis_languages": [],
         "output": "dist",
       }
       for key, value in fields {
@@ -239,6 +242,7 @@ fn decode_effective(value : Json) -> AppConfig raise AppConfigError {
       for
         key in [
           "copyright", "prepare", "sign", "minimum_system_version", "nsis_install_mode",
+          "nsis_include",
         ] {
         if result.get(key) is Some(Null) {
           result.remove(key)
@@ -326,13 +330,27 @@ pub impl ToJson for AppConfig with fn to_json(self) {
     let package_fields = package_fields.copy()
     package_fields.remove("minimum_system_version")
     package_fields.remove("nsis_install_mode")
+    package_fields.remove("nsis_languages")
+    package_fields.remove("nsis_include")
     result["package"] = Json(package_fields)
     let platforms : Map[String, Json] = Map([])
     if package_config.minimum_system_version is Some(version) {
       platforms["macos"] = { "package": { "minimum_system_version": version } }
     }
+    let windows_package : Map[String, Json] = Map([])
     if package_config.nsis_install_mode is Some(mode) {
-      platforms["windows"] = { "package": { "nsis_install_mode": mode } }
+      windows_package["nsis_install_mode"] = ToJson::to_json(mode)
+    }
+    if !package_config.nsis_languages.is_empty() {
+      windows_package["nsis_languages"] = ToJson::to_json(
+        package_config.nsis_languages,
+      )
+    }
+    if package_config.nsis_include is Some(include_path) {
+      windows_package["nsis_include"] = ToJson::to_json(include_path)
+    }
+    if !windows_package.is_empty() {
+      platforms["windows"] = { "package": Json(windows_package) }
     }
     if !platforms.is_empty() {
       result["platforms"] = Json(platforms)
@@ -418,6 +436,10 @@ pub fn AppConfig::validate(self : AppConfig) -> Unit raise AppConfigError {
           path="platforms.windows.package.nsis_install_mode",
           value~,
         )
+    }
+    validate_nsis_languages(config.nsis_languages)
+    if config.nsis_include is Some(include_path) {
+      validate_nsis_include(include_path)
     }
   }
 }
@@ -553,6 +575,57 @@ fn validate_object_fields(
     }
   }
   raise_errors(errors)
+}
+
+///|
+let nsis_supported_languages : Array[String] = [
+  "Afrikaans", "Albanian", "Arabic", "Armenian", "Asturian", "Basque", "Belarusian",
+  "Bosnian", "Breton", "Bulgarian", "Catalan", "Corsican", "Croatian", "Czech", "Danish",
+  "Dutch", "English", "Esperanto", "Estonian", "Farsi", "Finnish", "French", "Galician",
+  "Georgian", "German", "Greek", "Hebrew", "Hindi", "Hungarian", "Icelandic", "Indonesian",
+  "Irish", "Italian", "Japanese", "Korean", "Kurdish", "Latvian", "Lithuanian", "Luxembourgish",
+  "Macedonian", "Malay", "Mongolian", "Norwegian", "NorwegianNynorsk", "Pashto",
+  "Polish", "Portuguese", "PortugueseBR", "Romanian", "Russian", "ScotsGaelic", "Serbian",
+  "SerbianLatin", "SimpChinese", "Slovak", "Slovenian", "Spanish", "SpanishInternational",
+  "Swedish", "Tatar", "Thai", "TradChinese", "Turkish", "Ukrainian", "Uzbek", "Vietnamese",
+  "Welsh",
+]
+
+///|
+fn validate_nsis_languages(
+  languages : Array[String],
+) -> Unit raise AppConfigError {
+  let seen : Map[String, Unit] = Map([])
+  for language in languages {
+    guard nsis_supported_languages.contains(language) else {
+      raise UnsupportedValue(
+        path="platforms.windows.package.nsis_languages",
+        value=language,
+      )
+    }
+    let normalized = language.to_lower()
+    guard !seen.contains(normalized) else {
+      raise DuplicateValue(
+        path="platforms.windows.package.nsis_languages",
+        value=language,
+      )
+    }
+    seen[normalized] = ()
+  }
+}
+
+///|
+fn validate_nsis_include(path : String) -> Unit raise AppConfigError {
+  nonempty(path, "platforms.windows.package.nsis_include")
+  for char in path {
+    let code = char.to_int()
+    if code < 32 || code == 127 {
+      raise InvalidField(
+        path="platforms.windows.package.nsis_include",
+        expectation="must not contain ASCII control characters",
+      )
+    }
+  }
 }
 
 ///|

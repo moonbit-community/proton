@@ -123,6 +123,8 @@ The platform-specific package fields are:
 | --- | --- | --- |
 | `platforms.macos.package.minimum_system_version` | string | Unset; `major.minor[.patch]`, written to `LSMinimumSystemVersion`. Does not change compilation targets or validate binary compatibility |
 | `platforms.windows.package.nsis_install_mode` | string | `currentUser`; accepts `currentUser`, `perMachine`, or `both` |
+| `platforms.windows.package.nsis_languages` | string array | Built-in localized MUI2 set when omitted or `[]`; official NSIS language names (for example `English`, `SimpChinese`), first entry is the fallback language (unreleased) |
+| `platforms.windows.package.nsis_include` | string | Unset; `.nsh` header path relative to the configuration directory, included before compiling the NSIS script (unreleased) |
 
 All other package overrides use the common package field names, except `version`.
 Platform-specific fields are rejected outside their respective platform.
@@ -261,7 +263,8 @@ packaged applications use `proton-package.json`. For an explicit file path, use
 Read fields from the configuration value. Nested sections are optional structs:
 `config.frontend` contains `dev_url`, `path`, `dist`, `before_dev`, and
 `before_build`. The effective `package_config` also exposes
-`minimum_system_version` and `nsis_install_mode`. Unselected platform definitions
+`minimum_system_version`, `nsis_install_mode`, `nsis_languages`, and
+`nsis_include`. Unselected platform definitions
 are not retained in `AppConfig`; `to_json()` writes a reusable effective snapshot.
 JSON `package` maps to `config.package_config`; JSON
 `backend.package` maps to the backend's `app_package` field.

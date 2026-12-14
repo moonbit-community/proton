@@ -7,7 +7,7 @@ fn windows_install_mode_header(plan : PackageSpec) -> String {
     CurrentUser =>
       (
         $|RequestExecutionLevel user
-        $|InstallDir "$LOCALAPPDATA\{'\\'}\{product}"
+        $|InstallDir "$LOCALAPPDATA\{'\\'}Programs\{'\\'}\{product}"
         $|InstallDirRegKey HKCU "\{key}" "InstallDir"
         $|
       )

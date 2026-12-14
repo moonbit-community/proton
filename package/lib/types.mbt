@@ -300,6 +300,8 @@ pub struct PackageSpec {
   document_types : Array[DocumentType]
   macos_minimum_system_version : String?
   nsis_install_mode : NsisInstallMode
+  nsis_languages : Array[String]
+  nsis_include : String?
   sign : Bool
   notarize : Bool
 }
@@ -325,6 +327,8 @@ pub fn PackageSpec::PackageSpec(
   document_types~ : Array[DocumentType] = [],
   macos_minimum_system_version? : String,
   nsis_install_mode~ : NsisInstallMode = CurrentUser,
+  nsis_languages~ : Array[String] = [],
+  nsis_include? : String,
   sign~ : Bool = false,
   notarize~ : Bool = false,
 ) -> PackageSpec {
@@ -342,6 +346,8 @@ pub fn PackageSpec::PackageSpec(
     document_types,
     macos_minimum_system_version,
     nsis_install_mode,
+    nsis_languages: nsis_languages.copy(),
+    nsis_include,
     sign: sign || notarize,
     notarize,
   }

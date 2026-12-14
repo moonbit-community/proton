@@ -126,6 +126,8 @@ pub(all) struct PackageConfig {
   output : String
   minimum_system_version : String?
   nsis_install_mode : String?
+  nsis_languages : Array[String]
+  nsis_include : String?
 }
 
 ///|
@@ -149,6 +151,8 @@ pub fn PackageConfig::PackageConfig(
   output~ : String = "dist",
   minimum_system_version~ : String? = None,
   nsis_install_mode~ : String? = None,
+  nsis_languages~ : Array[String] = [],
+  nsis_include~ : String? = None,
 ) -> PackageConfig {
   {
     product_name,
@@ -164,6 +168,8 @@ pub fn PackageConfig::PackageConfig(
     output,
     minimum_system_version,
     nsis_install_mode,
+    nsis_languages: nsis_languages.copy(),
+    nsis_include,
   }
 }
 
