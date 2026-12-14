@@ -329,15 +329,25 @@ jobs:
           if (-not (Test-Path -LiteralPath (Join-Path $installTarget "hook-postinstall.txt"))) {
             throw "NSIS post-install hook did not execute"
           }
+          $freshPrevBase = Join-Path $env:RUNNER_TEMP "proton-nsis-fresh-prev"
+          $freshPrevDir = "$freshPrevBase.proton-previous"
+          New-Item -ItemType Directory -Path $freshPrevDir -Force | Out-Null
+          $freshPrevUninstall = Join-Path $freshPrevDir "Uninstall.exe"
+          Copy-Item -LiteralPath $pingExe -Destination $freshPrevUninstall -Force
+          $freshPrevRun = Start-Process -FilePath $unicodeInstaller -ArgumentList "/S /D=$freshPrevBase" -Wait -PassThru
+          if ($freshPrevRun.ExitCode -eq 0 -or -not (Test-Path -LiteralPath $freshPrevUninstall)) {
+            throw "NSIS install accepted or deleted an unrelated unmarked .proton-previous beside an unowned directory"
+          }
           $foreignPrevDir = "$installTarget.proton-previous"
           New-Item -ItemType Directory -Path $foreignPrevDir -Force | Out-Null
           $foreignPrevUninstall = Join-Path $foreignPrevDir "Uninstall.exe"
           Copy-Item -LiteralPath $pingExe -Destination $foreignPrevUninstall -Force
           $foreignPrevRun = Start-Process -FilePath $unicodeInstaller -ArgumentList "/S /D=$installTarget" -Wait -PassThru
-          if ($foreignPrevRun.ExitCode -eq 0 -or -not (Test-Path -LiteralPath $foreignPrevUninstall)) {
-            throw "NSIS reinstall deleted an unrelated unmarked .proton-previous directory containing a foreign Uninstall.exe"
+          $preservedForeignPrev = "$installTarget.proton-previous.preserved"
+          if ($foreignPrevRun.ExitCode -ne 0 -or -not (Test-Path -LiteralPath (Join-Path $preservedForeignPrev "Uninstall.exe"))) {
+            throw "NSIS reinstall beside an owned installation failed or did not preserve an unrecognized .proton-previous directory"
           }
-          Remove-Item -LiteralPath $foreignPrevDir -Recurse -Force
+          Remove-Item -LiteralPath $preservedForeignPrev -Recurse -Force
           Copy-Item -LiteralPath $pingExe -Destination (Join-Path $installTarget "cef_process.exe") -Force
           $installedApp = $null
           $installedHelper = $null
@@ -407,6 +417,77 @@ jobs:
             $legacyUninstall = Start-Process -FilePath $newUninstallerCopy -ArgumentList "/S _?=$legacyInstallDir" -Wait -PassThru
             if ($legacyUninstall.ExitCode -ne 0 -or (Test-Path -LiteralPath (Join-Path $legacyInstallDir "app.exe")) -or (Test-Path -LiteralPath "$legacyInstallDir.proton-previous")) {
               throw "Uninstalling renamed legacy-upgraded installation failed ($($legacyUninstall.ExitCode))"
+            }
+            # Cover pre-marker A -> pre-marker B -> marker-aware B (and interrupted temp marker cleanup):
+            # `.proton-previous` still carries A's PE ProductName while `$INSTDIR` and registry carry B.
+            $abInstallDir = Join-Path $env:RUNNER_TEMP "proton-nsis-premarker-ab"
+            $legacyBScript = Join-Path $legacyStubRoot "legacy-b.nsi"
+            @(
+              'Unicode true'
+              'Name "开放探索"'
+              "OutFile `"$(Join-Path $legacyStubRoot 'legacy-b-setup.exe')`""
+              'RequestExecutionLevel user'
+              "InstallDir `"$abInstallDir`""
+              'VIProductVersion "0.9.5.0"'
+              'VIAddVersionKey "ProductName" "开放探索"'
+              'VIAddVersionKey "FileVersion" "0.9.5"'
+              'VIAddVersionKey "ProductVersion" "0.9.5"'
+              'VIAddVersionKey "FileDescription" "开放探索 Setup"'
+              'Section "Install"'
+              '  SetShellVarContext current'
+              '  RMDir /r "$INSTDIR.proton-next"'
+              '  SetOutPath "$INSTDIR.proton-next"'
+              "  File `"$pingExe`""
+              '  WriteUninstaller "$INSTDIR.proton-next\Uninstall.exe"'
+              '  SetOutPath "$TEMP"'
+              '  RMDir /r "$INSTDIR.proton-previous"'
+              '  Rename "$INSTDIR" "$INSTDIR.proton-previous"'
+              '  Rename "$INSTDIR.proton-next" "$INSTDIR"'
+              '  WriteRegStr HKCU "Software\dev.proton.open-seek" "InstallDir" "$INSTDIR"'
+              '  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\dev.proton.open-seek" "DisplayName" "开放探索"'
+              '  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\dev.proton.open-seek" "InstallLocation" "$INSTDIR"'
+              'SectionEnd'
+              'Section "Uninstall"'
+              'SectionEnd'
+            ) -join "`n" | Set-Content -Encoding utf8NoBOM $legacyBScript
+            & makensis /V2 /INPUTCHARSET UTF8 /OUTPUTCHARSET UTF8 $legacyBScript
+            if ($LASTEXITCODE -ne 0) {
+              throw "Failed to compile legacy B NSIS fixture"
+            }
+            $abStepA = Start-Process -FilePath (Join-Path $legacyStubRoot "legacy-setup.exe") -ArgumentList "/S /D=$abInstallDir" -Wait -PassThru
+            if ($abStepA.ExitCode -ne 0) {
+              throw "Pre-marker A install failed ($($abStepA.ExitCode))"
+            }
+            [System.IO.File]::WriteAllText((Join-Path $abInstallDir "release-a-sentinel.txt"), "release-a", [System.Text.UTF8Encoding]::new($false))
+            $abStepB = Start-Process -FilePath (Join-Path $legacyStubRoot "legacy-b-setup.exe") -ArgumentList "/S /D=$abInstallDir" -Wait -PassThru
+            if ($abStepB.ExitCode -ne 0) {
+              throw "Pre-marker B upgrade failed ($($abStepB.ExitCode))"
+            }
+            # Simulate an interrupted temp marker file left beside the unmarked legacy B tree.
+            [System.IO.File]::WriteAllText("$abInstallDir.proton-next.marker", "dev.proton", [System.Text.UTF8Encoding]::new($false))
+            $abStepMarkerB = Start-Process -FilePath $unicodeInstaller -ArgumentList "/S /D=$abInstallDir" -Wait -PassThru
+            if ($abStepMarkerB.ExitCode -ne 0) {
+              throw "Marker-aware B upgrade after pre-marker A -> B rename failed ($($abStepMarkerB.ExitCode))"
+            }
+            $preservedABackup = "$abInstallDir.proton-previous.preserved"
+            if (-not (Test-Path -LiteralPath (Join-Path $preservedABackup "release-a-sentinel.txt")) -or -not (Test-Path -LiteralPath (Join-Path $preservedABackup "Uninstall.exe"))) {
+              throw "Pre-marker A backup was not preserved at $preservedABackup"
+            }
+            $abPrevMarker = Join-Path "$abInstallDir.proton-previous" ".proton-install"
+            if (-not (Test-Path -LiteralPath $abPrevMarker) -or ((Get-Content -LiteralPath $abPrevMarker -Raw).Trim() -cne "dev.proton.open-seek")) {
+              throw "Pre-marker B backup was not atomically stamped with .proton-install"
+            }
+            if (Test-Path -LiteralPath "$abInstallDir.proton-next.marker") {
+              throw "Temporary marker file $abInstallDir.proton-next.marker was not cleaned up"
+            }
+            $abUninstallerCopy = Join-Path $legacyStubRoot "run-ab-uninstall.exe"
+            Copy-Item -LiteralPath (Join-Path $abInstallDir "Uninstall.exe") -Destination $abUninstallerCopy -Force
+            $abUninstall = Start-Process -FilePath $abUninstallerCopy -ArgumentList "/S _?=$abInstallDir" -Wait -PassThru
+            if ($abUninstall.ExitCode -ne 0 -or (Test-Path -LiteralPath (Join-Path $abInstallDir "app.exe")) -or (Test-Path -LiteralPath "$abInstallDir.proton-previous")) {
+              throw "Uninstalling after A -> B -> marker-aware B sequence failed ($($abUninstall.ExitCode))"
+            }
+            if (-not (Test-Path -LiteralPath (Join-Path $preservedABackup "release-a-sentinel.txt"))) {
+              throw "Uninstaller deleted the preserved unrecognized A backup"
             }
           }
           finally {

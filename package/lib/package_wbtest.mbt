@@ -317,14 +317,21 @@ test "NSIS staging transaction leaves the working directory before moving or rem
       #|  ${EndIf}
       #|  ; Expand the complete release beside the installed tree before moving
       #|  ; either one. A failed extraction therefore leaves the old app intact.
+      #|  StrCpy $ProtonPreservedPrevious ""
       #|  RMDir /r "$INSTDIR.proton-next"
       #|  SetOutPath "$INSTDIR.proton-next"
       #|  ClearErrors
-      #|  FileOpen $0 "$INSTDIR.proton-next\.proton-install" w
+      #|  FileOpen $0 "$INSTDIR.proton-next\.proton-install.tmp" w
       #|  IfErrors install_failed
       #|  FileWrite $0 "dev.proton.demo"
       #|  FileClose $0
       #|  IfErrors install_failed
+      #|  StrCpy $R0 "$INSTDIR.proton-next\.proton-install.tmp"
+      #|  StrCpy $R1 "$INSTDIR.proton-next\.proton-install"
+      #|  System::Call 'kernel32::MoveFileExW(w R0, w R1, i 9) i .r0'
+      #|  ${If} $0 == 0
+      #|    Goto install_failed
+      #|  ${EndIf}
       #|  ClearErrors
       #|  File /r "C:\stage\Demo App\*.*"
       #|  IfErrors install_failed
@@ -334,63 +341,124 @@ test "NSIS staging transaction leaves the working directory before moving or rem
       #|  ; SetOutPath also changes the working directory, which Windows locks.
       #|  SetOutPath "$TEMP"
       #|
-      #|  ; Reaching a later update proves the current tree started successfully,
-      #|  ; so its predecessor is no longer needed as the recovery copy.
-      #|  RMDir /r "$INSTDIR.proton-previous"
-      #|  IfFileExists "$INSTDIR\*.*" 0 promote_update
-      #|  ; Automatic updates wait for orderly shutdown. The creation time avoids
-      #|  ; waiting on a reused PID. Older Proton releases supplied only the PID.
-      #|  ${If} $ProtonUpdate == "1"
-      #|    System::Call 'kernel32::OpenProcess(i 0x101000, i 0, i $ProtonUpdatePid) p .r0 ?e'
-      #|    Pop $1
-      #|    ${If} $0 == 0
-      #|      ${If} $1 != 87
-      #|        Abort "Could not wait for the application to exit (error $1)."
-      #|      ${EndIf}
-      #|    ${Else}
-      #|      ${If} $ProtonUpdateCreated != ""
-      #|        System::Call 'kernel32::GetProcessTimes(p r0, *l .r2, *l .r3, *l .r4, *l .r5) i .r1'
-      #|        ${If} $1 == 0
-      #|          System::Call 'kernel32::CloseHandle(p r0)'
-      #|          Abort "Could not identify the application process."
+      #|  ${If} $ProtonTargetOwned == 1
+      #|    ; Automatic updates wait for orderly shutdown. The creation time avoids
+      #|    ; waiting on a reused PID. Older Proton releases supplied only the PID.
+      #|    ${If} $ProtonUpdate == "1"
+      #|      System::Call 'kernel32::OpenProcess(i 0x101000, i 0, i $ProtonUpdatePid) p .r0 ?e'
+      #|      Pop $1
+      #|      ${If} $0 == 0
+      #|        ${If} $1 != 87
+      #|          Abort "Could not wait for the application to exit (error $1)."
       #|        ${EndIf}
       #|      ${Else}
-      #|        StrCpy $2 $ProtonUpdateCreated
+      #|        ${If} $ProtonUpdateCreated != ""
+      #|          System::Call 'kernel32::GetProcessTimes(p r0, *l .r2, *l .r3, *l .r4, *l .r5) i .r1'
+      #|          ${If} $1 == 0
+      #|            System::Call 'kernel32::CloseHandle(p r0)'
+      #|            Abort "Could not identify the application process."
+      #|          ${EndIf}
+      #|        ${Else}
+      #|          StrCpy $2 $ProtonUpdateCreated
+      #|        ${EndIf}
+      #|        ${If} $2 == $ProtonUpdateCreated
+      #|          System::Call 'kernel32::WaitForSingleObject(p r0, i -1) i .r1'
+      #|        ${Else}
+      #|          ; The original process has exited and its PID was reused.
+      #|          StrCpy $1 0
+      #|        ${EndIf}
+      #|        System::Call 'kernel32::CloseHandle(p r0)'
+      #|        ${If} $1 != 0
+      #|          Abort "Could not wait for the application to exit."
+      #|        ${EndIf}
       #|      ${EndIf}
-      #|      ${If} $2 == $ProtonUpdateCreated
-      #|        System::Call 'kernel32::WaitForSingleObject(p r0, i -1) i .r1'
-      #|      ${Else}
-      #|        ; The original process has exited and its PID was reused.
-      #|        StrCpy $1 0
+      #|    ${Else}
+      #|      Call ProtonStopInstalledProcesses
+      #|    ${EndIf}
+      #|    ; Write and close the marker in a sibling temporary file on the same
+      #|    ; volume, then atomically rename it into the verified legacy tree so an
+      #|    ; interrupted write never leaves a partial marker in `$INSTDIR`.
+      #|    !insertmacro ProtonInspectMarker "$INSTDIR" $6
+      #|    ${If} $6 == 0
+      #|      Delete "$INSTDIR.proton-next.marker"
+      #|      ClearErrors
+      #|      FileOpen $0 "$INSTDIR.proton-next.marker" w
+      #|      IfErrors install_failed
+      #|      FileWrite $0 "dev.proton.demo"
+      #|      FileClose $0
+      #|      IfErrors install_failed
+      #|      StrCpy $R0 "$INSTDIR.proton-next.marker"
+      #|      StrCpy $R1 "$INSTDIR\.proton-install"
+      #|      System::Call 'kernel32::MoveFileExW(w R0, w R1, i 9) i .r0'
+      #|      ${If} $0 == 0
+      #|        Goto install_failed
       #|      ${EndIf}
-      #|      System::Call 'kernel32::CloseHandle(p r0)'
-      #|      ${If} $1 != 0
-      #|        Abort "Could not wait for the application to exit."
+      #|    ${ElseIf} $6 != 1
+      #|      Goto install_failed
+      #|    ${EndIf}
+      #|  ${EndIf}
+      #|
+      #|  ; Reaching a later update proves the current tree started successfully,
+      #|  ; so a verified predecessor is no longer needed as the recovery copy.
+      #|  ; An unrecognized `.proton-previous` beside a verified installation is
+      #|  ; moved aside instead of deleted so pre-marker renames survive intact.
+      #|  ${If} $ProtonPreviousAction == 1
+      #|    RMDir /r "$INSTDIR.proton-previous"
+      #|  ${ElseIf} $ProtonPreviousAction == 2
+      #|    StrCpy $R0 "$INSTDIR.proton-previous.preserved"
+      #|    System::Call 'kernel32::GetFileAttributesW(w R0) i .r0 ?e'
+      #|    Pop $1
+      #|    ${If} $0 != -1
+      #|    ${OrIf} $1 != 2
+      #|      StrCpy $2 1
+      #|      ${While} $2 <= 1000
+      #|        StrCpy $R0 "$INSTDIR.proton-previous.preserved-$2"
+      #|        System::Call 'kernel32::GetFileAttributesW(w R0) i .r0 ?e'
+      #|        Pop $1
+      #|        ${If} $0 == -1
+      #|        ${AndIf} $1 == 2
+      #|          ${Break}
+      #|        ${EndIf}
+      #|        IntOp $2 $2 + 1
+      #|      ${EndWhile}
+      #|      ${If} $2 > 1000
+      #|        Goto install_failed
       #|      ${EndIf}
       #|    ${EndIf}
-      #|  ${Else}
-      #|    Call ProtonStopInstalledProcesses
-      #|  ${EndIf}
-      #|  !insertmacro ProtonInspectMarker "$INSTDIR" $6
-      #|  ${If} $6 == 0
       #|    ClearErrors
-      #|    FileOpen $0 "$INSTDIR\.proton-install" w
+      #|    Rename "$INSTDIR.proton-previous" $R0
       #|    IfErrors install_failed
-      #|    FileWrite $0 "dev.proton.demo"
-      #|    FileClose $0
-      #|    IfErrors install_failed
+      #|    StrCpy $ProtonPreservedPrevious $R0
       #|  ${EndIf}
-      #|  ClearErrors
-      #|  Rename "$INSTDIR" "$INSTDIR.proton-previous"
-      #|  IfErrors install_failed
-      #|promote_update:
+      #|
+      #|  ${If} $ProtonTargetOwned == 1
+      #|    ClearErrors
+      #|    Rename "$INSTDIR" "$INSTDIR.proton-previous"
+      #|    IfErrors restore_preserved_previous
+      #|  ${Else}
+      #|    RMDir "$INSTDIR"
+      #|    ClearErrors
+      #|  ${EndIf}
       #|  ClearErrors
       #|  Rename "$INSTDIR.proton-next" "$INSTDIR"
       #|  IfErrors 0 install_complete
-      #|  Rename "$INSTDIR.proton-previous" "$INSTDIR"
+      #|  ${If} $ProtonTargetOwned == 1
+      #|    Rename "$INSTDIR.proton-previous" "$INSTDIR"
+      #|  ${EndIf}
+      #|  ${If} $ProtonPreservedPrevious != ""
+      #|    Rename $ProtonPreservedPrevious "$INSTDIR.proton-previous"
+      #|  ${EndIf}
+      #|  SetOutPath "$TEMP"
+      #|  Delete "$INSTDIR.proton-next.marker"
+      #|  RMDir /r "$INSTDIR.proton-next"
       #|  Abort "The new installation could not be moved into place."
+      #|restore_preserved_previous:
+      #|  ${If} $ProtonPreservedPrevious != ""
+      #|    Rename $ProtonPreservedPrevious "$INSTDIR.proton-previous"
+      #|  ${EndIf}
       #|install_failed:
       #|  SetOutPath "$TEMP"
+      #|  Delete "$INSTDIR.proton-next.marker"
       #|  RMDir /r "$INSTDIR.proton-next"
       #|  Abort "The update could not be installed."
       #|install_complete:

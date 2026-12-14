@@ -428,32 +428,36 @@ fn windows_directory_safety_script(plan : PackageSpec) -> String {
     #|        !insertmacro ProtonInspectDirectoryEntries "${SiblingPath}" $4 $5
     #|        ${If} $5 == 0
     #|          StrCpy $ProtonDirStatus 2
-    #|        ${ElseIf} $4 != 0
+    #|        ${ElseIf} $4 == 0
+    #|          !if "${AllowLegacyBackup}" == "1"
+    #|            StrCpy $ProtonPreviousAction 1
+    #|          !endif
+    #|        ${Else}
     #|          !insertmacro ProtonInspectMarker "${SiblingPath}" $6
     #|          ${If} $6 == 1
-    #|            ; Matching .proton-install marker.
+    #|            !if "${AllowLegacyBackup}" == "1"
+    #|              StrCpy $ProtonPreviousAction 1
+    #|            !endif
     #|          ${Else}
     #|            !if "${AllowLegacyBackup}" == "1"
-    #|              ${If} $6 == 0
-    #|              ${AndIf} $ProtonTargetOwned == 1
-    $|                ReadRegStr $3 SHCTX "\{reg_key}" "InstallDir"
-    #|                !insertmacro ProtonNormalizePath $3 $R4 $R5
-    #|                ${If} $R5 != 0
-    #|                ${AndIf} $R4 == $INSTDIR
-    $|                  ReadRegStr $3 SHCTX "\{uninstall_reg_key}" "InstallLocation"
+    #|              ${If} $ProtonTargetOwned == 1
+    #|                StrCpy $ProtonPreviousAction 2
+    #|                ${If} $6 == 0
+    $|                  ReadRegStr $3 SHCTX "\{reg_key}" "InstallDir"
     #|                  !insertmacro ProtonNormalizePath $3 $R4 $R5
     #|                  ${If} $R5 != 0
     #|                  ${AndIf} $R4 == $INSTDIR
-    $|                    ReadRegStr $5 SHCTX "\{uninstall_reg_key}" "DisplayName"
-    #|                    !insertmacro ProtonVerifyLegacyUninstaller "${SiblingPath}\Uninstall.exe" $5 $7
-    #|                    ${If} $7 == 0
-    #|                      StrCpy $ProtonDirStatus 2
+    $|                    ReadRegStr $3 SHCTX "\{uninstall_reg_key}" "InstallLocation"
+    #|                    !insertmacro ProtonNormalizePath $3 $R4 $R5
+    #|                    ${If} $R5 != 0
+    #|                    ${AndIf} $R4 == $INSTDIR
+    $|                      ReadRegStr $5 SHCTX "\{uninstall_reg_key}" "DisplayName"
+    #|                      !insertmacro ProtonVerifyLegacyUninstaller "${SiblingPath}\Uninstall.exe" $5 $7
+    #|                      ${If} $7 == 1
+    #|                        StrCpy $ProtonPreviousAction 1
+    #|                      ${EndIf}
     #|                    ${EndIf}
-    #|                  ${Else}
-    #|                    StrCpy $ProtonDirStatus 2
     #|                  ${EndIf}
-    #|                ${Else}
-    #|                  StrCpy $ProtonDirStatus 2
     #|                ${EndIf}
     #|              ${Else}
     #|                StrCpy $ProtonDirStatus 2
@@ -471,6 +475,7 @@ fn windows_directory_safety_script(plan : PackageSpec) -> String {
     #|!macro ProtonValidateTargetDir IsUninstall
     #|  StrCpy $ProtonDirStatus 0
     #|  StrCpy $ProtonTargetOwned 0
+    #|  StrCpy $ProtonPreviousAction 0
     #|  !insertmacro ProtonNormalizePath $INSTDIR $R1 $R2
     #|  ${If} $R2 == 0
     #|    StrCpy $ProtonDirStatus 1
@@ -551,6 +556,22 @@ fn windows_directory_safety_script(plan : PackageSpec) -> String {
     #|  ${EndIf}
     #|  !insertmacro ProtonCheckSiblingTree "$INSTDIR.proton-next" 0
     #|  !insertmacro ProtonCheckSiblingTree "$INSTDIR.proton-previous" 1
+    #|  ${If} $ProtonDirStatus == 0
+    #|    StrCpy $R0 "$INSTDIR.proton-next.marker"
+    #|    System::Call 'kernel32::GetFileAttributesW(w R0) i .r0 ?e'
+    #|    Pop $1
+    #|    ${If} $0 == -1
+    #|      ${If} $1 != 2
+    #|      ${AndIf} $1 != 3
+    #|        StrCpy $ProtonDirStatus 2
+    #|      ${EndIf}
+    #|    ${Else}
+    #|      IntOp $1 $0 & 0x410
+    #|      ${If} $1 != 0
+    #|        StrCpy $ProtonDirStatus 2
+    #|      ${EndIf}
+    #|    ${EndIf}
+    #|  ${EndIf}
     #|!macroend
     #|
     #|Function ProtonValidateInstallDir
@@ -826,6 +847,8 @@ fn windows_installer_script(
     #|Var ProtonInstanceLock
     #|Var ProtonDirStatus
     #|Var ProtonTargetOwned
+    #|Var ProtonPreviousAction
+    #|Var ProtonPreservedPrevious
     #|Var ProtonRunningCount
     #|Var ProtonSentClose
     #|
@@ -944,14 +967,21 @@ fn windows_installer_script(
   builder <+
     #|  ; Expand the complete release beside the installed tree before moving
     #|  ; either one. A failed extraction therefore leaves the old app intact.
+    #|  StrCpy $ProtonPreservedPrevious ""
     #|  RMDir /r "$INSTDIR.proton-next"
     #|  SetOutPath "$INSTDIR.proton-next"
     #|  ClearErrors
-    $|  FileOpen $0 "$INSTDIR.proton-next\{'\\'}\{windows_install_marker_file}" w
+    $|  FileOpen $0 "$INSTDIR.proton-next\{'\\'}\{windows_install_marker_file}.tmp" w
     #|  IfErrors install_failed
     $|  FileWrite $0 "\{identifier}"
     #|  FileClose $0
     #|  IfErrors install_failed
+    $|  StrCpy $R0 "$INSTDIR.proton-next\{'\\'}\{windows_install_marker_file}.tmp"
+    $|  StrCpy $R1 "$INSTDIR.proton-next\{'\\'}\{windows_install_marker_file}"
+    #|  System::Call 'kernel32::MoveFileExW(w R0, w R1, i 9) i .r0'
+    #|  ${If} $0 == 0
+    #|    Goto install_failed
+    #|  ${EndIf}
     #|  ClearErrors
     $|  File /r "\{windows_installer_compile_quote(source)}\{'\\'}*.*"
     #|  IfErrors install_failed
@@ -961,67 +991,128 @@ fn windows_installer_script(
     #|  ; SetOutPath also changes the working directory, which Windows locks.
     #|  SetOutPath "$TEMP"
     #|
+    #|  ${If} $ProtonTargetOwned == 1
+    #|    ; Automatic updates wait for orderly shutdown. The creation time avoids
+    #|    ; waiting on a reused PID. Older Proton releases supplied only the PID.
+    #|    ${If} $ProtonUpdate == "1"
+    #|      System::Call 'kernel32::OpenProcess(i 0x101000, i 0, i $ProtonUpdatePid) p .r0 ?e'
+    #|      Pop $1
+    #|      ${If} $0 == 0
+    #|        ${If} $1 != 87
+    #|          Abort "Could not wait for the application to exit (error $1)."
+    #|        ${EndIf}
+    #|      ${Else}
+    #|        ${If} $ProtonUpdateCreated != ""
+    #|          System::Call 'kernel32::GetProcessTimes(p r0, *l .r2, *l .r3, *l .r4, *l .r5) i .r1'
+    #|          ${If} $1 == 0
+    #|            System::Call 'kernel32::CloseHandle(p r0)'
+    #|            Abort "Could not identify the application process."
+    #|          ${EndIf}
+    #|        ${Else}
+    #|          StrCpy $2 $ProtonUpdateCreated
+    #|        ${EndIf}
+    #|        ${If} $2 == $ProtonUpdateCreated
+    #|          System::Call 'kernel32::WaitForSingleObject(p r0, i -1) i .r1'
+    #|        ${Else}
+    #|          ; The original process has exited and its PID was reused.
+    #|          StrCpy $1 0
+    #|        ${EndIf}
+    #|        System::Call 'kernel32::CloseHandle(p r0)'
+    #|        ${If} $1 != 0
+    #|          Abort "Could not wait for the application to exit."
+    #|        ${EndIf}
+    #|      ${EndIf}
+    #|    ${Else}
+    #|      Call ProtonStopInstalledProcesses
+    #|    ${EndIf}
+    #|    ; Write and close the marker in a sibling temporary file on the same
+    #|    ; volume, then atomically rename it into the verified legacy tree so an
+    #|    ; interrupted write never leaves a partial marker in `$INSTDIR`.
+    #|    !insertmacro ProtonInspectMarker "$INSTDIR" $6
+    #|    ${If} $6 == 0
+    #|      Delete "$INSTDIR.proton-next.marker"
+    #|      ClearErrors
+    #|      FileOpen $0 "$INSTDIR.proton-next.marker" w
+    #|      IfErrors install_failed
+    $|      FileWrite $0 "\{identifier}"
+    #|      FileClose $0
+    #|      IfErrors install_failed
+    #|      StrCpy $R0 "$INSTDIR.proton-next.marker"
+    $|      StrCpy $R1 "$INSTDIR\{'\\'}\{windows_install_marker_file}"
+    #|      System::Call 'kernel32::MoveFileExW(w R0, w R1, i 9) i .r0'
+    #|      ${If} $0 == 0
+    #|        Goto install_failed
+    #|      ${EndIf}
+    #|    ${ElseIf} $6 != 1
+    #|      Goto install_failed
+    #|    ${EndIf}
+    #|  ${EndIf}
+    #|
     #|  ; Reaching a later update proves the current tree started successfully,
-    #|  ; so its predecessor is no longer needed as the recovery copy.
-    #|  RMDir /r "$INSTDIR.proton-previous"
-    #|  IfFileExists "$INSTDIR\*.*" 0 promote_update
-    $|  ; Automatic updates wait for orderly shutdown. The creation time avoids
-    $|  ; waiting on a reused PID. Older Proton releases supplied only the PID.
-    $|  ${If} $ProtonUpdate == "1"
-    $|    System::Call 'kernel32::OpenProcess(i 0x101000, i 0, i $ProtonUpdatePid) p .r0 ?e'
-    $|    Pop $1
-    $|    ${If} $0 == 0
-    $|      ${If} $1 != 87
-    $|        Abort "Could not wait for the application to exit (error $1)."
-    $|      ${EndIf}
-    $|    ${Else}
-    $|      ${If} $ProtonUpdateCreated != ""
-    $|        System::Call 'kernel32::GetProcessTimes(p r0, *l .r2, *l .r3, *l .r4, *l .r5) i .r1'
-    $|        ${If} $1 == 0
-    $|          System::Call 'kernel32::CloseHandle(p r0)'
-    $|          Abort "Could not identify the application process."
-    $|        ${EndIf}
-    $|      ${Else}
-    $|        StrCpy $2 $ProtonUpdateCreated
-    $|      ${EndIf}
-    $|      ${If} $2 == $ProtonUpdateCreated
-    $|        System::Call 'kernel32::WaitForSingleObject(p r0, i -1) i .r1'
-    $|      ${Else}
-    $|        ; The original process has exited and its PID was reused.
-    $|        StrCpy $1 0
-    $|      ${EndIf}
-    $|      System::Call 'kernel32::CloseHandle(p r0)'
-    $|      ${If} $1 != 0
-    $|        Abort "Could not wait for the application to exit."
-    $|      ${EndIf}
-    $|    ${EndIf}
-    $|  ${Else}
-    $|    Call ProtonStopInstalledProcesses
-    $|  ${EndIf}
-    $|  !insertmacro ProtonInspectMarker "$INSTDIR" $6
-    $|  ${If} $6 == 0
-    $|    ClearErrors
-    $|    FileOpen $0 "$INSTDIR\{'\\'}\{windows_install_marker_file}" w
-    $|    IfErrors install_failed
-    $|    FileWrite $0 "\{identifier}"
-    $|    FileClose $0
-    $|    IfErrors install_failed
-    $|  ${EndIf}
-    $|  ClearErrors
-    $|  Rename "$INSTDIR" "$INSTDIR.proton-previous"
-    $|  IfErrors install_failed
-    $|promote_update:
-    $|  ClearErrors
-    $|  Rename "$INSTDIR.proton-next" "$INSTDIR"
-    $|  IfErrors 0 install_complete
-    $|  Rename "$INSTDIR.proton-previous" "$INSTDIR"
-    $|  Abort "The new installation could not be moved into place."
-    $|install_failed:
-    $|  SetOutPath "$TEMP"
-    $|  RMDir /r "$INSTDIR.proton-next"
-    $|  Abort "The update could not be installed."
-    $|install_complete:
-    $|  SetOutPath "$INSTDIR"
+    #|  ; so a verified predecessor is no longer needed as the recovery copy.
+    #|  ; An unrecognized `.proton-previous` beside a verified installation is
+    #|  ; moved aside instead of deleted so pre-marker renames survive intact.
+    #|  ${If} $ProtonPreviousAction == 1
+    #|    RMDir /r "$INSTDIR.proton-previous"
+    #|  ${ElseIf} $ProtonPreviousAction == 2
+    #|    StrCpy $R0 "$INSTDIR.proton-previous.preserved"
+    #|    System::Call 'kernel32::GetFileAttributesW(w R0) i .r0 ?e'
+    #|    Pop $1
+    #|    ${If} $0 != -1
+    #|    ${OrIf} $1 != 2
+    #|      StrCpy $2 1
+    #|      ${While} $2 <= 1000
+    #|        StrCpy $R0 "$INSTDIR.proton-previous.preserved-$2"
+    #|        System::Call 'kernel32::GetFileAttributesW(w R0) i .r0 ?e'
+    #|        Pop $1
+    #|        ${If} $0 == -1
+    #|        ${AndIf} $1 == 2
+    #|          ${Break}
+    #|        ${EndIf}
+    #|        IntOp $2 $2 + 1
+    #|      ${EndWhile}
+    #|      ${If} $2 > 1000
+    #|        Goto install_failed
+    #|      ${EndIf}
+    #|    ${EndIf}
+    #|    ClearErrors
+    #|    Rename "$INSTDIR.proton-previous" $R0
+    #|    IfErrors install_failed
+    #|    StrCpy $ProtonPreservedPrevious $R0
+    #|  ${EndIf}
+    #|
+    #|  ${If} $ProtonTargetOwned == 1
+    #|    ClearErrors
+    #|    Rename "$INSTDIR" "$INSTDIR.proton-previous"
+    #|    IfErrors restore_preserved_previous
+    #|  ${Else}
+    #|    RMDir "$INSTDIR"
+    #|    ClearErrors
+    #|  ${EndIf}
+    #|  ClearErrors
+    #|  Rename "$INSTDIR.proton-next" "$INSTDIR"
+    #|  IfErrors 0 install_complete
+    #|  ${If} $ProtonTargetOwned == 1
+    #|    Rename "$INSTDIR.proton-previous" "$INSTDIR"
+    #|  ${EndIf}
+    #|  ${If} $ProtonPreservedPrevious != ""
+    #|    Rename $ProtonPreservedPrevious "$INSTDIR.proton-previous"
+    #|  ${EndIf}
+    #|  SetOutPath "$TEMP"
+    #|  Delete "$INSTDIR.proton-next.marker"
+    #|  RMDir /r "$INSTDIR.proton-next"
+    #|  Abort "The new installation could not be moved into place."
+    #|restore_preserved_previous:
+    #|  ${If} $ProtonPreservedPrevious != ""
+    #|    Rename $ProtonPreservedPrevious "$INSTDIR.proton-previous"
+    #|  ${EndIf}
+    #|install_failed:
+    #|  SetOutPath "$TEMP"
+    #|  Delete "$INSTDIR.proton-next.marker"
+    #|  RMDir /r "$INSTDIR.proton-next"
+    #|  Abort "The update could not be installed."
+    #|install_complete:
+    #|  SetOutPath "$INSTDIR"
     $|
     $|  WriteRegStr SHCTX "\{windows_installer_quote(windows_installer_registry_key(plan))}" "InstallDir" "$INSTDIR"
     $|  WriteRegStr SHCTX "\{windows_installer_quote(windows_installer_registry_key(plan))}" "Version" "\{windows_installer_quote(plan.version)}"
@@ -1084,7 +1175,10 @@ fn windows_installer_script(
     $|  ${EndIf}
     $|desktop_done:
     $|  RMDir /r "$INSTDIR"
-    $|  RMDir /r "$INSTDIR.proton-previous"
+    $|  ${If} $ProtonPreviousAction == 1
+    $|    RMDir /r "$INSTDIR.proton-previous"
+    $|  ${EndIf}
+    $|  Delete "$INSTDIR.proton-next.marker"
     $|  RMDir /r "$INSTDIR.proton-next"
     $|  DeleteRegKey SHCTX "\{windows_installer_quote(windows_installer_registry_key(plan))}"
     $|  DeleteRegKey SHCTX "\{windows_installer_quote(windows_uninstall_registry_key(plan))}"

@@ -57,6 +57,8 @@ test "NSIS installation scopes wire permissions contexts directory guards and pa
       #|Var ProtonInstanceLock
       #|Var ProtonDirStatus
       #|Var ProtonTargetOwned
+      #|Var ProtonPreviousAction
+      #|Var ProtonPreservedPrevious
       #|Var ProtonRunningCount
       #|Var ProtonSentClose
       #|Name "Demo App"
