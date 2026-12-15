@@ -1,8 +1,6 @@
 # Environment requirements
 
-This book covers Proton 0.12.0. See the [release notes](../release-notes/releases.md) for changes and migration instructions.
-
-Proton 0.12.0 supports the following host build environments. Native builds and packages target the host operating system; cross-compilation is not provided by the Proton CLI.
+Proton supports the following host build environments. Native builds and packages target the host operating system; cross-compilation is not provided by the Proton CLI.
 
 | Platform | Architecture | Build requirements |
 | --- | --- | --- |
@@ -27,7 +25,7 @@ NSIS is required only for NSIS output. Signing identities and notarization crede
 
 Use the MoonBit `latest` toolchain with bundled `moonbitlang/core/async` and support for `.mbtx` prebuild scripts. Check the installed toolchain with `moon version --all`.
 
-MoonBit's binary directory must be on PATH. Minimal applications with inline HTML do not require Warren or Node.js. `moonx`'s deprecated native mode is not required by the documented frontend commands.
+MoonBit's binary directory must be on PATH. Minimal applications with inline HTML do not require Warren or Node.js.
 
 ## Automatic preparation
 

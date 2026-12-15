@@ -1,8 +1,6 @@
 # 运行环境要求
 
-本书面向 Proton 0.12.0。版本变更和迁移步骤见[发布说明](../release-notes/releases.md)。
-
-Proton 0.12.0 支持以下宿主构建环境。原生构建与打包面向当前操作系统，Proton CLI 不提供跨操作系统交叉编译流程。
+Proton 支持以下宿主构建环境。原生构建与打包面向当前操作系统，Proton CLI 不提供跨操作系统交叉编译流程。
 
 | 平台 | 架构 | 构建要求 |
 | --- | --- | --- |
@@ -27,7 +25,7 @@ NSIS 仅用于 NSIS 格式产物。签名身份和公证凭据属于分发要求
 
 使用 MoonBit 的 `latest` 工具链，需内置 `moonbitlang/core/async` 并支持 `.mbtx` 预构建脚本。用 `moon version --all` 检查已安装的工具链。
 
-MoonBit 二进制目录必须在 PATH 中。使用内联 HTML 的 minimal 应用不需要 Warren 或 Node.js。本文档的前端命令不依赖已弃用的 native `moonx` 模式。
+MoonBit 二进制目录必须在 PATH 中。使用内联 HTML 的 minimal 应用不需要 Warren 或 Node.js。
 
 ## 自动准备环境
 

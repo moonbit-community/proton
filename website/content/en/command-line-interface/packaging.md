@@ -4,11 +4,11 @@ The Proton CLI packages a project into a distributable containing its executable
 
 Field types and defaults are defined in [Configuration](../configuration/project.md).
 
-**0.11.1+** Windows executables built with Proton use the GUI subsystem. After upgrading the Proton dependency, rebuild and repackage the application to pick up this behavior.
+Windows applications built with Proton use the GUI subsystem and start without a console window.
 
 ## Platform overrides
 
-Each platform object accepts `formats`, `resources` and `sign`. Windows additionally accepts `nsis_install_mode`, `nsis_languages` (0.12.0+) and `nsis_include` (0.12.0+); macOS accepts `minimum_system_version`. A platform format list replaces the shared list. Platform resources are combined with shared resources. Path values use the project configuration directory as their base.
+Each platform object accepts `formats`, `resources` and `sign`. Windows additionally accepts `nsis_install_mode`, `nsis_languages` and `nsis_include`; macOS accepts `minimum_system_version`. Platform-specific `formats` and `resources` arrays each replace the corresponding shared array. Path values use the project configuration directory as their base.
 
 | Platform | Formats | Default |
 | --- | --- | --- |
@@ -32,19 +32,16 @@ The default scaffold does not provide icons. On Linux, missing PNG validation fa
 
 | Value | Behavior |
 | --- | --- |
-| `currentUser` | Default; current user, no administrator installation required; installs under `%LOCALAPPDATA%\Programs\<ProductName>` (0.12.0+; `%LOCALAPPDATA%\<ProductName>` in 0.11.5 and earlier) with current-user registration |
+| `currentUser` | Default; current user, no administrator installation required; installs under `%LOCALAPPDATA%\Programs\<ProductName>` with current-user registration |
 | `perMachine` | All users, elevation required; installs under Program Files with machine-wide registration |
 | `both` | Installer offers a scope choice; may prompt for elevation even for current-user installation |
 
-Changing the mode is not an installation-scope migration. Updates to an existing machine-wide installation should retain its intended scope.
-
-**Upgrading older Proton installers:** older Proton releases always generated machine-wide NSIS installers. Applications distributed that way must explicitly set `platforms.windows.package.nsis_install_mode` to `perMachine` in subsequent releases. The current `currentUser` default targets a different installation scope. Existing installation paths are reused within the selected scope; fixed modes do not move installations between scopes.
+The installer reuses the registered path within the selected scope. To update a machine-wide installation, set `platforms.windows.package.nsis_install_mode` to `perMachine`. Changing the fixed installation mode does not move an existing installation between scopes.
 
 `both` uses NSIS MultiUser and requests the highest available privileges. Its scope selector can therefore follow a UAC prompt even when the user chooses a per-user installation. `--nsis-install-mode` overrides the project setting; see the [CLI reference](commands.md#package).
 
-**0.11.2+** The NSIS finish page offers **Create a desktop shortcut**, selected by default. The shortcut uses the chosen installation scope. Silent installs and automatic updates skip this page and leave desktop shortcuts alone.
+The NSIS finish page offers **Create a desktop shortcut**, selected by default. The shortcut uses the chosen installation scope. Silent installs and automatic updates skip this page and leave desktop shortcuts alone.
 
-**0.12.0+**
 - Fresh `currentUser` installs default to `%LOCALAPPDATA%\Programs\<ProductName>` (matching `both` mode's per-user path), while existing installations continue to reuse their registered `InstallDir`. Installers write a `.proton-install` ownership marker and refuse to overwrite or `RMDir /r` drive/system roots or non-empty directories that do not belong to the application (or a legacy registered installation with `Uninstall.exe`).
 - Manual reinstalls and uninstalls stop only executables inside the target installation directory, requesting graceful `WM_CLOSE` shutdown first (prompting the user in interactive mode if the application remains open or if another copy sharing the same `identifier` is running) before falling back to forced termination.
 - NSIS installers include localized Modern UI language tables and translated finish-page / safety prompts by default (`English`, `SimpChinese`, `TradChinese`, `Japanese`, `French`, `German`, `Spanish`, `PortugueseBR`, and `Russian`). Set `platforms.windows.package.nsis_languages` or pass repeatable `--nsis-language <Name>` to customize the language list; the first entry is the fallback language.
@@ -77,7 +74,7 @@ Packaged frontend files load without the development server. Backend resource pa
 
 ## Update artifacts and metadata
 
-Updater metadata is optional. `package --updater-base-url <https-url> --updater-published-at <instant>` requires both options and uses the effective `package.version` (including a `--version` override). There is no separate update revision.
+Updater metadata is optional. `package --updater-base-url <https-url> --updater-published-at <instant>` requires both options and uses the effective `package.version` (including a `--version` override).
 
 | Host | Required output format | Selected self-update artifact |
 | --- | --- | --- |
@@ -91,7 +88,7 @@ The command writes `<artifact>.sha256` and `latest-<platform>.json` beside the a
 
 | Field | Contract |
 | --- | --- |
-| `schema_version` | `3`; schema 2 is not accepted by the new updater |
+| `schema_version` | `3` |
 | `version` | Effective application version, exactly `major.minor.patch`; numeric comparison, no leading zeros or suffixes |
 | `published_at` | UTC `YYYY-MM-DDTHH:MM:SSZ` |
 | `notes_url` | Optional release-notes URL when assembling the final manifest |

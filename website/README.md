@@ -16,6 +16,11 @@ CLI commands and options in `command-line-interface/commands.md`, and all projec
 the documented version's source commit; release notes distinguish publication from
 source changes.
 
+Describe current behavior in guides, reference pages and package READMEs.
+Keep version history, removed options and migration steps in the release notes
+for the affected version. Use version numbers in instructions where readers
+need them to install dependencies or reproduce examples.
+
 Each language directory follows the book navigation:
 
 ```text

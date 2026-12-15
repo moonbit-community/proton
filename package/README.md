@@ -75,11 +75,9 @@ fallback. To inject custom NSIS logic before compilation, pass
 `PROTON_NSIS_HOOK_PREINSTALL`, `PROTON_NSIS_HOOK_POSTINSTALL`,
 `PROTON_NSIS_HOOK_PREUNINSTALL`, and `PROTON_NSIS_HOOK_POSTUNINSTALL`.
 
-Applications distributed using Proton's previous machine-wide default must
-explicitly select `perMachine` for subsequent releases. Fixed modes reuse
-installation paths within their own scope; they do not automatically migrate
-an existing machine-wide installation to the current user. The existing NSIS
-registry view is retained so `perMachine` can find those older installations.
+Select `perMachine` to update a machine-wide installation. Fixed modes reuse
+registered installation paths within their own scope. Changing the mode does
+not move an installation between scopes.
 In `both` mode, `/CurrentUser` and `/AllUsers` select the scope for unattended
 installation; `/D=...` may override the directory and must be the last argument.
 Automatic updates pass the running application's directory. In `both` mode,

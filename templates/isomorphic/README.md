@@ -85,7 +85,7 @@ When `formats` is omitted, Proton selects the current host's default package
 formats. Frontend commands run from `frontend.path`; paths inside them are
 relative to that directory. Keep shell syntax appropriate to the host platform.
 The [configuration reference](https://moonbit-community.github.io/proton/configuration/project.html)
-describes the root platform overrides introduced in 0.7.0 and migration from 0.6.0.
+describes how to override settings under the top-level `platforms` field.
 
 Window behavior, the asset entry, single-instance handling, and renderer
 permissions are declared by the Proton `App` builder in `backend/app/main.mbt`.

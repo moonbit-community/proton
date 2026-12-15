@@ -48,8 +48,6 @@ proton_cli version
 
 ## `new`
 
-**自 0.7.0 起：** 以下接口替代 0.6.0 中的项目生成器。
-
 ```text
 proton_cli new [path] [options]
 ```
@@ -90,11 +88,6 @@ minimal 模板使用 `--subdir templates/minimal`。直接调用时，`--templat
 创建过程不执行编译检查。minimal 使用 `moon check --target native`，isomorphic 使用
 `moon check --target js,native`。
 
-**从 0.6.0 迁移：** 从 `new` 调用中移除 `--title`、`--identifier`、`--width`、`--height`、
-`--check`/`--no-check`、`--git`/`--no-git`、`--dry-run` 和 `-y`/`--yes`。
-这些选项不再接受；改为编辑生成的项目，并显式执行检查。
-
-
 ## `dev`
 
 ```text
@@ -112,7 +105,7 @@ proton_cli dev [options] [-- <application-arguments>...]
 | `--package <selector>` | 覆盖配置中的后端包；回退值为 `app` |
 | `--moon-target-dir <path>` | 覆盖内部 Moon 调用的输出目录 |
 | `--url <url>` | 覆盖 `frontend.dev_url` |
-| `--command <program>` | 覆盖前端可执行程序并清空配置中的参数（0.11.0 起） |
+| `--command <program>` | 覆盖前端可执行程序并清空配置中的参数 |
 | `--command-arg <arg>` | 搭配 `--command` 使用，按顺序重复传入前端程序的参数 |
 | `--frontend-path <path>` | 覆盖前端命令的工作目录 |
 | `--timeout-ms <milliseconds>` | `30000`；等待前端就绪的超时时间 |
@@ -161,8 +154,8 @@ proton_cli package [options]
 | `--icon <path>` | 可重复；覆盖配置的图标 |
 | `--url-scheme <scheme>` | 可重复；覆盖配置的 URL scheme |
 | `--nsis-install-mode <mode>` | `currentUser`、`perMachine`、`both`；覆盖 Windows 配置 |
-| `--nsis-language <language>` | 可重复；NSIS 官方 MUI2 语言名（如 `English`、`SimpChinese`）；覆盖 `platforms.windows.package.nsis_languages`（0.12.0 起） |
-| `--nsis-include <path>` | 注入到 NSIS 安装脚本的自定义 `.nsh` 头文件；覆盖 `platforms.windows.package.nsis_include`（0.12.0 起） |
+| `--nsis-language <language>` | 可重复；NSIS 官方 MUI2 语言名（如 `English`、`SimpChinese`）；覆盖 `platforms.windows.package.nsis_languages` |
+| `--nsis-include <path>` | 注入到 NSIS 安装脚本的自定义 `.nsh` 头文件；覆盖 `platforms.windows.package.nsis_include` |
 | `--macos-minimum-system-version <version>` | 覆盖 `platforms.macos.package.minimum_system_version` |
 | `--sign` | 签名应用，默认关闭 |
 | `--notarize` | macOS 签名、公证和 stapling；隐含 `--sign` |
@@ -216,9 +209,7 @@ proton_cli setup
 完整缓存会直接复用；缺少安装产物时，需要网络、`curl`、`tar`、MoonBit 和原生编译工具链，
 子进程程序会从源码构建。安装失败会停止当前命令。`doctor` 和 `package --dry-run` 不执行安装。
 
-**从 0.6.0 迁移：** 将 `cef setup` 替换为 `setup`，移除 `dev --setup` 和 `dev --no-setup`，
-现在默认自动准备环境。直接使用 `moon` 构建／运行仍需事先准备环境。
-CLI 和应用的 Proton 依赖必须使用相同发行版本。
+直接使用 `moon` 构建或运行应用前，请先执行 `proton_cli setup`。CLI 和应用的 Proton 依赖必须使用相同版本。
 
 ## `cef requirements`
 

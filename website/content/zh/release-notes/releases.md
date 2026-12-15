@@ -5,7 +5,7 @@
 在 X11 与 Xwayland 桌面环境（包括 GNOME Wayland 会话）下运行的 Linux 窗口现会将原生窗口帧焦点转发给当前活动页面或子视图。在页面内点击或切换回窗口后，键盘输入可持续到达网页内容，同时页面获得焦点期间原生菜单栏快捷键仍保持可用。
 
 Windows NSIS 打包与安装器包含多项安全性、多语言本地化与可扩展性改进：
-- 全新 `currentUser` 安装默认路径改为 `%LOCALAPPDATA%\Programs\<ProductName>`（与 `both` 模式的当前用户安装路径一致），已有安装继续复用已注册目录；受管安装目录现写入 `.proton-install` 归属标记，并拒绝覆盖或删除磁盘／系统根目录及无关的非空文件夹。
+- 全新 `currentUser` 安装的默认路径从 `%LOCALAPPDATA%\<ProductName>` 改为 `%LOCALAPPDATA%\Programs\<ProductName>`（与 `both` 模式的当前用户安装路径一致），已有安装继续复用已注册目录；受管安装目录现写入 `.proton-install` 归属标记，并拒绝覆盖或删除磁盘／系统根目录及无关的非空文件夹。
 - 手动覆盖安装与卸载仅停止目标安装目录内的进程，优先发送 `WM_CLOSE` 请求优雅退出后再回退到强制终止，并会检测在安装目录之外运行但持有相同 `identifier` 单实例锁的应用副本。
 - 安装器默认内置多语言 Modern UI 语言表及“创建桌面快捷方式”／安全提示翻译（`English`、`SimpChinese`、`TradChinese`、`Japanese`、`French`、`German`、`Spanish`、`PortugueseBR`、`Russian`），可通过 `platforms.windows.package.nsis_languages` 或可重复的 `--nsis-language` 自定义。
 - 支持通过 `platforms.windows.package.nsis_include` 或 `--nsis-include` 在单次构建中注入自定义 `.nsh` 头文件，提供 `PROTON_NSIS_HOOK_PREINSTALL`、`PROTON_NSIS_HOOK_POSTINSTALL`、`PROTON_NSIS_HOOK_PREUNINSTALL` 和 `PROTON_NSIS_HOOK_POSTUNINSTALL` 钩子宏。
@@ -31,7 +31,7 @@ Windows NSIS 安装完成页新增默认勾选的“创建桌面快捷方式”�
 
 ## 0.11.1
 
-重新构建的 Windows 桌面应用启动时不会再弹出额外的控制台窗口。
+更新 Proton 依赖后，重新构建并打包 Windows 桌面应用，启动时就不会再弹出额外的控制台窗口。
 
 Proton 及其系统能力模块的原生构建脚本现由 MoonBit 执行。仅在前端工具依赖 Node.js 时才需要安装它。
 
@@ -46,7 +46,7 @@ Proton 的 Rabbita 适配器和 isomorphic 模板现使用 Rabbita 0.17.2。
 
 ## 0.10.1
 
-后端的 `@net.download` 现可流式解压 gzip 响应并写入文件。下载进度按实际写入的字节计数，
+后端的 `@net.download` 现可流式解压 gzip 响应并写入文件。早期版本要求服务端返回未编码的内容。下载进度按实际写入的字节计数，
 gzip 响应不提供总大小。Windows 下载会通过目录联接解析目标文件的父目录。
 
 新增 `moonbit-community/proton_pki` 模块，提供解析应用更新所用 PEM 公钥的接口。
@@ -162,8 +162,9 @@ Git 初始化遵循 moon-new 的行为。
 `--subdir templates/minimal` 或 `--subdir templates/isomorphic` 选择模板。
 用 `--user` 代替 CLI 的 `--author`。
 
-移除旧的标题、标识、窗口尺寸、检查、Git、预览和确认选项，改为编辑生成的配置与源码，
-并显式运行检查。参见 [new 命令](../command-line-interface/commands.md#new)。
+从 0.6.0 升级时，从 `proton_cli new` 调用中移除 `--title`、`--identifier`、`--width`、`--height`、
+`--check`、`--no-check`、`--git`、`--no-git`、`--dry-run`、`-y` 和 `--yes`。
+编辑生成的配置和源码，并显式运行 `moon check`。参见 [new 命令](../command-line-interface/commands.md#new)。
 
 **升级要求**
 
@@ -249,7 +250,7 @@ macOS 使用原生剪贴板。Linux 继续使用 `wl-clipboard`、`xclip` 或 `x
 
 Proton 电源监听扩展自动管理监听作用域。其 `watch_status()` 新增 `Starting`，穷尽匹配该状态的代码需要更新。Linux 启动可在连接、认证或订阅期间取消，并有五秒期限。总线断开会结束作用域，不再留下“正在监听”的状态。详见[能力契约](../introduction/application-api.md#扩展与能力)。
 
-新建 isomorphic 项目直接导入 `moonbit-community/proton_rabbita/query`，不再生成 `frontend/internal/query`。已有项目可将本地包的导入替换为公共包，检查本地定制后删除原实现。`create`、`state`、`set_input` 和 `refresh` 的用法不变。该包管理组件读取、订阅和取消，不提供共享缓存或自动重试。[Isomorphic 教程](../tutorial/isomorphic.md)
+新建 isomorphic 项目直接导入 `moonbit-community/proton_rabbita/query`，不再生成 `frontend/internal/query`。已有项目可将本地包的导入替换为公共包，保留项目特有的逻辑和测试。所有调用方都切换到公共包后，删除本地实现，验证输入变化、刷新、失效通知和组件移除。`create`、`state`、`set_input` 和 `refresh` 的用法不变。该包管理组件读取、订阅和取消，不提供共享缓存或自动重试。[Isomorphic 教程](../tutorial/isomorphic.md)
 
 **行为变化与修复**
 
@@ -284,6 +285,8 @@ Proton 电源监听扩展自动管理监听作用域。其 `watch_status()` 新�
 | 创建及最终退出通知 | 异步 `on_session_created`、`on_window_created`、`on_web_contents_created`、`on_quit` | 同步且不抛错；需要等待的工作使用 setup／cleanup |
 | 句柄表示 | 公开的函数值实现字段 | 运行时创建的句柄与公开方法；移除字段分发及自行构造句柄的代码 |
 | 应用更新 | 独立 `revision`、schema 2、`rsa-sha256:<modulus>:<exponent>` 公钥 | 应用 `version`、schema 3、标准 `PUBLIC KEY` 或 `RSA PUBLIC KEY` PEM 文本 |
+
+将 `show_window` 和 `load_browser_url` 分别改为 `show()` 和 `load_url()`。通过 `web_contents()`、`session()` 和 `view_id()` 访问网页内容、会话和视图 ID。
 
 导航决策现在是**同步**的，不能挂起或抛错。它直接允许或拒绝原主 frame 导航，包括首次加载、跨域请求和被拦截的 `blob:` 导航；不再通过取消后重放实现 Allow。需要异步确认的应用主动导航，应先等待用户确认，再调用 `load_url`。新窗口、关闭、退出、证书、媒体和下载决策仍为异步。[回调契约](../introduction/application-api.md#宿主回调契约)
 
@@ -357,7 +360,7 @@ Rabbita 升级至 0.16.4；Warren 仍为 0.3.3，async 仍为 0.22.4，CEF 版�
 
 CLI 和应用的 proton_* 模块统一使用 0.3.4，并执行 `proton_cli cef setup` 安装匹配的 helper。重新安装 CLI 不会重写已有项目。
 
-曾短暂引入的 app_metrics 改为 `task_metrics` 与 `AppTaskMetric`：任务身份不是进程身份，不同任务的 `process_cpu_percent` / `process_memory_bytes` 可能重复，不能直接相加作为应用总用量。参见 [PR #412](https://github.com/moonbit-community/proton/pull/412)。[PR #408](https://github.com/moonbit-community/proton/pull/408)删除了未使用的旧命令配置 API；应用命令继续通过绑定注册。
+将 `app_metrics()`、`AppProcessMetric` 和 `AppProcessType` 分别改为 `task_metrics()`、`AppTaskMetric` 和 `AppTaskType`。将 `process_type`、`cpu_percent` 和 `memory_bytes` 分别改为 `task_type`、`process_cpu_percent` 和 `process_memory_bytes`。一个进程可以承载多个任务，不同任务的 `process_cpu_percent` / `process_memory_bytes` 可能重复，不能直接相加作为应用总用量。参见 [PR #412](https://github.com/moonbit-community/proton/pull/412)。[PR #408](https://github.com/moonbit-community/proton/pull/408)移除了 `AppCommandsConfig` 和 `AppCommandExtensionRegistry`；应用命令继续通过绑定注册。
 
 ## 0.3.3 — 2026-09-21
 
@@ -371,5 +374,9 @@ CLI 和应用的 proton_* 模块统一使用 0.3.4，并执行 `proton_cli cef s
 直接使用 async 的应用需要关注 0.22 的取消语义：取消不再作为普通错误被捕获。等待已取消任务的 `wait()` 可以报告 `TaskCancelled`；子进程关闭则可以在完成回收后返回退出结果。
 
 ### 更早的发布历史
+
+- **0.2.11** 将 `native_theme()` 和 `on_native_theme_change` 分别改为 `system_appearance()` 和 `on_system_appearance_change`。直接读取快照的 `color_scheme` 和 `high_contrast` 字段。将主题偏好保存在应用状态中，移除对 `native_theme_set_source()` 的调用。
+- **0.2.10** 移除匹配 `DuplicateEventRoute` 的分支。允许重复构造相同的事件描述符。
+- **0.2.8** Windows NSIS 安装器的默认模式改为 `currentUser`。此前按默认机器级范围分发的应用需要显式选择 `perMachine` 才能更新已有安装。
 
 更早的变更见 [0.3.2 变更](https://github.com/moonbit-community/proton/pull/377)和[仓库历史](https://github.com/moonbit-community/proton/commits/main/)。
