@@ -1,6 +1,6 @@
 # Release Notes
 
-## 0.12.0 (unreleased)
+## 0.12.0
 
 Linux windows on X11 and Xwayland desktops (including GNOME Wayland sessions) now forward native frame focus to the active page or child view. Clicking inside a page or switching back to the window keeps keyboard input reaching web content, while native menu bar shortcuts continue to work while the page has focus.
 
