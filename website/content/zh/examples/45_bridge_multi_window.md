@@ -2,7 +2,7 @@
 
 本示例在同一个应用中按需创建窗口，并明确授权一组窗口 ID 调用命令。
 
-[45_bridge_multi_window](https://github.com/moonbit-community/proton/tree/f621e8ce2a37d2723fab051c6f4c36aa5387f474/examples/45_bridge_multi_window) · 关键文件：[main.mbt](https://github.com/moonbit-community/proton/blob/f621e8ce2a37d2723fab051c6f4c36aa5387f474/examples/45_bridge_multi_window/main.mbt)
+[45_bridge_multi_window](https://github.com/moonbit-community/proton/tree/2a7441f1181840d0fd6965f8314c84b5d33a5c49/examples/45_bridge_multi_window) · 关键文件：[main.mbt](https://github.com/moonbit-community/proton/blob/2a7441f1181840d0fd6965f8314c84b5d33a5c49/examples/45_bridge_multi_window/main.mbt)
 
 ## 行为
 
