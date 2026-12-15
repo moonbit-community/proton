@@ -118,8 +118,8 @@
 | --- | --- | --- |
 | `platforms.macos.package.minimum_system_version` | string | 未设置；`major.minor[.patch]`，写入 `LSMinimumSystemVersion`。不改变编译目标，也不校验二进制兼容性 |
 | `platforms.windows.package.nsis_install_mode` | string | `currentUser`；接受 `currentUser`、`perMachine`、`both` |
-| `platforms.windows.package.nsis_languages` | string array | 省略或 `[]` 时使用内置多语言 MUI2 列表；填写 NSIS 官方语言名（如 `English`、`SimpChinese`），首项作为回退语言（尚未发布） |
-| `platforms.windows.package.nsis_include` | string | 未设置；相对于配置文件目录解析的 `.nsh` 头文件路径，在编译 NSIS 安装器前注入（尚未发布） |
+| `platforms.windows.package.nsis_languages` | string array | 省略或 `[]` 时使用内置多语言 MUI2 列表；填写 NSIS 官方语言名（如 `English`、`SimpChinese`），首项作为回退语言（0.12.0 起） |
+| `platforms.windows.package.nsis_include` | string | 未设置；相对于配置文件目录解析的 `.nsh` 头文件路径，在编译 NSIS 安装器前注入（0.12.0 起） |
 
 其它打包覆盖使用通用 package 的字段名称，但不能覆盖 `version`。
 平台专属字段放在其它平台或通用配置中会被拒绝。参见[打包行为](../command-line-interface/packaging.md)。

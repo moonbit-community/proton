@@ -1,9 +1,9 @@
 name = "moonbit-community/proton_shell"
 
-version = "0.11.5"
+version = "0.12.0"
 
 import {
-  "moonbit-community/proton_ffi@0.11.5",
+  "moonbit-community/proton_ffi@0.12.0",
 }
 
 repository = "https://github.com/moonbit-community/proton/tree/main/sys/shell"
