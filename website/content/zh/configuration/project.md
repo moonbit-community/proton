@@ -4,8 +4,6 @@
 
 默认文件名为 `proton.project.json`。若使用 `moon.proton.json` 等其他名称，需给 `dev`、`build` 或 `package` 显式传递 `--config moon.proton.json`；它不是自动发现的别名。
 
-下述根级平台覆盖格式需要 Proton 0.7.0；从 0.6.0 升级时请参照迁移说明。
-
 ## 顶层字段
 
 | 字段 | 类型 | 要求与含义 |
@@ -44,7 +42,7 @@
 | --- | --- | --- |
 | `path` | string | 省略时为配置文件目录；前端命令的工作目录 |
 | `dev_url` | string | 无默认值；开发页面 URL |
-| `before_dev` | object | `program` 指定前端可执行程序，`args` 是字符串参数数组（0.11.0 起） |
+| `before_dev` | object | `program` 指定前端可执行程序，`args` 是字符串参数数组 |
 | `before_build` | string | 无默认值；前端构建命令 |
 | `dist` | string | 无默认值；指定 `frontend.path` 时，相对于该目录解析的输出目录 |
 
@@ -63,7 +61,7 @@
 | 字段 | 类型 | 默认值与含义 |
 | --- | --- | --- |
 | `product_name` | string | 必填，显示名称 |
-| `copyright` | string | 可选（0.11.5 起）。设置 Windows NSIS 安装程序文件属性中的“版权”字段。 |
+| `copyright` | string | 可选。设置 Windows NSIS 安装程序文件属性中的“版权”字段。 |
 | `version` | string | 必填，应用版本，独立于 Proton 版本 |
 | `formats` | string array | 省略时使用宿主平台默认格式 |
 | `icons` | string array | 空；图标路径相对于配置文件目录 |
@@ -106,7 +104,7 @@
 所有平台分支都会经过校验，包括当前未选中的平台。未知字段会报错。
 
 - 未指定的字段继承通用值。
-- 对象按字段覆盖；数组整体替换，包括 `resources` 和 `sign.binaries`，不再追加。
+- 对象按字段覆盖；数组整体替换，包括 `resources` 和 `sign.binaries`。
 - 显式 `null` 清除可选字段，例如 `before_build`、`prepare`、`sign`。
   必填字段和数组不接受 `null`。
 - `identifier` 和 `package.version` 跨平台共用，不能覆盖；不允许嵌套 `platforms`。
@@ -118,8 +116,8 @@
 | --- | --- | --- |
 | `platforms.macos.package.minimum_system_version` | string | 未设置；`major.minor[.patch]`，写入 `LSMinimumSystemVersion`。不改变编译目标，也不校验二进制兼容性 |
 | `platforms.windows.package.nsis_install_mode` | string | `currentUser`；接受 `currentUser`、`perMachine`、`both` |
-| `platforms.windows.package.nsis_languages` | string array | 省略或 `[]` 时使用内置多语言 MUI2 列表；填写 NSIS 官方语言名（如 `English`、`SimpChinese`），首项作为回退语言（0.12.0 起） |
-| `platforms.windows.package.nsis_include` | string | 未设置；相对于配置文件目录解析的 `.nsh` 头文件路径，在编译 NSIS 安装器前注入（0.12.0 起） |
+| `platforms.windows.package.nsis_languages` | string array | 省略或 `[]` 时使用内置多语言 MUI2 列表；填写 NSIS 官方语言名（如 `English`、`SimpChinese`），首项作为回退语言 |
+| `platforms.windows.package.nsis_include` | string | 未设置；相对于配置文件目录解析的 `.nsh` 头文件路径，在编译 NSIS 安装器前注入 |
 
 其它打包覆盖使用通用 package 的字段名称，但不能覆盖 `version`。
 平台专属字段放在其它平台或通用配置中会被拒绝。参见[打包行为](../command-line-interface/packaging.md)。
@@ -127,7 +125,7 @@
 ## 命令工作目录
 
 `frontend.path` 是两条前端命令共用的工作目录；省略时使用配置文件目录。
-`package.prepare` 始终在配置文件目录执行。从 0.11.0 起，CLI 直接启动 `frontend.before_dev.program`。可以使用 PATH 中的程序名或相对于前端工作目录的路径。
+`package.prepare` 始终在配置文件目录执行。CLI 直接启动 `frontend.before_dev.program`。可以使用 PATH 中的程序名或相对于前端工作目录的路径。
 每个参数在 `args` 数组中占一项，无参数时使用空数组。写入 `"&&"` 时，程序收到的参数就是 `&&`。
 在 macOS/Linux 上需要串联命令时，直接指定 shell，例如
 `{ "program": "sh", "args": ["-c", "npm run prepare && npm run dev"] }`。
@@ -138,12 +136,6 @@
 `before_build` 和 `package.prepare` 在 macOS/Linux 使用 `sh -c`，在 Windows 使用 `cmd /d /c`。
 子进程继承 CLI 环境。`--frontend-path` 选择工作目录，`--command` 与可重复的 `--command-arg` 替换开发命令。改变前端目录也会改变 `frontend.dist`
 的解析基准，不影响打包资源和输出目录的基准。
-
-## 从 0.6.0 迁移
-
-升级到 0.7.0 时，将 `package.platforms.<平台>.*`
-迁移为 `platforms.<平台>.package.*`。旧位置会给出迁移错误。
-此前平台资源和签名输入会追加到通用数组；现在应在覆盖中列出完整目标数组。
 
 ## 配置职责与目录布局
 

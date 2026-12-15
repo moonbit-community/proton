@@ -1,7 +1,7 @@
 # keepawake
 
 Native keep-awake guards for MoonBit. See [README.md](README.md) for platform
-requirements, ownership and migration details.
+requirements and guard ownership.
 
 ```mbt check
 ///|

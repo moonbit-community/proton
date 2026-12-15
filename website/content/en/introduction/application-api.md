@@ -52,12 +52,9 @@ app.single_instance()
 app.run()
 ```
 
-A direct call such as `app.single_instance()` returns `Unit`. Constructors still
-return `App`; queries such as `app.name()` retain their result types. `run()` and
-`run_or_abort()` remain ordinary async calls.
-
-To migrate an existing builder chain, change its configuration calls from `.` to
-`..`. Keep `.` for queries and the final `run()` / `run_or_abort()`. The return-type change does not alter configuration validation or registration order. Lifecycle and callback migrations are described below.
+A direct call such as `app.single_instance()` returns `Unit`. Constructors return
+`App`. Use a single dot for queries such as `app.name()` and for the async
+methods `run()` and `run_or_abort()`.
 
 **Identity**
 
@@ -182,7 +179,7 @@ response type.
 
 Proton does not impose a fixed payload-size limit on commands. Payloads are serialized as JSON and remain subject to memory and underlying transport constraints. Large messages increase serialization, copying and parsing costs.
 
-Request concurrency has no global fixed admission limit in 0.12.0. Applications still need to bound expensive work according to their own resource and ordering requirements; the bridge does not serialize unrelated business operations into a transaction.
+Proton enforces no fixed global limit on concurrent requests. Applications still need to bound expensive work according to their own resource and ordering requirements; the bridge does not serialize unrelated business operations into a transaction.
 
 ## Events
 
@@ -356,7 +353,7 @@ not prevent minimizing or hiding native windows, but those pages can also remain
 It has no effect on other platforms or in headless mode. Set it before `run()`;
 changing it requires
 restarting the application. Use `enabled=false` to restore the default before
-startup. This option is available from Proton 0.9.1.
+startup.
 
 ## Extensions and capabilities
 
@@ -391,7 +388,7 @@ Capability-specific scope types are documented in the extension API; platform co
 
 **Platform differences and selection**
 
-These are key boundaries of implemented 0.12.0 capabilities, not a promise of availability without desktop services:
+Capability availability depends on the platform and its desktop services.
 
 | Capability | macOS | Windows | Linux |
 | --- | --- | --- | --- |
@@ -411,8 +408,7 @@ the platform's quoting rules. Linux writes an XDG autostart desktop entry and
 requires `/usr/bin/env`, allowing executable paths containing `%` to launch
 through GLib and systemd. Paths must be absolute; Linux rejects paths containing
 `=` with `UnsupportedExecutablePath`, while `=` in arguments is allowed.
-Call `enable()` again after upgrading to regenerate an existing entry. Older
-systemd generators have known backslash-escape limitations, including `$` and
+Older systemd generators have known backslash-escape limitations, including `$` and
 backticks in arguments; support for arbitrary arguments depends on the consumer.
 
 **Clipboard access**
@@ -492,9 +488,9 @@ the HTTP request. POSIX filesystem resolution preserves `symlink/..` traversal;
 Windows follows directory junctions and preserves extended path semantics. A final symbolic link is replaced only with explicit overwrite;
 its target is left unchanged.
 Only HTTP 200 is accepted: redirects and partial downloads are not supported.
-Since 0.10.1, downloads accept gzip and identity by default and
+Downloads accept gzip and identity by default and
 stream decoded gzip bytes to disk, including when the caller supplies
-`Accept-Encoding`. Earlier releases require an unencoded response.
+`Accept-Encoding`.
 It raises `DownloadError`; cancellation follows the calling async task and
 cleans up the temporary file. Once the final move starts, it finishes without
 cancellation, and an already submitted destination is not deleted.
@@ -689,7 +685,7 @@ Keep the application identifier stable and increase `package.version` for every 
 
 Every platform's `url` in the manifest must be a well-formed HTTPS URI (non-empty host, optional port `1`–`65535`, and valid `%XX` escapes, with no raw spaces or non-ASCII characters); a malformed URL in any platform entry rejects the entire manifest. CLI metadata generation percent-encodes the filename automatically; manually maintained manifests must percent-encode filenames containing spaces or non-ASCII characters and be re-signed.
 
-Schema 3 replaces the old revision-based schema 2: retain the old endpoint for existing clients. Those installations require a manual upgrade or an explicitly prepared transition release before using a separate schema 3 endpoint.
+Set `schema_version` to `3` in the update manifest. See [update artifacts and metadata](../command-line-interface/packaging.md#update-artifacts-and-metadata) for the fields.
 
 Generate the signing key outside Proton and export its public key as standard PEM:
 

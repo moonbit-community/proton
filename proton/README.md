@@ -27,10 +27,6 @@ such as `app.debug()` also work when no return value is needed. Constructors
 return `App`; queries keep their result types, and `run()` / `run_or_abort()` are
 ordinary async calls.
 
-When migrating from receiver-returning configuration methods, replace `.config(...)`,
-`.debug()`, `.on_xxx(...)` and other configuration calls in a chain with `..`.
-Keep single dots for queries and the final `.run()` / `.run_or_abort()` call.
-
 Every application requires a stable reverse-DNS identity. Managed projects load
 and install configuration through the application builder:
 
@@ -48,10 +44,7 @@ An explicit identity must match any packaged metadata present at runtime.
 Window and web-contents handles refer to a specific runtime instance. Use their
 methods (`show()`, `web_contents()`, `eval()`, and so on); retaining a handle does
 not keep its native window alive, and reopening the same declarative id does not
-make an old handle valid again. The former operation fields such as
-`show_window` and `load_browser_url` have been removed; call `show()` and
-`load_url()` instead. Use `web_contents()`, `session()`, and `view_id()` instead
-of the former `browser`/`contents`, `session_handle`, and `view_id` fields.
+make an old handle valid again.
 
 ## Callback contracts
 
@@ -220,11 +213,6 @@ for metric in context.task_metrics() {
 The first call starts Chromium's sampling. CPU is zero until a sampling
 interval has passed, and memory is -1 before measurement. Observation continues
 until runtime shutdown. See `examples/85_task_metrics` for a live table.
-
-The previous `app_metrics()`, `AppProcessMetric`, and `AppProcessType` names
-have been replaced by `task_metrics()`, `AppTaskMetric`, and `AppTaskType`.
-Use `task_type`, `process_cpu_percent`, and `process_memory_bytes` in place of
-`process_type`, `cpu_percent`, and `memory_bytes`.
 
 `App::set_certificate_error_handler`, `set_media_permission_handler`, and
 `set_download_handler` each replace one application-session decision handler.
@@ -443,10 +431,8 @@ Child pages do not receive the application command bridge.
 })
 ```
 
-Migration: `SessionHandle::window_id()` is removed because sessions have no
-owning window. Session operations now raise `SessionError` instead of
-`WindowSessionError`. Proton still supports one configured profile per
-application run; this does not introduce a multi-profile API.
+Session operations raise `SessionError`. All windows in one application run
+share a single configured profile.
 
 ## Page history and inserted CSS
 
@@ -597,8 +583,6 @@ configuration. View ids are unique within their owning window, and declared
 views are recreated each time that window opens. Use `WindowHandle::add_view`
 for dynamically created views.
 
-Migration: move the former `App.title`, `size`, `theme`, `titlebar_style`,
-`traffic_light_position`, `entry_*` and `with_view` settings into `WindowConfig`.
 For on-demand windows, keep a reusable configuration and call the manager:
 
 ```moonbit
@@ -613,9 +597,7 @@ a closed ID can be reused, but the old handle remains stale. Cancellation before
 activation commits cleans up the new instance; cancellation after success does
 not close an application-owned window.
 
-Replace `windows.open(id)` with `windows.create(id, config)` and remove delayed
-`add_window(..., open_on_start=false)` declarations. `add_window(id, config)`
-now only creates startup windows. These changes require Proton 0.6.0.
+Use `add_window(id, config)` for windows that open at startup.
 
 Command and extension registration stays on `App`. Exact renderer targets may
 refer to future IDs. `RendererTarget::entry_prefix("editor-")` and
@@ -953,12 +935,6 @@ system appearance or emit system appearance events. Pages can follow the system
 with CSS `prefers-color-scheme`, or apply an application-owned theme explicitly.
 Proton does not synchronize a window preference into page CSS.
 
-Migration: `system_appearance()` replaces `native_theme()` and
-`on_system_appearance_change` replaces `on_native_theme_change`. The snapshot
-has `color_scheme` and `high_contrast` fields instead of getters and a `source`.
-`native_theme_set_source()` is removed: it only overrode reported state, without
-applying an application theme. Store that preference in application state.
-
 Platform notes: macOS reads the global appearance preference and accessibility
 contrast option. Linux reads GTK's theme name and prefer-dark setting; without
 GTK settings the query fails. Windows observes changes through window messages,
@@ -1090,7 +1066,4 @@ Cancellation stops waiting and removes the waiter. It does not cancel CEF's
 print job or remove its output; the file may still be written. Calls on different
 pages are matched independently, even when native request numbers coincide.
 
-Migration: await `print_to_pdf` directly instead of keeping its former integer
-request ID and listening for `WebContentsEvent::PdfPrinted`. `PdfPrintResult`
-and that completion event have been removed. `print()` remains the synchronous
-entry to the platform print dialog.
+`print()` opens the platform print dialog synchronously.

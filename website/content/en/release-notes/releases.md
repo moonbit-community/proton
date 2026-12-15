@@ -5,7 +5,7 @@
 Linux windows on X11 and Xwayland desktops (including GNOME Wayland sessions) now forward native frame focus to the active page or child view. Clicking inside a page or switching back to the window keeps keyboard input reaching web content, while native menu bar shortcuts continue to work while the page has focus.
 
 Windows NSIS packaging and installers include several safety, localization, and customization improvements:
-- Fresh `currentUser` installations now default to `%LOCALAPPDATA%\Programs\<ProductName>` (matching `both` mode's per-user path) while reusing registered paths for existing installations. Managed installations record a `.proton-install` ownership marker and refuse to overwrite or remove drive/system roots or non-empty unrelated directories.
+- The default path for fresh `currentUser` installations changed from `%LOCALAPPDATA%\<ProductName>` to `%LOCALAPPDATA%\Programs\<ProductName>` (matching `both` mode's per-user path). Existing installations reuse their registered paths. Managed installations record a `.proton-install` ownership marker and refuse to overwrite or remove drive/system roots or non-empty unrelated directories.
 - Manual reinstalls and uninstalls scope process shutdown to the target installation directory, request graceful `WM_CLOSE` exit before falling back to forced termination, and detect active copies holding the same application `identifier` single-instance lock outside `$INSTDIR`.
 - Installers ship localized Modern UI language tables and translated desktop-shortcut / prompt strings by default (`English`, `SimpChinese`, `TradChinese`, `Japanese`, `French`, `German`, `Spanish`, `PortugueseBR`, and `Russian`), configurable via `platforms.windows.package.nsis_languages` or repeatable `--nsis-language`.
 - Custom NSIS logic can be injected in a single build via `platforms.windows.package.nsis_include` or `--nsis-include` using `PROTON_NSIS_HOOK_PREINSTALL`, `PROTON_NSIS_HOOK_POSTINSTALL`, `PROTON_NSIS_HOOK_PREUNINSTALL`, and `PROTON_NSIS_HOOK_POSTUNINSTALL`.
@@ -31,7 +31,7 @@ Windows NSIS installers offer a **Create a desktop shortcut** checkbox on the fi
 
 ## 0.11.1
 
-Rebuilt Windows desktop applications open without a separate console window.
+Rebuild and repackage Windows applications with the updated Proton dependency to launch without a separate console window.
 
 Native builds of Proton and its system-capability modules now run their build scripts with MoonBit. Node.js is only needed when the frontend tooling requires it.
 
@@ -48,6 +48,7 @@ The Proton Rabbita adapter and the isomorphic template now use Rabbita 0.17.2.
 ## 0.10.1
 
 Host-side `@net.download` now streams gzip responses to disk as decoded bytes.
+Earlier releases require an unencoded response.
 Progress counts bytes written and reports an unknown total for gzip. Windows
 downloads resolve the destination parent through directory junctions.
 
@@ -187,9 +188,10 @@ using `--template moonbit-community/proton --branch main` and
 `--subdir templates/minimal` or `--subdir templates/isomorphic`.
 Use `--user` in place of the CLI's `--author`.
 
-Remove the old title, identifier, window size, check, Git, dry-run and confirmation
-options. Customize the generated configuration and source files instead; run
-checks explicitly. See the [new command](../command-line-interface/commands.md#new).
+When upgrading from 0.6.0, remove `--title`, `--identifier`, `--width`, `--height`,
+`--check`, `--no-check`, `--git`, `--no-git`, `--dry-run`, `-y` and `--yes` from
+`proton_cli new` calls. Edit the generated configuration and source files and run
+`moon check` explicitly. See the [new command](../command-line-interface/commands.md#new).
 
 **Upgrading**
 
@@ -284,7 +286,7 @@ Update the CLI and application `proton_*` dependencies to 0.6.0 together. Migrat
 
 The Proton power-monitor extension owns its watching scope automatically. Its `watch_status()` now includes `Starting`; update exhaustive matches. Linux startup can be cancelled during connection, authentication or subscription and has a five-second deadline. A bus disconnection ends the scope rather than leaving it marked as watching. See [capability contracts](../introduction/application-api.md#extensions-and-capabilities).
 
-New isomorphic projects import `moonbit-community/proton_rabbita/query` instead of generating `frontend/internal/query`. Existing projects can replace that local import with the public package, review local customizations, and remove the local implementation. `create`, `state`, `set_input` and `refresh` retain their usage. The package owns component reads, subscriptions and cancellation, without a shared cache or automatic retries. [Isomorphic tutorial](../tutorial/isomorphic.md)
+New isomorphic projects import `moonbit-community/proton_rabbita/query` instead of generating `frontend/internal/query`. Existing projects can replace that local import with the public package, preserve local customizations and tests, and remove the local implementation once all consumers use the shared package. Verify input changes, refresh, invalidation and component removal. `create`, `state`, `set_input` and `refresh` retain their usage. The package owns component reads, subscriptions and cancellation, without a shared cache or automatic retries. [Isomorphic tutorial](../tutorial/isomorphic.md)
 
 **Behavior changes and fixes**
 
@@ -319,6 +321,8 @@ Use the MoonBit `latest` toolchain channel described in [environment requirement
 | Creation and final quit observers | Async `on_session_created`, `on_window_created`, `on_web_contents_created`, `on_quit` | Synchronous, non-raising callbacks; use setup/cleanup for awaited work |
 | Handle representation | Public function-valued implementation fields | Runtime-created handles with methods; remove field-based dispatch or synthetic handle construction |
 | Updates | Separate `revision`, schema 2, `rsa-sha256:<modulus>:<exponent>` keys | Application `version`, schema 3, standard `PUBLIC KEY` or `RSA PUBLIC KEY` PEM text |
+
+Use `show()` and `load_url()` in place of `show_window` and `load_browser_url`. Access web contents, sessions and view IDs through `web_contents()`, `session()` and `view_id()`.
 
 Navigation decisions are now **synchronous** and cannot suspend or raise. They allow or deny the original main-frame navigation, including the initial load, cross-origin requests and intercepted `blob:` navigation. Proton no longer cancels and replays an allowed navigation. Await user confirmation before issuing an application-controlled `load_url` when asynchronous confirmation is needed. New-window, close, quit, certificate, media and download decisions remain asynchronous. [Callback contracts](../introduction/application-api.md#host-callback-contracts)
 
@@ -392,7 +396,7 @@ Rabbita is updated to 0.16.4. Warren remains 0.3.3 and async remains 0.22.4; the
 
 Keep the CLI and application `proton_*` modules on 0.3.4 and run `proton_cli cef setup` for the matching helper. Reinstalling the CLI does not rewrite existing projects.
 
-The briefly introduced `app_metrics` API is now `task_metrics` with `AppTaskMetric`: task identity is not process identity, and `process_cpu_percent` / `process_memory_bytes` can repeat across tasks. Do not sum task rows as application resource usage. See [PR #412](https://github.com/moonbit-community/proton/pull/412). Unused legacy command configuration APIs were removed in [PR #408](https://github.com/moonbit-community/proton/pull/408); application command bindings remain the supported route.
+Replace `app_metrics()`, `AppProcessMetric` and `AppProcessType` with `task_metrics()`, `AppTaskMetric` and `AppTaskType`. Rename `process_type`, `cpu_percent` and `memory_bytes` to `task_type`, `process_cpu_percent` and `process_memory_bytes`. A process can host several tasks, so `process_cpu_percent` / `process_memory_bytes` can repeat across tasks. Do not sum task rows as application resource usage. See [PR #412](https://github.com/moonbit-community/proton/pull/412). `AppCommandsConfig` and `AppCommandExtensionRegistry` were removed in [PR #408](https://github.com/moonbit-community/proton/pull/408); application command bindings remain the supported route.
 
 ## 0.3.3 — 2026-09-21
 
@@ -406,5 +410,9 @@ Use 0.3.3 consistently for the application's `proton_*` dependencies and CLI. Ex
 Applications that directly use async should review its 0.22 cancellation behavior: cancellation is no longer caught as an ordinary error. A cancelled task's `wait()` can report `TaskCancelled`; child process shutdown can complete with an exit result after reaping.
 
 **Earlier releases**
+
+- **0.2.11** Replace `native_theme()` and `on_native_theme_change` with `system_appearance()` and `on_system_appearance_change`. Read the snapshot’s `color_scheme` and `high_contrast` fields. Store theme preferences in application state and remove calls to `native_theme_set_source()`.
+- **0.2.10** Remove the `DuplicateEventRoute` match arm. Constructing the same event descriptor more than once is valid.
+- **0.2.8** Windows NSIS installers default to `currentUser`. For applications distributed with the previous machine-wide default, explicitly select `perMachine` to update the existing installation.
 
 [0.3.2 changes](https://github.com/moonbit-community/proton/pull/377) and [repository history](https://github.com/moonbit-community/proton/commits/main/) contain earlier changes.

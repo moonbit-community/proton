@@ -66,20 +66,3 @@ invalidate and where to deliver events; notifications remain best effort.
 The explicit input command is intentional: Rabbita's current
 `create_state_with_input` does not refresh subscriptions when its input alone
 changes. Do not conceal that limitation with side effects in a render function.
-
-## Migrate an existing isomorphic application
-
-This package is available from Proton 0.5.1. Upgrade `proton_rabbita` to
-0.5.1 or newer before removing the application's copy.
-
-1. Review custom changes to `frontend/internal/query`; keep application-specific
-   behavior in the application and check it against the contract above.
-2. Replace the local query import in each consuming `moon.pkg` with
-   `"moonbit-community/proton_rabbita/query"`. The default alias stays `@query`,
-   so `create`, `state`, `set_input`, `refresh` and state pattern matches keep
-   their existing form.
-3. Remove the old query package after all consumers use the shared package.
-   Keep application-specific tests; generic query regressions are maintained
-   with this package.
-4. Run frontend checks and tests, then verify input changes, refresh,
-   invalidation and component removal in the application.

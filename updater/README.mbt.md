@@ -35,11 +35,6 @@ native install lock. Rebuilding the same version does not create an update.
 and no pre-release or build suffix. Components compare numerically, so `0.10.0`
 is newer than `0.9.0`.
 
-Schema 3 removes schema 2's separate release counter. The schemas are not
-interchangeable. Keep schema 2 endpoints available to existing clients. Those installations
-require a manual upgrade or a deliberately prepared transition release before
-using a separate schema 3 endpoint.
-
 `Timestamp` accepts only `YYYY-MM-DDTHH:MM:SSZ`; numeric offsets are refused.
 
 ## Encodings

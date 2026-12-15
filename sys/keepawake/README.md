@@ -56,13 +56,6 @@ The Linux helper's stdin lifetime and the async task group control its lifetime.
 The module does not introduce a persistent background service or a fallback
 backend. Acquisition and cleanup do not block the application event loop.
 
-## Migration
-
-Replace synchronous `acquire(reason=...)` with async `acquire(tasks, reason=...)`.
-Call `release()` from an async context and make `with_keepawake` callbacks async.
-Applications using Proton's keep-awake extension retain the same frontend
-`acquire`, `release` and `status` commands; the extension owns the task group.
-
 ## License
 
 Apache-2.0

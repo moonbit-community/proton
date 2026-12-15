@@ -4,9 +4,6 @@
 
 The default filename is `proton.project.json`. To use another filename such as `moon.proton.json`, pass `--config moon.proton.json` to `dev`, `build` or `package`; it is not an automatically discovered alias.
 
-The root platform-override format below requires Proton 0.7.0; see the migration
-section when upgrading from 0.6.0.
-
 ## Top-level fields
 
 | Field | Type | Requirement / meaning |
@@ -45,7 +42,7 @@ All frontend fields are optional at decoding. Individual CLI commands impose add
 | --- | --- | --- |
 | `path` | string | Configuration directory if omitted; command working directory |
 | `dev_url` | string | No default; development page URL |
-| `before_dev` | object | Frontend executable in `program` and literal string arguments in `args` (0.11.0+) |
+| `before_dev` | object | Frontend executable in `program` and literal string arguments in `args` |
 | `before_build` | string | No default; frontend build command |
 | `dist` | string | No default; output directory, relative to `frontend.path` when specified |
 
@@ -64,7 +61,7 @@ These fields belong to the `package` object in `proton.project.json`.
 | Field | Type | Default / meaning |
 | --- | --- | --- |
 | `product_name` | string | Required display name |
-| `copyright` | string | Optional (0.11.5+). Sets the **Copyright** field in the Windows NSIS setup executable’s file properties. |
+| `copyright` | string | Optional. Sets the **Copyright** field in the Windows NSIS setup executable’s file properties. |
 | `version` | string | Required application version; independent of Proton's version |
 | `formats` | string array | Host defaults when omitted |
 | `icons` | string array | Empty; icon paths relative to configuration directory |
@@ -123,8 +120,8 @@ The platform-specific package fields are:
 | --- | --- | --- |
 | `platforms.macos.package.minimum_system_version` | string | Unset; `major.minor[.patch]`, written to `LSMinimumSystemVersion`. Does not change compilation targets or validate binary compatibility |
 | `platforms.windows.package.nsis_install_mode` | string | `currentUser`; accepts `currentUser`, `perMachine`, or `both` |
-| `platforms.windows.package.nsis_languages` | string array | Built-in localized MUI2 set when omitted or `[]`; official NSIS language names (for example `English`, `SimpChinese`), first entry is the fallback language (0.12.0+) |
-| `platforms.windows.package.nsis_include` | string | Unset; `.nsh` header path relative to the configuration directory, included before compiling the NSIS script (0.12.0+) |
+| `platforms.windows.package.nsis_languages` | string array | Built-in localized MUI2 set when omitted or `[]`; official NSIS language names (for example `English`, `SimpChinese`), first entry is the fallback language |
+| `platforms.windows.package.nsis_include` | string | Unset; `.nsh` header path relative to the configuration directory, included before compiling the NSIS script |
 
 All other package overrides use the common package field names, except `version`.
 Platform-specific fields are rejected outside their respective platform.
@@ -134,7 +131,7 @@ See [packaging behavior](../command-line-interface/packaging.md).
 
 `frontend.path` is the working directory of both frontend commands. If omitted,
 they run from the configuration directory. `package.prepare` always runs from
-the configuration directory. CLI versions 0.11.0 and later launch `frontend.before_dev.program` directly.
+the configuration directory. The CLI launches `frontend.before_dev.program` directly.
 Use a name on PATH or a path relative to the frontend working directory. Supply each
 argument as a separate string in `args` and use an empty array for a program with no arguments.
 An `"&&"` entry in `args` passes the literal argument `&&` to the program.
@@ -148,13 +145,6 @@ The frontend program manages its own child processes.
 All commands inherit the CLI environment. `--frontend-path` selects the working directory.
 `--command` and repeated `--command-arg` replace the development invocation. Changing the working directory also changes the base for
 `frontend.dist`; it does not change package resource or output path bases.
-
-## Migration from 0.6.0
-
-In 0.7.0, move `package.platforms.<platform>.*` to
-`platforms.<platform>.package.*`. Old locations produce a migration error.
-Previously, platform resources and signing inputs were appended to common
-arrays; now list the complete desired array in an override.
 
 ## Configuration ownership and directory layout
 

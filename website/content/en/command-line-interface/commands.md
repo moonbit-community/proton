@@ -48,8 +48,6 @@ Prints `proton_cli <version>`. It accepts no command-specific options and does n
 
 ## `new`
 
-**Since 0.7.0:** the interface below replaces the project generator in 0.6.0.
-
 ```text
 proton_cli new [path] [options]
 ```
@@ -95,12 +93,6 @@ when applicable. Set a unique application identifier before distribution.
 Creation does not run compilation. Run `moon check --target native` for minimal,
 or `moon check --target js,native` for isomorphic.
 
-**Migration from 0.6.0:** remove `--title`, `--identifier`, `--width`, `--height`,
-`--check`/`--no-check`, `--git`/`--no-git`, `--dry-run` and `-y`/`--yes` from
-`new` invocations. These options are no longer accepted. Edit the generated
-project and run checks explicitly instead.
-
-
 ## `dev`
 
 ```text
@@ -118,7 +110,7 @@ example, a frontend URL using `127.1` probes the same endpoint as `127.0.0.1`.
 | `--package <selector>` | Overrides the configured backend package; fallback `app` |
 | `--moon-target-dir <path>` | Override the internal Moon invocation's output directory |
 | `--url <url>` | Override `frontend.dev_url` |
-| `--command <program>` | Override the frontend executable and clear its configured arguments (0.11.0+) |
+| `--command <program>` | Override the frontend executable and clear its configured arguments |
 | `--command-arg <arg>` | One literal frontend argument. Repeat in order with `--command` |
 | `--frontend-path <path>` | Override the frontend command's working directory |
 | `--timeout-ms <milliseconds>` | `30000`; frontend readiness timeout |
@@ -167,8 +159,8 @@ Builds and assembles the application, frontend assets, CEF runtime, matching sub
 | `--icon <path>` | Repeatable; override configured icons |
 | `--url-scheme <scheme>` | Repeatable; override configured URL schemes |
 | `--nsis-install-mode <mode>` | `currentUser`, `perMachine` or `both`; overrides Windows configuration |
-| `--nsis-language <language>` | Repeatable; official NSIS MUI2 language name (e.g. `English`, `SimpChinese`); overrides `platforms.windows.package.nsis_languages` (0.12.0+) |
-| `--nsis-include <path>` | Custom `.nsh` header included in the NSIS installer script; overrides `platforms.windows.package.nsis_include` (0.12.0+) |
+| `--nsis-language <language>` | Repeatable; official NSIS MUI2 language name (e.g. `English`, `SimpChinese`); overrides `platforms.windows.package.nsis_languages` |
+| `--nsis-include <path>` | Custom `.nsh` header included in the NSIS installer script; overrides `platforms.windows.package.nsis_include` |
 | `--macos-minimum-system-version <version>` | Override `platforms.macos.package.minimum_system_version` |
 | `--sign` | Sign the application; disabled by default |
 | `--notarize` | macOS signing, notarization and stapling; implies `--sign` |
@@ -227,10 +219,8 @@ network access, `curl`, `tar`, MoonBit and the native compiler toolchain; the
 subprocess executable is built from source. Installation failure stops the requesting command.
 `doctor` and `package --dry-run` do not install anything.
 
-**Migration from 0.6.0:** replace `cef setup` with `setup`. Remove `dev --setup`
-and `dev --no-setup`; automatic preparation is the default. Direct `moon`
-build/run commands still require a prepared environment. CLI and application
-Proton dependencies must use the same release.
+Run `proton_cli setup` before building or running an application with `moon` directly.
+Use the same Proton version for the CLI and the application dependencies.
 
 ## `cef requirements`
 

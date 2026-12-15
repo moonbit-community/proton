@@ -32,7 +32,3 @@ dynamically generated route names.
 The descriptors do not own serialization. Frontend and backend integrations
 apply the appropriate `ToJson` and `FromJson` constraints when a descriptor is
 used.
-
-The former DuplicateEventRoute definition error has been removed. Applications
-that matched that variant should remove that branch; repeated descriptor
-construction is now valid. Existing command and event route names are unchanged.
