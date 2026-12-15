@@ -123,8 +123,8 @@ The platform-specific package fields are:
 | --- | --- | --- |
 | `platforms.macos.package.minimum_system_version` | string | Unset; `major.minor[.patch]`, written to `LSMinimumSystemVersion`. Does not change compilation targets or validate binary compatibility |
 | `platforms.windows.package.nsis_install_mode` | string | `currentUser`; accepts `currentUser`, `perMachine`, or `both` |
-| `platforms.windows.package.nsis_languages` | string array | Built-in localized MUI2 set when omitted or `[]`; official NSIS language names (for example `English`, `SimpChinese`), first entry is the fallback language (unreleased) |
-| `platforms.windows.package.nsis_include` | string | Unset; `.nsh` header path relative to the configuration directory, included before compiling the NSIS script (unreleased) |
+| `platforms.windows.package.nsis_languages` | string array | Built-in localized MUI2 set when omitted or `[]`; official NSIS language names (for example `English`, `SimpChinese`), first entry is the fallback language (0.12.0+) |
+| `platforms.windows.package.nsis_include` | string | Unset; `.nsh` header path relative to the configuration directory, included before compiling the NSIS script (0.12.0+) |
 
 All other package overrides use the common package field names, except `version`.
 Platform-specific fields are rejected outside their respective platform.

@@ -1,12 +1,12 @@
 name = "moonbit-community/proton_cli"
 
-version = "0.11.5"
+version = "0.12.0"
 
 import {
-  "moonbit-community/proton_config@0.11.5",
-  "moonbit-community/proton_package@0.11.5",
-  "moonbit-community/proton_cefsetup@0.11.5",
-  "moonbit-community/proton_updater@0.11.5",
+  "moonbit-community/proton_config@0.12.0",
+  "moonbit-community/proton_package@0.12.0",
+  "moonbit-community/proton_cefsetup@0.12.0",
+  "moonbit-community/proton_updater@0.12.0",
   "moonbitlang/x@0.5.9",
   "moonbitlang/moon_config@0.4.3",
 }

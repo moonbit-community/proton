@@ -1,6 +1,6 @@
 name = "moonbit-community/proton_auto_launch"
 
-version = "0.11.5"
+version = "0.12.0"
 
 readme = "README.md"
 

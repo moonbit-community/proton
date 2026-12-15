@@ -8,7 +8,7 @@ Proton CLI 将项目组装为分发产物，包含可执行文件、前端资源
 
 ## 平台覆盖
 
-各平台对象接受 `formats`、`resources`、`sign`。Windows 还接受 `nsis_install_mode`、`nsis_languages`（尚未发布）和 `nsis_include`（尚未发布），macOS 还接受 `minimum_system_version`。平台格式列表替换共享列表，平台资源与共享资源合并。路径值以项目配置文件目录为基准。
+各平台对象接受 `formats`、`resources`、`sign`。Windows 还接受 `nsis_install_mode`、`nsis_languages`（0.12.0 起）和 `nsis_include`（0.12.0 起），macOS 还接受 `minimum_system_version`。平台格式列表替换共享列表，平台资源与共享资源合并。路径值以项目配置文件目录为基准。
 
 | 平台 | 格式 | 默认值 |
 | --- | --- | --- |
@@ -32,7 +32,7 @@ Proton CLI 将项目组装为分发产物，包含可执行文件、前端资源
 
 | 值 | 行为 |
 | --- | --- |
-| `currentUser` | 默认；当前用户，不要求管理员安装；安装到 `%LOCALAPPDATA%\Programs\<ProductName>` 下（尚未发布；0.11.5 及更早版本为 `%LOCALAPPDATA%\<ProductName>`），使用当前用户注册 |
+| `currentUser` | 默认；当前用户，不要求管理员安装；安装到 `%LOCALAPPDATA%\Programs\<ProductName>` 下（0.12.0 起；0.11.5 及更早版本为 `%LOCALAPPDATA%\<ProductName>`），使用当前用户注册 |
 | `perMachine` | 所有用户，需要提权；安装到 Program Files 下，使用机器级注册 |
 | `both` | 安装器提供范围选择；即使选择当前用户也可能提示提权 |
 
@@ -44,7 +44,7 @@ Proton CLI 将项目组装为分发产物，包含可执行文件、前端资源
 
 **0.11.2+** NSIS 安装完成页默认勾选“创建桌面快捷方式”（Create a desktop shortcut）。快捷方式按所选安装范围创建在个人或公共桌面。静默安装和自动更新会跳过完成页，保留桌面快捷方式的现状。
 
-**尚未发布：**
+**0.12.0+**
 - 全新 `currentUser` 安装默认定位到 `%LOCALAPPDATA%\Programs\<ProductName>`（与 `both` 模式的当前用户路径一致），已有安装继续复用注册表中的 `InstallDir`。安装程序会在受管目录写入 `.proton-install` 归属标记，并拒绝覆盖或递归删除磁盘／系统根目录，以及不含归属标记（也不匹配旧版注册表路径加 `Uninstall.exe`）的非空目录。
 - 手动覆盖安装与卸载只停止目标安装目录内运行的可执行文件，并优先发送 `WM_CLOSE` 请求优雅退出（交互模式下若应用仍未关闭，或有其他位置持有同一 `identifier` 单实例锁的副本正在运行，会提示用户关闭重试），超时或确认后才回退为强制终止。
 - NSIS 安装器默认内置多语言 Modern UI 语言表及“创建桌面快捷方式”／目录与进程提示翻译（`English`、`SimpChinese`、`TradChinese`、`Japanese`、`French`、`German`、`Spanish`、`PortugueseBR`、`Russian`）。可通过 `platforms.windows.package.nsis_languages` 或可重复的 `--nsis-language <名称>` 自定义语言列表，首项作为回退语言。
