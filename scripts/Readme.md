@@ -97,6 +97,24 @@ Set `PROTON_REGISTRY_CLI` only when the registry-installed executable has a
 different path. This smoke is expected to fail before every module version
 referenced by the template has been published.
 
+The `registry-acceptance` workflow runs after publication and on pull requests
+that change the workflow or this script. To verify an existing release without
+publishing, select **Actions → registry-acceptance → Run workflow** or run:
+
+```sh
+gh workflow run registry-acceptance.yml --ref main -f version=0.12.0
+```
+
+Omit `version` to use the selected ref's workspace version. For a local run
+against a specific release, set `PROTON_REGISTRY_VERSION` and install that
+version of the CLI. The CLI always creates the project from the templates on
+`main` before the smoke selects the requested dependencies.
+
+The CDP consumer requests `Browser.close` and waits for Chrome to exit.
+Actions keeps Chrome's profile in a separate directory under `RUNNER_TEMP`
+until job teardown. On failure the scaffold artifact includes `chrome.log`
+when Chrome was launched and excludes the profile.
+
 ## `macos_package_smoke.mjs`
 
 Runs the development-mode macOS packaging regression with an explicit ad-hoc

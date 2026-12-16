@@ -9,17 +9,18 @@ import { fileURLToPath } from "node:url";
 
 const repoRoot = fileURLToPath(new URL("..", import.meta.url));
 const cli = process.env.PROTON_REGISTRY_CLI ?? "proton_cli";
+const tempDir = process.env.RUNNER_TEMP ?? os.tmpdir();
 const tempRoot = fs.mkdtempSync(
-  path.join(os.tmpdir(), "proton-scaffold-registry-"),
+  path.join(tempDir, "proton-scaffold-registry-"),
 );
 const projectDir = path.join(tempRoot, "todo");
 const smokeEnv = { ...process.env, PROTON_NO_UPDATE_CHECK: "1" };
 for (const name of ["PROTON_RUNTIME_ROOT", "PROTON_RUNTIME_STORE", "PROTON_SUBPROCESS_PATH", "PROTON_CEF_SETUP_BOOTSTRAP"]) {
   delete smokeEnv[name];
 }
-let succeeded = false;
 
 function moduleVersion(relativePath) {
+  if (process.env.PROTON_REGISTRY_VERSION) return process.env.PROTON_REGISTRY_VERSION;
   const source = fs.readFileSync(path.join(repoRoot, relativePath), "utf8");
   const match = source.match(/^version\s*=\s*"([^"]+)"/m);
   if (!match) {
@@ -97,15 +98,20 @@ options("allow-experimental-packages": true)
   fs.writeFileSync(path.join(consumer, "main.mbt"), `///|
 async fn main {
   @async.with_task_group(tasks => {
-    let page = @page.Page::connect(tasks, @client.parse_cdp_target(@env.args()[1]))
+    let target = @client.parse_cdp_target(@env.args()[1])
+    let page = @page.Page::connect(tasks, target)
     assert_eq(page.evaluate("1 + 1"), Json(2))
     println("Registry CDP evaluation passed")
+    let browser = @client.connect_cdp_browser_target_with_timeout(tasks, target)
+    ignore(@client.cdp_response_result_json(browser.send_schema_command("Browser.close")))
   })
 }
 `);
   run("moon", ["update"], { cwd: consumer });
   run("moon", ["build", "--target", "native"], { cwd: consumer });
-  const profile = path.join(consumer, "profile");
+  // Chrome's network service can still flush its cache after the browser exits.
+  // Keep that profile outside the scaffold and its failure artifact.
+  const profile = fs.mkdtempSync(path.join(tempDir, "proton-registry-chrome-"));
   const log = fs.openSync(path.join(consumer, "chrome.log"), "w");
   const browser = spawn(process.env.PROTON_REGISTRY_CHROME ?? "google-chrome", [
     "--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`,
@@ -120,16 +126,25 @@ async fn main {
     const deadline = Date.now() + 60000;
     while (!fs.existsSync(portFile)) {
       if (launchError) throw launchError;
-      if (browser.exitCode !== null || Date.now() >= deadline) {
+      if (browser.exitCode !== null || browser.signalCode || Date.now() >= deadline) {
         throw new Error(`Chrome did not provide a CDP endpoint (exit=${browser.exitCode}); see ${consumer}/chrome.log`);
       }
       await sleep(100);
     }
     const [port, browserPath] = fs.readFileSync(portFile, "utf8").trim().split(/\r?\n/);
     run("moon", ["run", ".", "--target", "native", "--", `ws://127.0.0.1:${port}${browserPath}`], { cwd: consumer });
-  } finally {
-    browser.kill();
+    const exit = await Promise.race([stopped, sleep(15000, "timeout", { ref: false })]);
+    if (exit !== 0) {
+      throw new Error(`Chrome failed to exit after Browser.close (${exit ?? browser.signalCode}); see ${consumer}/chrome.log`);
+    }
+  } catch (error) {
+    // A failed or timed-out smoke must not leave the test browser running.
+    if (browser.exitCode === null && !browser.signalCode) browser.kill("SIGKILL");
     await stopped;
+    throw error;
+  } finally {
+    // Actions owns RUNNER_TEMP until job teardown, including any late writes.
+    if (!process.env.RUNNER_TEMP) fs.rmSync(profile, { recursive: true, force: true });
   }
 }
 
@@ -168,12 +183,9 @@ try {
   run(cli, [...packageArgs, "--dry-run"], { timeout: 900000 });
   run(cli, packageArgs, { timeout: 900000 });
   await verifyRegistryCdp();
-  succeeded = true;
-  console.log("Registry scaffold smoke passed.");
-} finally {
-  if (succeeded) {
-    fs.rmSync(tempRoot, { recursive: true, force: true });
-  } else {
-    console.error(`Registry scaffold artifacts retained at ${tempRoot}`);
-  }
+  fs.rmSync(tempRoot, { recursive: true, force: true });
+} catch (error) {
+  console.error(`Registry scaffold artifacts retained at ${tempRoot}`);
+  throw error;
 }
+console.log("Registry scaffold smoke passed.");
