@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "moonbit-community/proton_cdp/page"
 
 import {
@@ -26,19 +26,13 @@ pub(all) suberror PageLifecycleError {
 pub fn PageLifecycleError::to_repr(Self) -> @debug.Repr
 
 // Types and methods
-pub struct IsolatedWorld {
-  // private fields
-}
+type IsolatedWorld
 pub async fn IsolatedWorld::evaluate(Self, String, await_promise? : Bool) -> @json.Json
 
-pub struct Navigation {
-  // private fields
-}
+type Navigation
 pub async fn Navigation::wait_for_context(Self) -> Unit
 
-pub struct Page {
-  // private fields
-}
+type Page
 pub async fn Page::capture_png(Self) -> String
 pub async fn Page::close(Self) -> Unit
 pub async fn Page::connect(@async.TaskGroup, @client.CdpTarget, target_id? : String, url? : String, title? : String, timeout_ms? : Int32) -> Self

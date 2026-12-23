@@ -5,17 +5,17 @@
 /// active, including whether the tray is currently visible, which tooltip is
 /// being shown, and which icon path was last requested. The underlying native
 /// resources are released by calling `destroy()`.
-pub struct Tray {
-  priv mut handle : Int64
-  priv mut native : Bool
-  priv platform : Platform
-  priv identifier : String
-  priv mut icon : String?
-  priv mut tooltip : String
-  priv mut menu : Array[TrayMenuItem]
-  priv mut events : Array[TrayEvent]
-  priv mut visible : Bool
-  priv mut destroyed : Bool
+struct Tray {
+  mut handle : Int64
+  mut native : Bool
+  platform : Platform
+  identifier : String
+  mut icon : String?
+  mut tooltip : String
+  mut menu : Array[TrayMenuItem]
+  mut events : Array[TrayEvent]
+  mut visible : Bool
+  mut destroyed : Bool
 }
 
 ///|

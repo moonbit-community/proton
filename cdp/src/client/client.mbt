@@ -22,24 +22,24 @@
 /// ```
 /// // let client = CdpClient::connect(tasks, "ws://127.0.0.1:9222/devtools/browser/id")
 /// ```
-pub struct CdpClient {
-  priv ws : @websocket.Conn
-  priv mut reader : @async.Task[Unit]?
-  priv mut lifecycle : CdpClientLifecycle
-  priv lifecycle_changed : @async.Cond
-  priv mut next_id : Int32
-  priv mut next_event_handler_id : Int32
-  priv mut next_close_handler_id : Int32
-  priv pending_commands : Map[Int32, CdpPendingCommand]
-  priv command_contexts : Map[Int32, CdpCommandContext]
-  priv event_changed : @async.Cond
-  priv mut last_command_failure : CdpCommandFailure?
-  priv cdp_event_handlers : Array[CdpEventHandler]
-  priv close_handlers : Array[CdpCloseHandler]
-  priv mut last_cdp_request : @protocol.CdpCommandMessage?
-  priv mut last_cdp_response : @protocol.CdpResponseMessage?
-  priv mut last_cdp_event : @protocol.CdpEventMessage?
-  priv attached_targets : Map[String, CdpAttachedTarget]
+struct CdpClient {
+  ws : @websocket.Conn
+  mut reader : @async.Task[Unit]?
+  mut lifecycle : CdpClientLifecycle
+  lifecycle_changed : @async.Cond
+  mut next_id : Int32
+  mut next_event_handler_id : Int32
+  mut next_close_handler_id : Int32
+  pending_commands : Map[Int32, CdpPendingCommand]
+  command_contexts : Map[Int32, CdpCommandContext]
+  event_changed : @async.Cond
+  mut last_command_failure : CdpCommandFailure?
+  cdp_event_handlers : Array[CdpEventHandler]
+  close_handlers : Array[CdpCloseHandler]
+  mut last_cdp_request : @protocol.CdpCommandMessage?
+  mut last_cdp_response : @protocol.CdpResponseMessage?
+  mut last_cdp_event : @protocol.CdpEventMessage?
+  attached_targets : Map[String, CdpAttachedTarget]
 }
 
 ///|
@@ -64,14 +64,14 @@ priv struct CdpPendingCommand {
 
 ///|
 /// Tracks the method and session for one in-flight command.
-struct CdpCommandContext {
+priv struct CdpCommandContext {
   method_name : String
   session_id : String?
 }
 
 ///|
 /// Stores one event subscription callback.
-struct CdpEventHandler {
+priv struct CdpEventHandler {
   id : Int32
   method_name : String?
   session_id : String?
@@ -79,7 +79,7 @@ struct CdpEventHandler {
 }
 
 ///|
-struct CdpCloseHandler {
+priv struct CdpCloseHandler {
   id : Int32
   handler : () -> Unit
 }

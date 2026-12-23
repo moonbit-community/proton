@@ -385,7 +385,6 @@ struct AppCommandHost {
 ///
 /// Set `diagnostic_reporter` to retain backend-only handler diagnostics. Set
 /// `expose_error_details` only for a trusted development frontend.
-#alias(MbtProcessHost)
 pub fn AppCommandHost::AppCommandHost(
   expose_error_details~ : Bool = false,
   diagnostic_reporter~ : (String) -> Unit = ignore_command_diagnostic,

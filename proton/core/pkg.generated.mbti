@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "moonbit-community/proton/core"
 
 import {
@@ -64,7 +64,6 @@ pub fn OpRegistrationError::to_string(Self) -> String
 // Types and methods
 #alias(MbtProcessHost)
 type AppCommandHost
-#alias(MbtProcessHost)
 pub fn AppCommandHost::AppCommandHost(expose_error_details? : Bool, diagnostic_reporter? : (String) -> Unit) -> Self
 pub fn AppCommandHost::close(Self) -> Unit
 #alias(dispatch_async)

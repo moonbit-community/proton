@@ -123,13 +123,13 @@ fn windows_protocol_install_script(
   for scheme in plan.url_schemes {
     let scheme = windows_installer_quote(scheme)
     builder <+
-      $|  WriteRegStr SHCTX "Software\\Classes\\\{scheme}" "" "URL:\{scheme}"
+      $|  WriteRegStr SHCTX "Software\{'\\'}Classes\{'\\'}\{scheme}" "" "URL:\{scheme}"
     builder.write_char('\n')
     builder <+
-      $|  WriteRegStr SHCTX "Software\\Classes\\\{scheme}" "URL Protocol" ""
+      $|  WriteRegStr SHCTX "Software\{'\\'}Classes\{'\\'}\{scheme}" "URL Protocol" ""
     builder.write_char('\n')
     builder <+
-      $|  WriteRegStr SHCTX "Software\\Classes\\\{scheme}\\shell\\open\\command" "" "\{command}"
+      $|  WriteRegStr SHCTX "Software\{'\\'}Classes\{'\\'}\{scheme}\{'\\'}shell\{'\\'}open\{'\\'}command" "" "\{command}"
     builder.write_char('\n')
   }
   builder.to_string()
@@ -145,13 +145,13 @@ fn windows_protocol_uninstall_script(
   for scheme in plan.url_schemes {
     let scheme = windows_installer_quote(scheme)
     builder <+
-      $|  ReadRegStr $0 SHCTX "Software\\Classes\\\{scheme}\\shell\\open\\command" ""
+      $|  ReadRegStr $0 SHCTX "Software\{'\\'}Classes\{'\\'}\{scheme}\{'\\'}shell\{'\\'}open\{'\\'}command" ""
     builder.write_char('\n')
     builder <+
       $|  ${If} $0 == "\{command}"
     builder.write_char('\n')
     builder <+
-      $|    DeleteRegKey SHCTX "Software\\Classes\\\{scheme}"
+      $|    DeleteRegKey SHCTX "Software\{'\\'}Classes\{'\\'}\{scheme}"
     builder.write_char('\n')
     builder <+
       #|  ${EndIf}
@@ -1118,16 +1118,16 @@ fn windows_installer_script(
     $|  WriteRegStr SHCTX "\{windows_installer_quote(windows_installer_registry_key(plan))}" "Version" "\{windows_installer_quote(plan.version)}"
     $|  WriteRegStr SHCTX "\{windows_installer_quote(windows_uninstall_registry_key(plan))}" "DisplayName" "\{product}"
     $|  WriteRegStr SHCTX "\{windows_installer_quote(windows_uninstall_registry_key(plan))}" "DisplayVersion" "\{windows_installer_quote(plan.version)}"
-    $|  WriteRegStr SHCTX "\{windows_installer_quote(windows_uninstall_registry_key(plan))}" "UninstallString" "$\\"$INSTDIR\\Uninstall.exe$\\"\{if plan.nsis_install_mode == Both { " /$MultiUser.InstallMode" } else { "" }}"
+    $|  WriteRegStr SHCTX "\{windows_installer_quote(windows_uninstall_registry_key(plan))}" "UninstallString" "$\{'\\'}"$INSTDIR\{'\\'}Uninstall.exe$\{'\\'}"\{if plan.nsis_install_mode == Both { " /$MultiUser.InstallMode" } else { "" }}"
     $|  WriteRegStr SHCTX "\{windows_installer_quote(windows_uninstall_registry_key(plan))}" "InstallLocation" "$INSTDIR"
-    $|  WriteRegStr SHCTX "\{windows_installer_quote(windows_uninstall_registry_key(plan))}" "DisplayIcon" "$INSTDIR\\\{executable}"
+    $|  WriteRegStr SHCTX "\{windows_installer_quote(windows_uninstall_registry_key(plan))}" "DisplayIcon" "$INSTDIR\{'\\'}\{executable}"
     $|  WriteRegDWORD SHCTX "\{windows_installer_quote(windows_uninstall_registry_key(plan))}" "NoModify" 1
     $|  WriteRegDWORD SHCTX "\{windows_installer_quote(windows_uninstall_registry_key(plan))}" "NoRepair" 1
     $|
   builder.write_char('\n')
   builder.write_string(windows_protocol_install_script(plan, executable))
   builder <+
-    $|  CreateShortCut "$SMPROGRAMS\\\{product}.lnk" "$INSTDIR\\\{executable}"
+    $|  CreateShortCut "$SMPROGRAMS\{'\\'}\{product}.lnk" "$INSTDIR\{'\\'}\{executable}"
     $|!ifmacrodef PROTON_NSIS_HOOK_POSTINSTALL
     $|  !insertmacro PROTON_NSIS_HOOK_POSTINSTALL
     $|!endif
@@ -1135,15 +1135,15 @@ fn windows_installer_script(
     $|    ${If} $ProtonInstanceLock != ""
     $|      System::Call 'kernel32::CloseHandle(p $ProtonInstanceLock)'
     $|    ${EndIf}
-    $|    Exec '"$INSTDIR\\\{executable}"'
+    $|    Exec '"$INSTDIR\{'\\'}\{executable}"'
     $|    Delete /REBOOTOK "$EXEPATH"
     $|  ${EndIf}
     $|SectionEnd
     $|
   builder <+
     $|Function CreateDesktopShortcut
-    $|  IfFileExists "$DESKTOP\\\{product}.lnk" done
-    $|  CreateShortCut "$DESKTOP\\\{product}.lnk" "$INSTDIR\\\{executable}"
+    $|  IfFileExists "$DESKTOP\{'\\'}\{product}.lnk" done
+    $|  CreateShortCut "$DESKTOP\{'\\'}\{product}.lnk" "$INSTDIR\{'\\'}\{executable}"
     $|done:
     $|FunctionEnd
     $|
@@ -1153,9 +1153,9 @@ fn windows_installer_script(
     $|  !insertmacro PROTON_NSIS_HOOK_PREUNINSTALL
     $|!endif
     $|  Call un.ProtonStopInstalledProcesses
-    $|  Delete "$SMPROGRAMS\\\{product}.lnk"
+    $|  Delete "$SMPROGRAMS\{'\\'}\{product}.lnk"
     $|  ; A same-named desktop shortcut may belong to another installation.
-    $|  StrCpy $4 "$DESKTOP\\\{product}.lnk"
+    $|  StrCpy $4 "$DESKTOP\{'\\'}\{product}.lnk"
     $|  IfFileExists "$4" 0 desktop_done
     $|  !insertmacro ComHlpr_CreateInProcInstance ${CLSID_ShellLink} ${IID_IShellLink} r0 ""
     $|  ${If} $0 P<> 0
@@ -1167,7 +1167,7 @@ fn windows_installer_script(
     $|      ${EndIf}
     $|      ${IUnknown::Release} $1 ""
     $|      ${If} $2 = 0
-    $|      ${AndIf} $3 == "$INSTDIR\\\{executable}"
+    $|      ${AndIf} $3 == "$INSTDIR\{'\\'}\{executable}"
     $|        Delete "$4"
     $|      ${EndIf}
     $|    ${EndIf}

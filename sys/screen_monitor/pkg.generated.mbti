@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "moonbit-community/proton_screen_monitor"
 
 import {
@@ -66,9 +66,7 @@ pub fn Rect::equal(Self, Self) -> Bool
 pub fn Rect::not_equal(Self, Self) -> Bool
 pub fn Rect::to_repr(Self) -> @debug.Repr
 
-pub struct ScreenMonitor {
-  // private fields
-}
+type ScreenMonitor
 pub fn ScreenMonitor::ScreenMonitor() -> Self raise ScreenMonitorError
 pub fn ScreenMonitor::cursor_point(Self) -> Point raise ScreenMonitorError
 pub fn ScreenMonitor::destroy(Self) -> Unit

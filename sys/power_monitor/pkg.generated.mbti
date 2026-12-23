@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "moonbit-community/proton_power_monitor"
 
 import {
@@ -20,9 +20,7 @@ pub fn PowerMonitorError::to_string(Self) -> String
 pub impl Show for PowerMonitorError
 
 // Types and methods
-pub struct PowerMonitor {
-  // private fields
-}
+type PowerMonitor
 pub fn PowerMonitor::PowerMonitor() -> Self raise PowerMonitorError
 pub fn PowerMonitor::destroy(Self) -> Unit raise PowerMonitorError
 pub fn PowerMonitor::drain_events(Self) -> Array[PowerMonitorEvent]

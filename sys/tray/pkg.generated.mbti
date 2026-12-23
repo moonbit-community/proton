@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "moonbit-community/proton_tray"
 
 import {
@@ -35,9 +35,7 @@ pub fn Platform::to_repr(Self) -> @debug.Repr
 pub fn Platform::to_string(Self) -> String
 pub impl Show for Platform
 
-pub struct Tray {
-  // private fields
-}
+type Tray
 pub fn Tray::destroy(Self) -> Unit
 pub fn Tray::drain_events(Self) -> Array[TrayEvent]
 pub fn Tray::hide(Self) -> Result[Bool, String]

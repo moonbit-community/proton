@@ -13,9 +13,9 @@ pub extend InstallOutcome with Debug::{to_repr}
 
 ///|
 /// An authenticated artifact retained until installation or explicit discard.
-pub struct PreparedUpdate {
-  priv mut stage : @native.UpdateStage?
-  priv version : @manifest.Version
+struct PreparedUpdate {
+  mut stage : @native.UpdateStage?
+  version : @manifest.Version
 }
 
 ///|
