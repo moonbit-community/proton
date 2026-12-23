@@ -22,12 +22,14 @@ developer must perform them.
 - Every substantive user-facing change (features, public APIs, CLI usage,
   configuration, platform support, or significant behavior changes) must update
   both the relevant website documentation and release notes in the same PR,
-  keeping the English and Chinese versions aligned. Describe usage, behavior
-  and migration requirements for application developers, not implementation
-  history or development logs. Small, subtle bug fixes, internal design
-  improvements and code-style changes are exempt when they do not change the
-  documented usage or contract. Record unreleased changes as unreleased; do not
-  imply they are available in an already published version.
+  keeping the English and Chinese versions aligned, and update `skills/proton/`
+  when application developer workflows, contracts, or configuration change.
+  Describe usage, behavior and migration requirements for application
+  developers, not implementation history or development logs. Small, subtle bug
+  fixes, internal design improvements and code-style changes are exempt when
+  they do not change the documented usage or contract. Record unreleased changes
+  as unreleased; do not imply they are available in an already published
+  version.
 - Never publish from an unverified dependency chain or use repository-local
   overrides for the final release smoke test.
 
@@ -82,6 +84,8 @@ developer must perform them.
   editing it by hand.
 - `examples/`: runnable demos. Keep [examples/README.md](examples/README.md)
   aligned with the actual examples.
+- `skills/proton/`: Mooncakes Agent Skill bundle (`moonbit-community/proton` on
+  `mooncakes.io/skills`) guiding agents that build desktop applications with Proton.
 - `lib/`, `build/`, and `_build/`: generated or vendored artifacts. Packaged
   application artifacts are written to `dist/`.
 - `~/.proton/store/`: immutable user-level CEF SDK and runtime installations.
@@ -191,6 +195,13 @@ native checks before handing off larger refactors.
   runtime. The same acceptance script builds an independent registry-only CDP
   consumer and verifies page evaluation against headless Chrome (`google-chrome`,
   or `PROTON_REGISTRY_CHROME` for another executable).
+
+- When `skills/proton/` has changed since the last published
+  `moonbit-community/proton` skill version (inspect with
+  `moonx moonbit-community/skills list --json`), dispatch
+  `.github/workflows/publish-skill.yml` on `main` with a new canonical SemVer
+  `version` after template updates land so the published skill stays aligned
+  with the latest release.
 
 ## Coding Conventions
 - Use MoonBit with 2-space indentation and `///|` top-level separators.
