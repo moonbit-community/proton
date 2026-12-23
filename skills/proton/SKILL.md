@@ -35,7 +35,7 @@ Use the MoonBit `latest` toolchain with bundled `moonbitlang/core/async` and `.m
 - `frontend.before_build` and `package.prepare` are shell command strings. `frontend.*` commands run in `frontend.path`; `package.prepare` runs in the configuration directory.
 - Host overrides live under root `platforms.{macos,windows,linux}`. Object sections merge field-by-field, while arrays (`formats`, `icons`, `resources`, `sign.binaries`, `nsis_languages`) replace the common array completely.
 
-When configuring custom frontend tooling, platform overrides, icons/resources, Windows NSIS options, signing/notarization, or update manifests, read [`references/config-and-packaging.md`](references/config-and-packaging.md) ([configuration docs](https://moonbit-community.github.io/proton/configuration/project.html)).
+See `proton_cli dev --help`, `proton_cli package --help`, and the [configuration reference](https://moonbit-community.github.io/proton/configuration/project.html) for all fields and CLI overrides.
 
 ## 3. Implement native and frontend features
 
@@ -68,7 +68,7 @@ Use `@proton.asset` for built frontend HTML (such as `"frontend/dist/index.html"
 - Relative `@fs.PermissionRoot` paths resolve against `@proton.resource_dir()`, which is read-only in packaged apps; write persistent application data under `app.data_dir()` (`AppPathKind::UserData`).
 - `..commands(..., targets?)` and `..capability(..., targets?)` grant only `main` by default. Secondary (`..add_window(id, config)`) and dynamic (`context.windows().create(id, config)`) windows need explicit `RendererTarget` grants without overlapping exact and prefix rules.
 
-Read [`references/api-and-lifecycle.md`](references/api-and-lifecycle.md) when working with windows, child `WebContentsView`s, menus, titlebar overlays, navigation/close/quit decisions, sessions, single-instance handoff, or self-updates ([API reference](https://moonbit-community.github.io/proton/introduction/application-api.html)). Read [`references/capabilities.md`](references/capabilities.md) for all `proton_ext` packages, exact JS namespaces and route names, host `@net.download`, and platform caveats ([capabilities tutorial](https://moonbit-community.github.io/proton/tutorial/capabilities.html)).
+Inspect `.mooncakes/moonbit-community/proton*/` (`pkg.generated.mbti`, `*/contract/`, and `README.md`) or `moon doc` after `moon update` for exact signatures, extension IDs, `js_namespace` names, and route strings. See the [application API reference](https://moonbit-community.github.io/proton/introduction/application-api.html) and [capabilities tutorial](https://moonbit-community.github.io/proton/tutorial/capabilities.html) for window/view/menu/update contracts and platform prerequisites.
 
 ## 4. Verify, run, and package
 
@@ -83,4 +83,4 @@ proton_cli package --release --dry-run
 proton_cli package --release --format app   # macOS/Windows fast unsigned local acceptance
 ```
 
-Omit `--format app` to build all host defaults (`app` + `zip` on macOS/Windows; `appimage` on Linux). Default templates ship no icons, so Linux `appimage` packaging requires adding a PNG to `package.icons` and having `appimagetool` on `PATH` first. `--release` does not sign; see [`references/config-and-packaging.md`](references/config-and-packaging.md) and the [packaging reference](https://moonbit-community.github.io/proton/command-line-interface/packaging.html).
+Omit `--format app` to build all host defaults (`app` + `zip` on macOS/Windows; `appimage` on Linux). Default templates ship no icons, so Linux `appimage` packaging requires adding a PNG to `package.icons` and having `appimagetool` on `PATH` first. `--release` does not sign; check `proton_cli package --help` and the [packaging reference](https://moonbit-community.github.io/proton/command-line-interface/packaging.html) for icons, Windows NSIS options, signing/notarization, and update manifests.
