@@ -23,7 +23,7 @@ moonx moonbit-community/moon-new my-app \
   --template moonbit-community/proton --branch main --subdir templates/isomorphic
 ```
 
-Use `--subdir templates/minimal` for the minimal template. Read the Proton version `<version>` from `moon.mod` (`backend/moon.mod` in `isomorphic`), keep every `moonbit-community/proton*` dependency and `moon install moonbit-community/proton_cli@<version>` on that same lockstep release, and run `moon update`.
+Use `--subdir templates/minimal` for the minimal template. Read the Proton version `<version>` from `moon.mod` (`backend/moon.mod` in `isomorphic`), run `moon update`, and keep every `moonbit-community/proton*` dependency and `moon install moonbit-community/proton_cli@<version>` on that same lockstep release.
 
 Use the MoonBit `latest` toolchain with bundled `moonbitlang/core/async` and `.mbtx` prebuild script support (`moon version --all`). Native builds run `.mbtx` hooks directly with MoonBit; Node.js, npm, and `moonbit-community/warren` (at the version in the template README) are required only when the frontend uses them.
 
@@ -31,9 +31,9 @@ Use the MoonBit `latest` toolchain with bundled `moonbitlang/core/async` and `.m
 
 `proton.project.json` accepts only five top-level keys: `identifier`, `backend`, `frontend`, `package`, and `platforms` (unknown fields fail decoding). Set a unique reverse-DNS `identifier` and `package.product_name` before distribution.
 
-- `frontend.before_dev` is `{ "program": "...", "args": [...] }` and launches the executable directly without a shell (`"&&"` in `args` is passed literally). Wrap shell pipelines explicitly (`{ "program": "sh", "args": ["-c", "..."] }` on Unix, or `{ "program": "cmd.exe", "args": ["/d", "/c", "npm.cmd", "run", "dev"] }` on Windows). Override at the CLI with `--command <prog> --command-arg <arg>`.
-- `frontend.before_build` and `package.prepare` are shell command strings. `frontend.*` commands run in `frontend.path`; `package.prepare` runs in the configuration directory.
-- Host overrides live under root `platforms.{macos,windows,linux}`. Object sections merge field-by-field, while arrays (`formats`, `icons`, `resources`, `sign.binaries`, `nsis_languages`) replace the common array completely.
+- `frontend.before_dev` is `{ "program": "...", "args": [...] }` and launches the executable directly without a shell (`"&&"` in `args` is passed literally). Wrap shell pipelines explicitly (`{ "program": "sh", "args": ["-c", "..."] }` on Unix, or `{ "program": "cmd.exe", "args": ["/d", "/c", "npm.cmd", "run", "dev"] }` on Windows). Override at the CLI with `--command <prog>` and repeatable `--command-arg <arg>`.
+- `frontend.before_build` and `package.prepare` are shell command strings. `frontend.*` commands run in `frontend.path` (defaulting to the configuration directory); `package.prepare` always runs in the configuration directory.
+- Host overrides live under root `platforms.{macos,windows,linux}`. Object sections merge field-by-field, while arrays (`formats`, `icons`, `resources`, `sign.binaries`, `url_schemes`, `document_types`, `before_dev.args`) replace the common array completely.
 
 See `proton_cli dev --help`, `proton_cli package --help`, and the [configuration reference](https://moonbit-community.github.io/proton/configuration/project.html) for all fields and CLI overrides.
 
@@ -64,11 +64,11 @@ Use `@proton.asset` for built frontend HTML (such as `"frontend/dist/index.html"
 
 ### OS capabilities and multi-window permissions
 
-- `moonbit-community/proton_ext` is **native-only** (`[native]`). Add it to `backend/moon.mod` (or root `moon.mod` in `minimal`), never to a `js`-only `frontend/moon.mod`. Either run host work inside your own backend command handler, or grant `..capability(...)` on `App` and invoke it via JS (`window.__MoonBit__.<jsNamespace>.<op>(...)` / `core.invokeOp`) or a `shared/` `@proton_contract.extension(id=..., js_namespace=...)` descriptor.
-- Relative `@fs.PermissionRoot` paths resolve against `@proton.resource_dir()`, which is read-only in packaged apps; write persistent application data under `app.data_dir()` (`AppPathKind::UserData`).
+- `moonbit-community/proton_ext` is **native-only** (`[native]`). Add it to `backend/moon.mod` (or root `moon.mod` in `minimal`), never to a `js`-only `frontend/moon.mod`. From an isomorphic MoonBit frontend, wrap host work inside your own backend command handler bound to a `shared/` contract; from HTML/JS pages, grant `..capability(...)` on `App` and invoke `window.__MoonBit__.<jsNamespace>.<op>(...)` (or `window.__MoonBit__.core.invokeOp("ext:<jsNamespace>/<op>", ...)`).
+- Relative `@fs.PermissionRoot` paths resolve against `@proton.resource_dir()`, which is not a persistent writable store in packaged apps. Resolve persistent user data via `app.data_dir()` (`AppPathKind::UserData`, called on `App` after `..config(...)` / `..identifier(...)`; create the directory on disk before writing).
 - `..commands(..., targets?)` and `..capability(..., targets?)` grant only `main` by default. Secondary (`..add_window(id, config)`) and dynamic (`context.windows().create(id, config)`) windows need explicit `RendererTarget` grants without overlapping exact and prefix rules.
 
-Inspect `.mooncakes/moonbit-community/proton*/` (`pkg.generated.mbti`, `*/contract/`, and `README.md`) or `moon doc` after `moon update` for exact signatures, extension IDs, `js_namespace` names, and route strings. See the [application API reference](https://moonbit-community.github.io/proton/introduction/application-api.html) and [capabilities tutorial](https://moonbit-community.github.io/proton/tutorial/capabilities.html) for window/view/menu/update contracts and platform prerequisites.
+After adding dependencies and running `moon update`, inspect `.mooncakes/moonbit-community/proton*/` (`pkg.generated.mbti`, `*/contract/`, and `README.md`) or query symbols from the native module with `moon ide doc --target native "<query>"`. See the [application API reference](https://moonbit-community.github.io/proton/introduction/application-api.html) and [capabilities tutorial](https://moonbit-community.github.io/proton/tutorial/capabilities.html) for window/view/menu/update contracts and platform prerequisites.
 
 ## 4. Verify, run, and package
 
