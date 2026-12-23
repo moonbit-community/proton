@@ -63,8 +63,8 @@ pub extend ScreenMonitorEvent with Eq::{not_equal, equal}
 pub extend ScreenMonitorEvent with Debug::{to_repr}
 
 ///|
-pub struct ScreenMonitor {
-  priv handle : State
+struct ScreenMonitor {
+  handle : State
 }
 
 ///|

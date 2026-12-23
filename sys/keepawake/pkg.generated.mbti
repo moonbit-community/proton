@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "moonbit-community/proton_keepawake"
 
 import {
@@ -26,9 +26,7 @@ pub fn KeepAwakeError::to_string(Self) -> String
 pub impl Show for KeepAwakeError
 
 // Types and methods
-pub struct Guard {
-  // private fields
-}
+type Guard
 pub fn Guard::active(Self) -> Bool
 pub async fn Guard::release(Self) -> Unit raise KeepAwakeError + nocancel
 pub fn Guard::scope(Self) -> Scope

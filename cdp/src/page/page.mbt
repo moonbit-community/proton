@@ -1,24 +1,24 @@
 ///|
 /// A page-scoped CDP session that owns main-frame execution-context state.
-pub struct Page {
-  priv client : @client.CdpClient
-  priv state : PageState
-  priv event_handler : Int32
-  priv close_handler : Int32
+struct Page {
+  client : @client.CdpClient
+  state : PageState
+  event_handler : Int32
+  close_handler : Int32
 }
 
 ///|
 /// A navigation whose next main-frame context has not necessarily appeared yet.
-pub struct Navigation {
-  priv page : Page
-  priv previous_generation : UInt64
+struct Navigation {
+  page : Page
+  previous_generation : UInt64
 }
 
 ///|
 /// An explicitly created isolated JavaScript world.
-pub struct IsolatedWorld {
-  priv page : Page
-  priv context_id : Int32
+struct IsolatedWorld {
+  page : Page
+  context_id : Int32
 }
 
 ///|

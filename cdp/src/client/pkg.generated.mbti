@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "moonbit-community/proton_cdp/client"
 
 import {
@@ -141,9 +141,7 @@ pub fn CdpAttachedTarget::not_equal(Self, Self) -> Bool
 pub fn CdpAttachedTarget::to_json(Self) -> @json.Json
 pub fn CdpAttachedTarget::to_repr(Self) -> @debug.Repr
 
-pub struct CdpClient {
-  // private fields
-}
+type CdpClient
 pub async fn CdpClient::attach_to_target(Self, String, flatten? : Bool) -> String
 pub fn CdpClient::attached_target(Self, String) -> CdpAttachedTarget?
 pub fn CdpClient::attached_targets(Self) -> Array[CdpAttachedTarget]
@@ -167,10 +165,6 @@ pub async fn CdpClient::send_cdp_message(Self, @protocol.CdpCommandMessage, time
 pub async fn CdpClient::send_command(Self, String, params? : @json.Json, session_id? : String) -> @protocol.CdpResponseMessage
 pub async fn CdpClient::send_remote_schema_command(Self, @json.Json, String, params? : @json.Json, session_id? : String, timeout_ms? : Int32) -> @protocol.CdpResponseMessage
 pub async fn CdpClient::send_schema_command(Self, String, params? : @json.Json, session_id? : String, timeout_ms? : Int32) -> @protocol.CdpResponseMessage
-
-type CdpCloseHandler
-
-type CdpCommandContext
 
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct CdpCommandFailure {
@@ -215,8 +209,6 @@ pub fn CdpDiscoveredTarget::equal(Self, Self) -> Bool
 pub fn CdpDiscoveredTarget::not_equal(Self, Self) -> Bool
 pub fn CdpDiscoveredTarget::to_json(Self) -> @json.Json
 pub fn CdpDiscoveredTarget::to_repr(Self) -> @debug.Repr
-
-type CdpEventHandler
 
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct CdpLaunchInfo {

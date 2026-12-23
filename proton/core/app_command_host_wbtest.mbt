@@ -87,19 +87,29 @@ async test "development command errors retain backend diagnostics" {
 }
 
 ///|
-test "panic command host rejects registration after close" {
+test "command host rejects registration after close" {
   let host = MbtProcessHost()
   host.op("app:ping", fn(_payload : Unit) { "pong" })
   host.close()
-  host.op("app:late", fn(_payload : Unit) { "late" })
+  let result : Result[Unit, OpRegistrationError] = Ok(
+    host.op("app:late", fn(_payload : Unit) { "late" }),
+  ) catch {
+    error => Err(error)
+  }
+  @debug.assert_eq(result, Err(OpRegistrationError::HostClosed))
 }
 
 ///|
-test "panic command host rejects registration after sealing" {
+test "command host rejects registration after sealing" {
   let host = AppCommandHost()
   host.op("app:ping", fn(_payload : Unit) { "pong" })
   host.seal_registrations()
-  host.op("app:late", fn(_payload : Unit) { "late" })
+  let result : Result[Unit, OpRegistrationError] = Ok(
+    host.op("app:late", fn(_payload : Unit) { "late" }),
+  ) catch {
+    error => Err(error)
+  }
+  @debug.assert_eq(result, Err(OpRegistrationError::RegistrationSealed))
 }
 
 ///|

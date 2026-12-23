@@ -44,9 +44,9 @@ pub extend PowerMonitorEvent with Eq::{not_equal, equal}
 pub extend PowerMonitorEvent with Debug::{to_repr}
 
 ///|
-pub struct PowerMonitor {
-  priv handle : State
-  priv mut watching : Bool
+struct PowerMonitor {
+  handle : State
+  mut watching : Bool
 }
 
 ///|

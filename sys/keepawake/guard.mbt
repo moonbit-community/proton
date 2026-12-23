@@ -11,10 +11,10 @@ priv enum GuardBackend {
 ///|
 /// A keep-awake request owned by the task group passed to `acquire`.
 /// Explicit release ends it early; leaving the group also releases it.
-pub struct Guard {
-  priv backend : GuardBackend
-  priv requested_scope : Scope
-  priv lifetime : @async.Task[Unit]
+struct Guard {
+  backend : GuardBackend
+  requested_scope : Scope
+  lifetime : @async.Task[Unit]
 }
 
 ///|
