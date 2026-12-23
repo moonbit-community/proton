@@ -52,7 +52,7 @@ async fn main {
 }
 ```
 
-Use `@proton.asset` for built frontend HTML (such as `"frontend/dist/index.html"` in `isomorphic`), `@proton.file` for local HTML files, or `@proton.url` for remote/dev URLs. Register teardown immediately with `context.add_cleanup(...)` inside `..setup(...)` or `..setup_window(...)`.
+Use `@proton.asset` for built frontend HTML (such as `"frontend/dist/index.html"` in `isomorphic`; `proton_cli dev` automatically overrides the primary entry with `frontend.dev_url`), `@proton.file` for local HTML files, or `@proton.url` for remote URLs. Register teardown immediately with `context.add_cleanup(...)` inside `..setup(...)` or `..setup_window(...)`.
 
 ### Commands, events, and live state
 
@@ -68,7 +68,7 @@ Use `@proton.asset` for built frontend HTML (such as `"frontend/dist/index.html"
 - Relative `@fs.PermissionRoot` paths resolve against `@proton.resource_dir()`, which is not a persistent writable store in packaged apps. Resolve persistent user data via `app.data_dir()` (`AppPathKind::UserData`, called on `App` after `..config(...)` / `..identifier(...)`; create the directory on disk before writing).
 - `..commands(..., targets?)` and `..capability(..., targets?)` grant only `main` by default. Secondary (`..add_window(id, config)`) and dynamic (`context.windows().create(id, config)`) windows need explicit `RendererTarget` grants without overlapping exact and prefix rules.
 
-After adding dependencies and running `moon update`, inspect `.mooncakes/moonbit-community/proton*/` (`pkg.generated.mbti`, `*/contract/`, and `README.md`) or query symbols from the native module with `moon ide doc --target native "<query>"`. See the [application API reference](https://moonbit-community.github.io/proton/introduction/application-api.html) and [capabilities tutorial](https://moonbit-community.github.io/proton/tutorial/capabilities.html) for window/view/menu/update contracts and platform prerequisites.
+After adding dependencies and running `moon check --target native` (under `backend/` in `isomorphic`), inspect `.mooncakes/moonbit-community/proton*/` (`pkg.generated.mbti`, `*/contract/`, and `README.md`) or query symbols from that module with `moon ide doc --target native "<query>"`. See the [application API reference](https://moonbit-community.github.io/proton/introduction/application-api.html) and [capabilities tutorial](https://moonbit-community.github.io/proton/tutorial/capabilities.html) for window/view/menu/update contracts and platform prerequisites.
 
 ## 4. Verify, run, and package
 
