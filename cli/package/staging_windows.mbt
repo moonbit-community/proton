@@ -8,6 +8,17 @@ fn windows_runtime_binary_files() -> Array[String] {
 }
 
 ///|
+/// Unsigned PE libraries shipped in the CEF Windows runtime. Microsoft-signed
+/// DirectX shader libraries (`d3dcompiler_47.dll`, `dxil.dll`) stay in
+/// `windows_verify_targets` so their vendor signatures are preserved and verified.
+fn windows_runtime_signable_binaries() -> Array[String] {
+  [
+    "chrome_elf.dll", "dxcompiler.dll", "libcef.dll", "libEGL.dll", "libGLESv2.dll",
+    "vk_swiftshader.dll", "vulkan-1.dll",
+  ]
+}
+
+///|
 fn windows_runtime_resource_files() -> Array[String] {
   [
     "chrome_100_percent.pak", "chrome_200_percent.pak", "icudtl.dat", "resources.pak",

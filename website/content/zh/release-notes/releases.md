@@ -1,5 +1,13 @@
 # Release Notes
 
+## Unreleased
+
+Windows 启动性能、静态资源加载与 Authenticode 代码签名改进：
+- Windows 应用现对 `libcef.dll` 启用延迟加载（`delayimp.lib /DELAYLOAD:libcef.dll`），使提前退出的命令行路径与单实例二次激活转发无需在进入 `main()` 前映射 `libcef.dll`。
+- `https://proton.localhost/` 下的静态文件资源现由原生文件句柄直接流式读取，避免整文件中间堆缓冲双拷贝，为 `.wasm` 资源返回 `application/wasm` MIME 类型，并仅对文本类 MIME 附加 `charset="utf-8"`。
+- Windows 窗口在创建时立即按当前明暗主题绘制原生窗口背景并同步设置 CEF 浏览器初始背景色，消除子进程启动期间的黑屏或白屏闪烁。
+- Windows `--sign` 打包现会一并签名未预签名的随附 CEF 运行时 DLL、支持展开 `package.sign.binaries` 中的 `dir/**` 目录通配项、对 NSIS 生成的 `Uninstall.exe`（`!uninstfinalize`）与 `-setup.exe` 安装包进行签名，并支持通过 `PROTON_WINDOWS_SIGN_COMMAND` 接入云端 HSM 自定义签名命令。
+
 ## 0.12.0
 
 在 X11 与 Xwayland 桌面环境（包括 GNOME Wayland 会话）下运行的 Linux 窗口现会将原生窗口帧焦点转发给当前活动页面或子视图。在页面内点击或切换回窗口后，键盘输入可持续到达网页内容，同时页面获得焦点期间原生菜单栏快捷键仍保持可用。

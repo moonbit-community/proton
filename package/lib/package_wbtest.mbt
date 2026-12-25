@@ -1019,3 +1019,149 @@ async test "Windows packaging stages in short temp dir and leaves deep output di
     _ => fail("expected missing NSIS include file to fail")
   }
 }
+
+///|
+test "Windows signing config supports certificate or custom command and rejects ambiguity" {
+  match
+    windows_signing_config_from(
+      Some("  azure-sign-wrapper --endpoint https://example.test  "),
+      None,
+      None,
+      None,
+    ) {
+    Command(cmd) =>
+      assert_eq(cmd, "azure-sign-wrapper --endpoint https://example.test")
+    Certificate(..) => abort("expected command signing mode")
+  }
+  match
+    windows_signing_config_from(
+      None,
+      Some("C:\\certs\\app.pfx"),
+      Some("secret"),
+      Some("none"),
+    ) {
+    Certificate(certificate~, password~, timestamp~) => {
+      assert_eq(certificate, "C:\\certs\\app.pfx")
+      assert_eq(password, "secret")
+      assert_eq(timestamp, None)
+    }
+    Command(_) => abort("expected certificate signing mode")
+  }
+  try
+    ignore(
+      windows_signing_config_from(
+        Some("sign-cmd"),
+        Some("C:\\certs\\app.pfx"),
+        None,
+        None,
+      ),
+    )
+  catch {
+    InvalidConfiguration(detail~) => assert_true(detail.contains("not both"))
+    _ => abort("expected ambiguous Windows signing error")
+  } noraise {
+    _ => abort("expected ambiguous Windows signing configuration to fail")
+  }
+  let signed_spec = PackageSpec(
+    "demo.exe",
+    "Demo App",
+    "dev.proton.demo",
+    "1.0.0",
+    [Nsis],
+    "dist",
+    sign=true,
+  )
+  let nsis_script = windows_installer_script(
+    signed_spec,
+    "C:\\stage\\Demo App",
+    uninstaller_sign_script="C:\\Temp\\p-$test\\u-sign.ps1",
+  )
+  let expected_cmd = windows_installer_compile_quote(
+    "\"powershell.exe\" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"C:\\Temp\\p-$test\\u-sign.ps1\" \"%1\"",
+  )
+  assert_true(nsis_script.contains("!uninstfinalize \"\{expected_cmd}\" = 0"))
+}
+
+///|
+async test "Windows tree signing target discovery finds nested PE binaries in deterministic order" {
+  let root = @async_fs.tmpdir(prefix="proton-win-sign-tree-")
+  defer discard_tree(root)
+  let main_exe = path_join(root, "demo.exe")
+  @async_fs.write_text(main_exe, "mz", create_mode=CreateOrTruncate)
+  ensure_dir(path_join(root, "Resources/seekmoon/bin"))
+  ensure_dir(path_join(root, "Resources/seekmoon/share"))
+  @async_fs.write_text(
+    path_join(root, "Resources/seekmoon/bin/worker.EXE"),
+    "mz",
+    create_mode=CreateOrTruncate,
+  )
+  @async_fs.write_text(
+    path_join(root, "Resources/seekmoon/bin/helper.dll"),
+    "mz",
+    create_mode=CreateOrTruncate,
+  )
+  @async_fs.write_text(
+    path_join(root, "Resources/seekmoon/share/readme.md"),
+    "doc",
+    create_mode=CreateOrTruncate,
+  )
+  let resolved = resolve_windows_sign_targets(root, main_exe, [
+    "cef_process.exe", "Resources/seekmoon/**",
+  ])
+  assert_eq(resolved, [
+    main_exe,
+    path_join(root, "cef_process.exe"),
+    path_join(root, "Resources/seekmoon/bin/helper.dll"),
+    path_join(root, "Resources/seekmoon/bin/worker.EXE"),
+  ])
+}
+
+///|
+async test "Windows custom sign command executes quoted tools and spaced paths with {file} or trailing target" {
+  assert_eq(
+    format_windows_sign_invocation(
+      "\"C:\\Program Files\\Sign\\tool.exe\" --flag", "C:\\Temp\\Demo App\\app.exe",
+    ),
+    "\"C:\\Program Files\\Sign\\tool.exe\" --flag \"C:\\Temp\\Demo App\\app.exe\"",
+  )
+  assert_eq(
+    format_windows_sign_invocation(
+      "smctl sign --input {file} --verbose", "C:\\Temp\\Demo App\\app.exe",
+    ),
+    "smctl sign --input \"C:\\Temp\\Demo App\\app.exe\" --verbose",
+  )
+  if @path.sep == '\\' {
+    let root = @async_fs.tmpdir(prefix="proton-win-sign-cmd-")
+    defer discard_tree(root)
+    let tool_dir = path_join(root, "Sign Tool Dir")
+    let target_dir = path_join(root, "O'Connor $app")
+    ensure_dir(tool_dir)
+    ensure_dir(target_dir)
+    let log_file = path_join(root, "signed.txt")
+    let script = path_join(tool_dir, "fake-sign.cmd")
+    let target = path_join(target_dir, "Demo App.exe")
+    @async_fs.write_text(target, "mz", create_mode=CreateOrTruncate)
+    @async_fs.write_text(
+      script,
+      "@echo off\r\nif \"%~1\"==\"--fail\" exit /b 9\r\n>\"\{log_file}\" echo ARG1=%~1^|ARG2=%~2^|ENV=%PROTON_WINDOWS_SIGN_TARGET%\r\nexit /b 0\r\n",
+      create_mode=CreateOrTruncate,
+    )
+    run_windows_sign_command("\"\{script}\" --ok", target)
+    let recorded = @async_fs.read_text(log_file).trim().to_owned()
+    assert_eq(recorded, "ARG1=--ok|ARG2=\{target}|ENV=\{target}")
+
+    run_windows_sign_command("\"\{script}\" {file} --after", target)
+    let recorded_placeholder = @async_fs.read_text(log_file).trim().to_owned()
+    assert_eq(recorded_placeholder, "ARG1=\{target}|ARG2=--after|ENV=\{target}")
+
+    try run_windows_sign_command("\"\{script}\" --fail", target) catch {
+      WindowsPackagingError::ToolFailure(
+        stage="sign Windows executable",
+        detail~,
+      ) => assert_true(detail.contains("exit code 9"))
+      _ => abort("expected ToolFailure with exit code 9")
+    } noraise {
+      _ => abort("expected failing sign command to raise ToolFailure")
+    }
+  }
+}

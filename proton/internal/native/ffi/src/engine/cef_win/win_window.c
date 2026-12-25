@@ -204,6 +204,30 @@ proton_engine_window_effective_theme(const proton_engine_window_t *window) {
   return proton_engine_windows_system_theme();
 }
 
+static uint32_t proton_engine_window_effective_cef_background_color(
+    const proton_engine_window_t *window) {
+  if (window != NULL && window->current_theme == PROTON_WINDOW_THEME_DARK) {
+    return 0xff1e1e1eu;
+  }
+  return 0xffffffffu;
+}
+
+static HBRUSH proton_engine_window_effective_background_brush(
+    const proton_engine_window_t *window) {
+  if (window != NULL && window->background_brush != NULL) {
+    return window->background_brush;
+  }
+  if (window != NULL && window->current_theme == PROTON_WINDOW_THEME_DARK) {
+    static HBRUSH dark_brush = NULL;
+    if (dark_brush == NULL) {
+      dark_brush = CreateSolidBrush(RGB(0x1e, 0x1e, 0x1e));
+    }
+    return dark_brush != NULL ? dark_brush
+                              : (HBRUSH)GetStockObject(BLACK_BRUSH);
+  }
+  return (HBRUSH)GetStockObject(WHITE_BRUSH);
+}
+
 static void proton_engine_window_refresh_non_client_theme(
     proton_engine_window_t *window, int redraw) {
   if (window == NULL) {
@@ -226,6 +250,9 @@ static void proton_engine_window_refresh_non_client_theme(
       window->current_theme == PROTON_WINDOW_THEME_DARK;
   (void)DwmSetWindowAttribute(window->hwnd, attribute, &use_dark_caption,
                               sizeof(use_dark_caption));
+  if (redraw && window->background_brush == NULL) {
+    InvalidateRect(window->hwnd, NULL, TRUE);
+  }
   if (redraw && window->custom_titlebar.height > 0) {
     InvalidateRect(window->hwnd, NULL, FALSE);
   } else if (redraw) {
@@ -558,18 +585,21 @@ static LRESULT CALLBACK proton_engine_window_proc(HWND hwnd,
     }
     break;
   case WM_ERASEBKGND:
-    if (window != NULL && window->titlebar_overlay) {
+    if (window != NULL) {
       RECT client;
-      GetClientRect(hwnd, &client);
-      FillRect((HDC)wparam, &client, (HBRUSH)GetStockObject(BLACK_BRUSH));
-      return 1;
+      if (GetClientRect(hwnd, &client)) {
+        FillRect((HDC)wparam, &client,
+                 proton_engine_window_effective_background_brush(window));
+        return 1;
+      }
     }
     break;
   case WM_PAINT:
     if (window != NULL && window->titlebar_overlay) {
       PAINTSTRUCT paint;
       HDC dc = BeginPaint(hwnd, &paint);
-      FillRect(dc, &paint.rcPaint, (HBRUSH)GetStockObject(BLACK_BRUSH));
+      FillRect(dc, &paint.rcPaint,
+               proton_engine_window_effective_background_brush(window));
       EndPaint(hwnd, &paint);
       return 0;
     }
@@ -662,6 +692,10 @@ static LRESULT CALLBACK proton_engine_window_proc(HWND hwnd,
       if (window->window_icon != NULL) {
         DestroyIcon(window->window_icon);
         window->window_icon = NULL;
+      }
+      if (window->background_brush != NULL) {
+        DeleteObject(window->background_brush);
+        window->background_brush = NULL;
       }
       for (int index = 0; index < PROTON_THUMBAR_MAX_BUTTONS; index++) {
         free(window->thumbar_ids[index]);
@@ -845,6 +879,8 @@ static int32_t proton_engine_window_create_browser(
   memset(&browser_settings, 0, sizeof(browser_settings));
   window_info.size = sizeof(window_info);
   browser_settings.size = sizeof(browser_settings);
+  browser_settings.background_color =
+      proton_engine_window_effective_cef_background_color(window);
   if (window->headless) {
     window_info.windowless_rendering_enabled = 1;
     window_info.runtime_style = CEF_RUNTIME_STYLE_ALLOY;
@@ -1038,6 +1074,7 @@ int32_t proton_engine_window_create(
                        SWP_FRAMECHANGED);
     }
     ShowWindow(window->hwnd, SW_SHOW);
+    UpdateWindow(window->hwnd);
     if (runtime->menu_definition != NULL) {
       int32_t menu_status = proton_win_menu_apply_to_window(
           window, runtime->menu_definition, error, error_len);
@@ -1118,6 +1155,7 @@ int32_t proton_engine_window_show(proton_engine_window_t *window,
     }
   } else {
     ShowWindow(window->hwnd, SW_SHOW);
+    UpdateWindow(window->hwnd);
   }
   return PROTON_OK;
 }
@@ -2658,16 +2696,9 @@ int32_t proton_engine_window_set_background_color(
                               "failed to create window background brush");
     return PROTON_ERR_PLATFORM;
   }
-  SetLastError(ERROR_SUCCESS);
-  if (SetClassLongPtrW(window->hwnd, GCLP_HBRBACKGROUND, (LONG_PTR)brush) == 0 &&
-      GetLastError() != ERROR_SUCCESS) {
-    DeleteObject(brush);
-    window->background_brush = NULL;
-    proton_engine_set_message(error, error_len,
-                              "failed to update window background brush");
-    return PROTON_ERR_PLATFORM;
+  if (window->background_brush != NULL) {
+    DeleteObject(window->background_brush);
   }
-  if (window->background_brush != NULL) DeleteObject(window->background_brush);
   window->background_brush = brush;
   InvalidateRect(window->hwnd, NULL, TRUE);
   return PROTON_OK;

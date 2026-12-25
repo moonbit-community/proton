@@ -824,6 +824,7 @@ fn windows_installer_script(
   plan : PackageSpec,
   source : String,
   output_file~ : String = windows_installer_staging_path(plan),
+  uninstaller_sign_script? : String,
 ) -> String {
   let product = windows_installer_quote(plan.product_name)
   let identifier = windows_installer_quote(plan.identifier)
@@ -856,6 +857,12 @@ fn windows_installer_script(
     $|Name "\{product}"
     $|OutFile "\{windows_installer_compile_quote(output_file)}"
     $|
+  if uninstaller_sign_script is Some(sign_script) {
+    let command = "\"powershell.exe\" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"\{sign_script}\" \"%1\""
+    builder <+
+      $|!uninstfinalize "\{windows_installer_compile_quote(command)}" = 0
+      $|
+  }
   builder.write_string(windows_install_mode_header(plan))
   builder <+
     #|
@@ -1194,6 +1201,52 @@ fn windows_installer_script(
 }
 
 ///|
+fn windows_uninstaller_sign_powershell_script() -> String {
+  (
+    #|param([Parameter(Mandatory = $true)][string]$Target)
+    #|$ErrorActionPreference = "Stop"
+    #|$cmd = if ($null -ne $env:PROTON_WINDOWS_SIGN_COMMAND) { $env:PROTON_WINDOWS_SIGN_COMMAND.Trim() } else { "" }
+    #|$cert = if ($null -ne $env:PROTON_WINDOWS_CERTIFICATE) { $env:PROTON_WINDOWS_CERTIFICATE.Trim() } else { "" }
+    #|if ($cmd -ne "" -and $cert -ne "") {
+    #|  throw "set either PROTON_WINDOWS_SIGN_COMMAND or PROTON_WINDOWS_CERTIFICATE, not both"
+    #|}
+    #|if ($cmd -ne "") {
+    #|  $quotedTarget = '"' + $Target + '"'
+    #|  $invocation = if ($cmd.Contains("{file}")) {
+    #|    $cmd.Replace("{file}", $quotedTarget)
+    #|  } else {
+    #|    "$cmd $quotedTarget"
+    #|  }
+    #|  $env:PROTON_WINDOWS_SIGN_TARGET = $Target
+    #|  $env:PROTON_WINDOWS_SIGN_INVOCATION = $invocation
+    #|  & cmd.exe /d /c "%PROTON_WINDOWS_SIGN_INVOCATION%"
+    #|  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    #|} elseif ($cert -ne "") {
+    #|  $argsList = @("sign", "/fd", "SHA256", "/f", $cert)
+    #|  if ($null -ne $env:PROTON_WINDOWS_CERTIFICATE_PASSWORD -and $env:PROTON_WINDOWS_CERTIFICATE_PASSWORD -ne "") {
+    #|    $argsList += @("/p", $env:PROTON_WINDOWS_CERTIFICATE_PASSWORD)
+    #|  }
+    #|  $ts = if ($null -ne $env:PROTON_WINDOWS_TIMESTAMP_URL -and $env:PROTON_WINDOWS_TIMESTAMP_URL.Trim() -ne "") {
+    #|    $env:PROTON_WINDOWS_TIMESTAMP_URL.Trim()
+    #|  } else {
+    #|    "http://timestamp.digicert.com"
+    #|  }
+    #|  if ($ts.ToLowerInvariant() -ne "none") {
+    #|    $argsList += @("/tr", $ts, "/td", "SHA256")
+    #|  }
+    #|  $argsList += $Target
+    #|  & signtool @argsList
+    #|  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    #|} else {
+    #|  throw "signing requires PROTON_WINDOWS_CERTIFICATE or PROTON_WINDOWS_SIGN_COMMAND"
+    #|}
+    #|& signtool verify /pa /all /v $Target
+    #|exit $LASTEXITCODE
+    #|
+  )
+}
+
+///|
 /// Builds the installer from an already-staged portable directory, keeping
 /// `makensis` inputs and temporary outputs inside a short temporary directory
 /// so long workspace checkout paths do not exceed `MAX_PATH`.
@@ -1205,6 +1258,9 @@ async fn create_windows_installer(
 ) -> Unit {
   validate_windows_installer_executable(plan)
   validate_windows_installer_staged_root(source)
+  if plan.sign {
+    ignore(windows_signing_config())
+  }
   let plan = match plan.nsis_include {
     Some(include_path) => {
       let resolved = resolve_caller_path(validate_nsis_include(include_path))
@@ -1223,10 +1279,32 @@ async fn create_windows_installer(
   let installer = windows_installer_path(plan)
   let built = path_join(dir, "s.exe")
   let script = path_join(dir, "i.nsi")
+  let uninstaller_sign_script = if plan.sign {
+    let sign_script = path_join(dir, "u-sign.ps1")
+    @async_fs.write_text(
+      sign_script,
+      windows_uninstaller_sign_powershell_script(),
+      create_mode=CreateOrTruncate,
+    ) catch {
+      error =>
+        raise WindowsPackagingError::ToolFailure(
+          stage="write Windows uninstaller signing script",
+          detail="\{sign_script}: \{@debug.render(Repr(error))}",
+        )
+    }
+    Some(sign_script)
+  } else {
+    None
+  }
   remove_tree(built)
   @async_fs.write_text(
     script,
-    windows_installer_script(plan, source, output_file=built),
+    windows_installer_script(
+      plan,
+      source,
+      output_file=built,
+      uninstaller_sign_script?,
+    ),
     create_mode=CreateOrTruncate,
   ) catch {
     error =>
@@ -1261,6 +1339,9 @@ async fn create_windows_installer(
     raise WindowsPackagingError::Verification(
       detail="installer was not produced: \{built}",
     )
+  }
+  if plan.sign {
+    sign_windows_executable(built)
   }
   promote_windows_work_artifact(
     built,

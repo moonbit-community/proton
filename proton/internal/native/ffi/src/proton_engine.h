@@ -182,6 +182,9 @@ int32_t proton_engine_runtime_destroy_ready(proton_engine_runtime_t *runtime);
 int32_t proton_engine_complete_resource_request(
     proton_engine_runtime_t *runtime, int64_t request_id, int32_t status,
     const char *mime_type, const void *data, size_t data_len);
+int32_t proton_engine_complete_resource_file(
+    proton_engine_runtime_t *runtime, int64_t request_id,
+    const char *mime_type, const char *file_path);
 void proton_engine_cancel_resource_requests(proton_engine_runtime_t *runtime);
 int32_t proton_engine_runtime_do_message_loop_work(
     proton_engine_runtime_t *runtime,

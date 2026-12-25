@@ -1,5 +1,13 @@
 # Release Notes
 
+## Unreleased
+
+Windows startup, static asset loading, and Authenticode signing improvements:
+- Windows applications now delay-load `libcef.dll` (`delayimp.lib /DELAYLOAD:libcef.dll`), so early-exit paths and secondary single-instance activation forwarding do not map `libcef.dll` before `main()`.
+- Static assets under `https://proton.localhost/` now stream directly from native file handles without full-file intermediate heap copies, serve `.wasm` files as `application/wasm`, and apply `charset="utf-8"` only to textual MIME types.
+- Windows windows paint a theme-matched initial frame and CEF browser background immediately upon creation, avoiding pre-compositor black/white flashes while subprocesses start.
+- Windows `--sign` packaging now signs unsigned bundled CEF runtime DLLs, expands `dir/**` entries in `package.sign.binaries`, signs NSIS `Uninstall.exe` (`!uninstfinalize`) and `-setup.exe` installers, and supports custom cloud/HSM signing commands via `PROTON_WINDOWS_SIGN_COMMAND`.
+
 ## 0.12.0
 
 Linux windows on X11 and Xwayland desktops (including GNOME Wayland sessions) now forward native frame focus to the active page or child view. Clicking inside a page or switching back to the window keeps keyboard input reaching web content, while native menu bar shortcuts continue to work while the page has focus.

@@ -537,6 +537,15 @@ pub extern "C" fn runtime_complete_resource_request(
 ) -> Int32 = "proton_runtime_complete_resource_request"
 
 ///|
+#borrow(mime_type, file_path)
+pub extern "C" fn runtime_complete_resource_file(
+  runtime : RuntimeHandle,
+  request_id : Int64,
+  mime_type : Bytes,
+  file_path : Bytes,
+) -> Int32 = "proton_runtime_complete_resource_file"
+
+///|
 #borrow(event)
 pub extern "C" fn event_kind(event : EventHandle) -> EventKind = "proton_internal_event_kind"
 

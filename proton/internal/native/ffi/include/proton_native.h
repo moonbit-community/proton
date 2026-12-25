@@ -224,6 +224,9 @@ int32_t proton_runtime_finish_destroy(proton_runtime_handle_t runtime);
 int32_t proton_runtime_complete_resource_request(
     proton_runtime_handle_t runtime, int64_t request_id, int32_t status,
     const char *mime_type, const uint8_t *data, int32_t data_len);
+int32_t proton_runtime_complete_resource_file(
+    proton_runtime_handle_t runtime, int64_t request_id,
+    const char *mime_type, const char *file_path);
 /* Wakes a blocked host-loop poll, or makes the next one return immediately.
  * Takes no handle because the foreign waiting thread owns none. */
 void proton_runtime_signal_wakeup(void);

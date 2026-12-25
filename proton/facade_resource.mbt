@@ -30,10 +30,9 @@ async fn resolve_resource_request(
   guard resource_path_is_under_root(canonical, root) else {
     return resource_text_response(404, "Not Found")
   }
-  let data = @async_fs.read_binary(canonical) catch {
-    _ => return resource_text_response(404, "Not Found")
-  }
-  resource_response(200, resource_mime_type(canonical), data)
+  let is_regular = (@async_fs.kind(canonical) is Regular) catch { _ => false }
+  guard is_regular else { return resource_text_response(404, "Not Found") }
+  resource_file_response(resource_mime_type(canonical), canonical)
 }
 
 ///|
@@ -47,7 +46,15 @@ fn resource_response(
   mime_type : String,
   body : Bytes,
 ) -> ResourceResponse {
-  { status, mime_type, body, }
+  { status, mime_type, body, file_path: None, }
+}
+
+///|
+fn resource_file_response(
+  mime_type : String,
+  file_path : String,
+) -> ResourceResponse {
+  { status: 200, mime_type, body: b"", file_path: Some(file_path), }
 }
 
 ///|
@@ -170,6 +177,8 @@ fn resource_mime_type(path : String) -> String {
     "text/css"
   } else if lower.has_suffix(".js") || lower.has_suffix(".mjs") {
     "text/javascript"
+  } else if lower.has_suffix(".wasm") {
+    "application/wasm"
   } else if lower.has_suffix(".json") {
     "application/json"
   } else if lower.has_suffix(".svg") {

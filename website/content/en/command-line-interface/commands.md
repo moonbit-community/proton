@@ -182,9 +182,10 @@ Credentials are environment configuration, not command options.
 | `PROTON_MACOS_NOTARY_PROFILE` | macOS notary credential profile; `PROTON_NOTARY_PROFILE` is the fallback |
 | `PROTON_MACOS_BUILD_NUMBER` | Optional bundle version override; one to three numeric components |
 | `PROTON_MACOS_ALLOW_ADHOC` | `1` permits ad-hoc signing for local diagnostics |
-| `PROTON_WINDOWS_CERTIFICATE` | Required certificate path for Windows signing |
+| `PROTON_WINDOWS_CERTIFICATE` | Certificate path for Windows `signtool` signing (mutually exclusive with `PROTON_WINDOWS_SIGN_COMMAND`) |
 | `PROTON_WINDOWS_CERTIFICATE_PASSWORD` | Certificate password; defaults to empty |
 | `PROTON_WINDOWS_TIMESTAMP_URL` | Timestamp service; defaults to `http://timestamp.digicert.com`; `none` disables it |
+| `PROTON_WINDOWS_SIGN_COMMAND` | Custom Windows signing command (such as a cloud HSM or Azure Artifact Signing wrapper); replaces `{file}` with the quoted target binary path (or appends it when `{file}` is absent) with `PROTON_WINDOWS_SIGN_TARGET` set, then verifies with `signtool verify` |
 
 ## `doctor`
 

@@ -443,6 +443,33 @@ int32_t proton_runtime_complete_resource_request(
   return PROTON_OK;
 }
 
+int32_t proton_runtime_complete_resource_file(
+    proton_runtime_handle_t runtime, int64_t request_id,
+    const char *mime_type, const char *file_path) {
+  proton_runtime_slot_t *slot = NULL;
+  int32_t runtime_status = proton_get_runtime(runtime, &slot);
+  if (runtime_status != PROTON_OK) {
+    return runtime_status;
+  }
+  if (request_id <= 0 || mime_type == NULL || mime_type[0] == '\0' ||
+      file_path == NULL || file_path[0] == '\0') {
+    return proton_set_error(PROTON_ERR_INVALID_ARGUMENT,
+                            "invalid file resource response");
+  }
+  runtime_status = proton_engine_complete_resource_file(
+      slot->engine_runtime, request_id, mime_type, file_path);
+  if (runtime_status == PROTON_ERR_STALE_RESOURCE_REQUEST) {
+    return proton_set_error(runtime_status,
+                            "resource request is no longer pending");
+  }
+  if (runtime_status != PROTON_OK) {
+    return proton_set_error(runtime_status,
+                            "failed to complete file resource request");
+  }
+  g_last_error[0] = '\0';
+  return PROTON_OK;
+}
+
 int32_t proton_host_loop_begin(void) {
   if (g_host_lifecycle != PROTON_HOST_IDLE) {
     return proton_set_error(PROTON_ERR_ALREADY_INITIALIZED,

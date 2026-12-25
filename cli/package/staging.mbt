@@ -209,10 +209,18 @@ fn windows_package_sign_targets(
   spec : PackagePlan,
 ) -> Array[String] raise StagingPlanError {
   let targets = ["cef_process.exe"]
+  for dll in windows_runtime_signable_binaries() {
+    targets.push(dll)
+  }
   for binary in spec.sign_binaries {
-    match relative_to_base(spec.base_dir, binary) {
+    let tree = glob_tree_root(binary)
+    match relative_to_base(spec.base_dir, tree.unwrap_or(binary)) {
       Some(relative) => {
-        let target = "Resources/" + relative
+        let target = if tree is Some(_) {
+          "Resources/" + relative + "/**"
+        } else {
+          "Resources/" + relative
+        }
         if !targets.contains(target) {
           targets.push(target)
         }

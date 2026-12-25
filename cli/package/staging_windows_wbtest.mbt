@@ -23,13 +23,19 @@ fn windows_test_spec(
 }
 
 ///|
-test "Windows signing includes configured resource binaries" {
+test "Windows signing includes runtime DLLs and configured resource binaries or trees" {
   let root = "fixtures/proton-package-windows-configured-signing"
   let spec = windows_test_spec(root, ["app"], true)
   spec.sign_binaries.push(resolve_path(root, "helpers/worker.exe"))
-  assert_true(
-    windows_package_sign_targets(spec).contains("Resources/helpers/worker.exe"),
-  )
+  spec.sign_binaries.push(resolve_path(root, "seekmoon/**"))
+  let targets = windows_package_sign_targets(spec)
+  assert_true(targets.contains("cef_process.exe"))
+  assert_true(targets.contains("libcef.dll"))
+  assert_true(targets.contains("chrome_elf.dll"))
+  assert_false(targets.contains("d3dcompiler_47.dll"))
+  assert_false(targets.contains("dxil.dll"))
+  assert_true(targets.contains("Resources/helpers/worker.exe"))
+  assert_true(targets.contains("Resources/seekmoon/**"))
 }
 
 ///|

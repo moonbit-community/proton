@@ -375,6 +375,7 @@ priv struct ResourceResponse {
   status : Int32
   mime_type : String
   body : Bytes
+  file_path : String?
 }
 
 ///|

@@ -54,7 +54,7 @@ minimum_system_version only writes macOS LSMinimumSystemVersion metadata. It doe
 
 ## Signing and notarization
 
-`--release` controls build mode and does not imply signing. On macOS, `--sign` requests signing; `--notarize` requests notarization, stapling and validation using configured credentials. Identity and credential environment variables are listed in the [CLI reference](commands.md#signing-environment).
+`--release` controls build mode and does not imply signing. On macOS and Windows, `--sign` requests signing; on macOS, `--notarize` requests notarization, stapling and validation using configured credentials. On Windows, `--sign` signs the application executable, `cef_process.exe`, unsigned bundled CEF runtime DLLs, configured `package.sign.binaries` entries, and (when building the `nsis` target) both `Uninstall.exe` and the `-setup.exe` installer, while verifying Microsoft-signed DirectX libraries. Identity and credential environment variables are listed in the [CLI reference](commands.md#signing-environment).
 
 An unsigned or locally signed artifact does not establish a trusted publisher identity. Credentials are deployment configuration, not application source.
 
@@ -62,7 +62,7 @@ An unsigned or locally signed artifact does not establish a trusted publisher id
 
 Packaged frontend files load without the development server. Backend resource paths resolve through `resource_dir()`. Installed resources may be read-only; persistent application data belongs outside them.
 
-`package.resources` supplies shared sidecar files; platform-specific resources are appended. `package.sign.binaries` and its platform override select additional executables for signing; on macOS an entry such as `resources/**` signs all code found under that packaged directory. Explicit CLI options take precedence over configuration. Field types and merge rules are listed in [Configuration](../configuration/project.md#package).
+`package.resources` supplies shared sidecar files; platform-specific resources are appended. `package.sign.binaries` and its platform override select additional executables for signing; an entry such as `resources/**` signs all code found under that packaged directory on macOS and all `.exe`/`.dll` binaries found under it on Windows. Explicit CLI options take precedence over configuration. Field types and merge rules are listed in [Configuration](../configuration/project.md#package).
 
 `--dry-run` validates and displays the packaging plan. It does not prove that packaging, signing or the packaged runtime works. The [Todo tutorial](../tutorial/isomorphic.md) includes the application build and package exercise.
 

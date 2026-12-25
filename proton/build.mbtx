@@ -202,7 +202,7 @@ async fn main {
       let stub = "/utf-8 " + common
       links.push({ "package": proton, "link_flags": windows_app_flags() })
       let cef = quote(sdk + "/Release/libcef.lib")
-      let libs = "\{cef} user32.lib shell32.lib shlwapi.lib ole32.lib uuid.lib comctl32.lib dwmapi.lib shcore.lib gdi32.lib advapi32.lib"
+      let libs = "\{cef} delayimp.lib /DELAYLOAD:libcef.dll /IGNORE:4199 user32.lib shell32.lib shlwapi.lib ole32.lib uuid.lib comctl32.lib dwmapi.lib shcore.lib gdi32.lib advapi32.lib"
       (stub, "", "", libs)
     }
     ("linux", "x86_64") => {

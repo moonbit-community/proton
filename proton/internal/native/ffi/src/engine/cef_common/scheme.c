@@ -1,8 +1,13 @@
+#if defined(__linux__) && !defined(_GNU_SOURCE)
+#define _GNU_SOURCE
+#endif
+
 #include "scheme.h"
 
 #include "include/capi/cef_callback_capi.h"
 #include "include/internal/cef_string.h"
 
+#include <limits.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -10,8 +15,12 @@
 #ifdef _WIN32
 #include <windows.h>
 #else
+#include <errno.h>
+#include <fcntl.h>
 #include <pthread.h>
 #include <stdatomic.h>
+#include <sys/stat.h>
+#include <unistd.h>
 #endif
 
 #include "../../proton_event.h"
@@ -36,10 +45,16 @@ struct proton_engine_resource_handler {
   proton_view_id_t view;
   char *url;
   char *data;
-  size_t len;
+  uint64_t len;
   char *mime_type;
   int status;
-  size_t offset;
+  uint64_t offset;
+#ifdef _WIN32
+  HANDLE file_handle;
+#else
+  int file_fd;
+#endif
+  int is_file_backed;
   proton_engine_resource_state_t state;
   cef_callback_t *open_callback;
   struct proton_engine_resource_handler *next;
@@ -139,6 +154,35 @@ static char *proton_engine_request_url(cef_request_t *request) {
   return proton_engine_userfree_to_utf8(request->get_url(request));
 }
 
+static void proton_engine_resource_close_file(
+    proton_engine_resource_handler_t *handler) {
+  if (handler == NULL) {
+    return;
+  }
+#ifdef _WIN32
+  if (handler->file_handle != NULL &&
+      handler->file_handle != INVALID_HANDLE_VALUE) {
+    CloseHandle(handler->file_handle);
+    handler->file_handle = INVALID_HANDLE_VALUE;
+  }
+#else
+  if (handler->file_fd >= 0) {
+    close(handler->file_fd);
+    handler->file_fd = -1;
+  }
+#endif
+}
+
+static int proton_engine_mime_is_textual(const char *mime_type) {
+  if (mime_type == NULL) {
+    return 1;
+  }
+  return strncmp(mime_type, "text/", 5) == 0 ||
+         strcmp(mime_type, "application/json") == 0 ||
+         strcmp(mime_type, "application/javascript") == 0 ||
+         strcmp(mime_type, "image/svg+xml") == 0;
+}
+
 static int proton_engine_resource_set_response(
     proton_engine_resource_handler_t *handler, int status,
     char *mime_type, char *data, size_t data_len) {
@@ -149,8 +193,9 @@ static int proton_engine_resource_set_response(
   handler->status = status;
   handler->mime_type = mime_type;
   handler->data = data;
-  handler->len = data_len;
+  handler->len = (uint64_t)data_len;
   handler->offset = 0;
+  handler->is_file_backed = 0;
   handler->state = PROTON_RESOURCE_READY;
   return 1;
 }
@@ -260,16 +305,19 @@ static void CEF_CALLBACK proton_engine_resource_get_response_headers(
     return;
   }
   if (response != NULL) {
+    const char *mime_utf8 =
+        handler->mime_type != NULL ? handler->mime_type : "text/plain";
     cef_string_t mime = {0};
-    cef_string_t charset = {0};
-    proton_engine_set_string(
-        &mime, handler->mime_type != NULL ? handler->mime_type : "text/plain");
-    proton_engine_set_string(&charset, "utf-8");
+    proton_engine_set_string(&mime, mime_utf8);
     response->set_status(response, handler->status);
     response->set_mime_type(response, &mime);
-    response->set_charset(response, &charset);
     cef_string_clear(&mime);
-    cef_string_clear(&charset);
+    if (proton_engine_mime_is_textual(mime_utf8)) {
+      cef_string_t charset = {0};
+      proton_engine_set_string(&charset, "utf-8");
+      response->set_charset(response, &charset);
+      cef_string_clear(&charset);
+    }
   }
   if (response_length != NULL) {
     *response_length = (int64_t)handler->len;
@@ -289,19 +337,72 @@ static int CEF_CALLBACK proton_engine_resource_read(
       bytes_to_read <= 0) {
     return 0;
   }
-  size_t remaining = handler->offset < handler->len
-                         ? handler->len - handler->offset
-                         : 0;
+  uint64_t remaining = handler->offset < handler->len
+                           ? handler->len - handler->offset
+                           : 0;
   if (remaining == 0) {
+    proton_engine_resource_close_file(handler);
     *bytes_read = 0;
     return 0;
   }
-  size_t to_copy = remaining < (size_t)bytes_to_read
-                       ? remaining
+  size_t to_read = remaining < (uint64_t)bytes_to_read
+                       ? (size_t)remaining
                        : (size_t)bytes_to_read;
-  memcpy(data_out, handler->data + handler->offset, to_copy);
-  handler->offset += to_copy;
-  *bytes_read = (int)to_copy;
+  if (handler->is_file_backed) {
+#ifdef _WIN32
+    if (handler->file_handle == NULL ||
+        handler->file_handle == INVALID_HANDLE_VALUE) {
+      *bytes_read = -2;
+      return 0;
+    }
+    DWORD chunk = to_read > (size_t)MAXDWORD ? MAXDWORD : (DWORD)to_read;
+    DWORD actual = 0;
+    if (!ReadFile(handler->file_handle, data_out, chunk, &actual, NULL)) {
+      proton_engine_resource_close_file(handler);
+      *bytes_read = -2;
+      return 0;
+    }
+    if (actual == 0) {
+      proton_engine_resource_close_file(handler);
+      *bytes_read = 0;
+      return 0;
+    }
+    handler->offset += (uint64_t)actual;
+    if (handler->offset >= handler->len) {
+      proton_engine_resource_close_file(handler);
+    }
+    *bytes_read = (int)actual;
+    return 1;
+#else
+    if (handler->file_fd < 0) {
+      *bytes_read = -2;
+      return 0;
+    }
+    ssize_t actual = 0;
+    do {
+      actual = read(handler->file_fd, data_out, to_read);
+    } while (actual < 0 && errno == EINTR);
+    if (actual < 0) {
+      proton_engine_resource_close_file(handler);
+      *bytes_read = -2;
+      return 0;
+    }
+    if (actual == 0) {
+      proton_engine_resource_close_file(handler);
+      *bytes_read = 0;
+      return 0;
+    }
+    handler->offset += (uint64_t)actual;
+    if (handler->offset >= handler->len) {
+      proton_engine_resource_close_file(handler);
+    }
+    *bytes_read = (int)actual;
+    return 1;
+#endif
+  }
+  memcpy(data_out, handler->data + (size_t)handler->offset, to_read);
+  handler->offset += (uint64_t)to_read;
+  *bytes_read = (int)to_read;
   return 1;
 }
 
@@ -345,6 +446,7 @@ static int CEF_CALLBACK proton_engine_resource_handler_release(
       (proton_engine_resource_handler_t *)base;
   int value = proton_engine_ref_decrement(&handler->refs);
   if (value <= 0) {
+    proton_engine_resource_close_file(handler);
     free(handler->url);
     free(handler->data);
     free(handler->mime_type);
@@ -371,6 +473,11 @@ static cef_resource_handler_t *proton_engine_resource_handler_create(
   handler->window = window;
   handler->view = view;
   handler->url = url;
+#ifdef _WIN32
+  handler->file_handle = INVALID_HANDLE_VALUE;
+#else
+  handler->file_fd = -1;
+#endif
   handler->state = PROTON_RESOURCE_CREATED;
   handler->handler.open = proton_engine_resource_open;
   handler->handler.get_response_headers =
@@ -425,6 +532,132 @@ int32_t proton_engine_complete_resource_request(
   handler->open_callback = NULL;
   (void)proton_engine_resource_set_response(
       handler, status, mime_copy, data_copy, data_len);
+  proton_engine_resource_unlock();
+
+  if (continuation != NULL) {
+    continuation->cont(continuation);
+    continuation->base.release(&continuation->base);
+  }
+  handler->handler.base.release(&handler->handler.base);
+  return PROTON_OK;
+}
+
+int32_t proton_engine_complete_resource_file(
+    proton_engine_runtime_t *runtime, int64_t request_id,
+    const char *mime_type, const char *file_path) {
+  if (request_id <= 0 || mime_type == NULL || mime_type[0] == '\0' ||
+      file_path == NULL || file_path[0] == '\0') {
+    return PROTON_ERR_INVALID_ARGUMENT;
+  }
+
+  uint64_t file_size = 0;
+  int opened_ok = 0;
+#ifdef _WIN32
+  HANDLE file_handle = INVALID_HANDLE_VALUE;
+  int wide_len = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, file_path,
+                                     -1, NULL, 0);
+  if (wide_len > 0) {
+    wchar_t *wide_path = (wchar_t *)malloc((size_t)wide_len * sizeof(wchar_t));
+    if (wide_path != NULL) {
+      if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, file_path, -1,
+                              wide_path, wide_len) > 0) {
+        file_handle = CreateFileW(
+            wide_path, GENERIC_READ,
+            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL,
+            OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_SEQUENTIAL_SCAN,
+            NULL);
+      }
+      free(wide_path);
+    }
+  }
+  if (file_handle != INVALID_HANDLE_VALUE) {
+    BY_HANDLE_FILE_INFORMATION info;
+    if (GetFileInformationByHandle(file_handle, &info) &&
+        (info.dwFileAttributes &
+         (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_DEVICE)) == 0) {
+      file_size =
+          ((uint64_t)info.nFileSizeHigh << 32) | (uint64_t)info.nFileSizeLow;
+      if (file_size <= (uint64_t)INT64_MAX) {
+        opened_ok = 1;
+      }
+    }
+    if (!opened_ok) {
+      CloseHandle(file_handle);
+      file_handle = INVALID_HANDLE_VALUE;
+    }
+  }
+#else
+#ifndef O_CLOEXEC
+#define O_CLOEXEC 0
+#endif
+  int file_fd = open(file_path, O_RDONLY | O_CLOEXEC);
+  if (file_fd >= 0) {
+    struct stat st;
+    if (fstat(file_fd, &st) == 0 && S_ISREG(st.st_mode) && st.st_size >= 0) {
+      file_size = (uint64_t)st.st_size;
+      opened_ok = 1;
+    }
+    if (!opened_ok) {
+      close(file_fd);
+      file_fd = -1;
+    }
+  }
+#endif
+
+  if (!opened_ok) {
+    static const char not_found[] = "Not Found";
+    return proton_engine_complete_resource_request(
+        runtime, request_id, 404, "text/plain", not_found,
+        sizeof(not_found) - 1);
+  }
+
+  char *mime_copy = proton_engine_strdup(mime_type);
+  if (mime_copy == NULL) {
+#ifdef _WIN32
+    CloseHandle(file_handle);
+#else
+    close(file_fd);
+#endif
+    return PROTON_ERR_ENGINE;
+  }
+
+  proton_engine_resource_lock();
+  proton_engine_resource_handler_t *handler =
+      proton_engine_resource_registry_take_locked(
+          proton_engine_runtime_resource_requests(runtime), request_id);
+  if (handler == NULL) {
+    proton_engine_resource_unlock();
+    free(mime_copy);
+#ifdef _WIN32
+    CloseHandle(file_handle);
+#else
+    close(file_fd);
+#endif
+    return PROTON_ERR_STALE_RESOURCE_REQUEST;
+  }
+
+  cef_callback_t *continuation = handler->open_callback;
+  handler->open_callback = NULL;
+  handler->mime_type = mime_copy;
+  handler->offset = 0;
+  handler->status = 200;
+  handler->len = file_size;
+  if (file_size == 0) {
+#ifdef _WIN32
+    CloseHandle(file_handle);
+#else
+    close(file_fd);
+#endif
+    handler->is_file_backed = 0;
+  } else {
+    handler->is_file_backed = 1;
+#ifdef _WIN32
+    handler->file_handle = file_handle;
+#else
+    handler->file_fd = file_fd;
+#endif
+  }
+  handler->state = PROTON_RESOURCE_READY;
   proton_engine_resource_unlock();
 
   if (continuation != NULL) {

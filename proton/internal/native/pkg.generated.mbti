@@ -545,6 +545,7 @@ pub fn Runtime::clear_auth_cache(Self) -> Unit raise NativeError
 pub fn Runtime::clear_cache(Self) -> Unit raise NativeError
 pub fn Runtime::clear_certificate_exceptions(Self) -> Unit raise NativeError
 pub fn Runtime::close_all_connections(Self) -> Unit raise NativeError
+pub fn Runtime::complete_resource_file(Self, Int64, String, String) -> Unit raise NativeError
 pub fn Runtime::complete_resource_request(Self, Int64, Int32, String, Bytes) -> Unit raise NativeError
 pub fn Runtime::cookie_begin_get(Self, String?, Bool) -> Int64 raise NativeError
 pub fn Runtime::cookie_delete(Self, String?, String?) -> Unit raise NativeError
