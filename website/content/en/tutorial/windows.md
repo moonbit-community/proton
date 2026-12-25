@@ -72,7 +72,7 @@ Set `WindowConfig.close_handler` for an asynchronous close decision: return `Win
 
 ## Platform-specific window behavior
 
-Native window decorations and available controls differ across platforms. Check the [window API](https://github.com/moonbit-community/proton/blob/2a7441f1181840d0fd6965f8314c84b5d33a5c49/proton/pkg.generated.mbti) before relying on platform-specific methods. Keep frontend titlebar layout and native configuration together when using an overlay titlebar.
+Native window decorations and available controls differ across platforms. Check the [window API](https://github.com/moonbit-community/proton/blob/2ae1a24757fb32c5f1ca8e4b43aea1e7bf183c61/proton/pkg.generated.mbti) before relying on platform-specific methods. Keep frontend titlebar layout and native configuration together when using an overlay titlebar.
 
 On Linux desktops (including Wayland sessions running through Xwayland, such as GNOME), Proton forwards native window-frame focus to the active main page or child view so keyboard input continues to reach the page across clicks and window reactivation, while keeping native menu bar shortcuts active.
 

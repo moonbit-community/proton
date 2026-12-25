@@ -30,7 +30,7 @@ cd todo-app
 ```
 
 将 `shared/moon.mod`、`backend/moon.mod`、`frontend/moon.mod` 中所有
-`moonbit-community/proton` 和 `moonbit-community/proton_*` 依赖统一为 `0.12.0`，
+`moonbit-community/proton` 和 `moonbit-community/proton_*` 依赖统一为 `0.12.1`，
 与 CLI 匹配。然后更新索引并安装 Warren。
 
 ```sh

@@ -19,7 +19,7 @@ NSIS 仅用于 NSIS 格式产物。签名身份和公证凭据属于分发要求
 | 工具 | 职责 | 安装或检查 |
 | --- | --- | --- |
 | MoonBit | 编译器、包管理器和运行工具 | [官方安装](https://www.moonbitlang.com/download/)；`moon version` |
-| Proton CLI | 项目开发与打包 | `moon install moonbit-community/proton_cli@0.12.0`；`proton_cli --version` |
+| Proton CLI | 项目开发与打包 | `moon install moonbit-community/proton_cli@0.12.1`；`proton_cli --version` |
 | Warren | isomorphic 前端开发服务器与构建 | `moon install moonbit-community/warren@0.4.5`；`warren --help` |
 | Node.js / npm | Warren 的 JavaScript 构建工具 | [Node.js 安装](https://nodejs.org/en/download)；`node --version`、`npm --version` |
 
@@ -52,12 +52,12 @@ CLI 和应用依赖应保持相同 Proton 发行版本。
 
 ## 源码与运行时
 
-示例使用 0.12.0 发布提交的仓库工作区。安装[所需工具](installation.md)及匹配的 CLI，并准备该版本的运行时。
+示例使用 0.12.1 发布提交的仓库工作区。安装[所需工具](installation.md)及匹配的 CLI，并准备该版本的运行时。
 
 ```sh
 git clone https://github.com/moonbit-community/proton.git
 cd proton
-git checkout 2a7441f1181840d0fd6965f8314c84b5d33a5c49
+git checkout 2ae1a24757fb32c5f1ca8e4b43aea1e7bf183c61
 moon update
 proton_cli setup
 ```

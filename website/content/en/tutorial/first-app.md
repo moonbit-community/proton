@@ -29,7 +29,7 @@ Then enter the project and continue with the same setup commands:
 cd hello-proton
 ```
 
-Ensure `moon.mod` requires `moonbit-community/proton@0.12.0` to match the CLI.
+Ensure `moon.mod` requires `moonbit-community/proton@0.12.1` to match the CLI.
 
 Specify `--template minimal` because the default is `isomorphic`. Before distributing the app, edit `identifier` in `proton.project.json` to your own unique identifier, such as `com.example.hello-proton`.
 

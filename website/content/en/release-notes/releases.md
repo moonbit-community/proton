@@ -1,6 +1,6 @@
 # Release Notes
 
-## 0.12.1 (unreleased)
+## 0.12.1
 
 Windows startup, static asset loading, and Authenticode signing improvements:
 - Windows applications now delay-load `libcef.dll` (`delayimp.lib /DELAYLOAD:libcef.dll`), so early-exit paths and secondary single-instance activation forwarding do not map `libcef.dll` before `main()`.
