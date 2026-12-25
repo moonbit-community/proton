@@ -19,7 +19,7 @@ NSIS is required only for NSIS output. Signing identities and notarization crede
 | Tool | Role | Installation or inspection |
 | --- | --- | --- |
 | MoonBit | Compiler, package manager and runtime tools | [Official installation](https://www.moonbitlang.com/download/); `moon version` |
-| Proton CLI | Project development and packaging | `moon install moonbit-community/proton_cli@0.12.0`; `proton_cli --version` |
+| Proton CLI | Project development and packaging | `moon install moonbit-community/proton_cli@0.12.1`; `proton_cli --version` |
 | Warren | Isomorphic frontend dev server and build | `moon install moonbit-community/warren@0.4.5`; `warren --help` |
 | Node.js / npm | Warren's JavaScript build tooling | [Node.js installation](https://nodejs.org/en/download); `node --version`, `npm --version` |
 
@@ -54,12 +54,12 @@ To create an application with these tools, follow the [minimal application tutor
 
 ## Source checkout and runtime
 
-Examples use the repository workspace at the 0.12.0 release commit. Install the [required tools](installation.md) and the matching CLI, then prepare its runtime:
+Examples use the repository workspace at the 0.12.1 release commit. Install the [required tools](installation.md) and the matching CLI, then prepare its runtime:
 
 ```sh
 git clone https://github.com/moonbit-community/proton.git
 cd proton
-git checkout 2a7441f1181840d0fd6965f8314c84b5d33a5c49
+git checkout 2ae1a24757fb32c5f1ca8e4b43aea1e7bf183c61
 moon update
 proton_cli setup
 ```

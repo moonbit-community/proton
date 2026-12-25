@@ -27,7 +27,7 @@ moonx moonbit-community/moon-new hello-proton \
 cd hello-proton
 ```
 
-确认 `moon.mod` 中的 `moonbit-community/proton` 依赖为 `0.12.0`，与 CLI 匹配。
+确认 `moon.mod` 中的 `moonbit-community/proton` 依赖为 `0.12.1`，与 CLI 匹配。
 
 明确指定 `--template minimal`，因为默认模板是 `isomorphic`。分发应用前，在 `proton.project.json` 中将 `identifier` 改为自己的唯一标识，例如 `com.example.hello-proton`。
 

@@ -2,7 +2,7 @@
 
 本例创建原生应用菜单，并在窗口运行期间更新菜单项状态。菜单操作通过存活的窗口句柄执行，窗口关闭时清除该引用。
 
-[49_app_menu](https://github.com/moonbit-community/proton/tree/2a7441f1181840d0fd6965f8314c84b5d33a5c49/examples/49_app_menu) · 关键文件：[main.mbt](https://github.com/moonbit-community/proton/blob/2a7441f1181840d0fd6965f8314c84b5d33a5c49/examples/49_app_menu/main.mbt)
+[49_app_menu](https://github.com/moonbit-community/proton/tree/2ae1a24757fb32c5f1ca8e4b43aea1e7bf183c61/examples/49_app_menu) · 关键文件：[main.mbt](https://github.com/moonbit-community/proton/blob/2ae1a24757fb32c5f1ca8e4b43aea1e7bf183c61/examples/49_app_menu/main.mbt)
 
 ## 行为
 

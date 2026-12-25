@@ -2,7 +2,7 @@
 
 本例将后台驻留与单实例激活结合起来。最后一个窗口关闭后应用继续运行，后续启动可以联系已有实例，而不是再创建一个运行时。
 
-[57_background_residency](https://github.com/moonbit-community/proton/tree/2a7441f1181840d0fd6965f8314c84b5d33a5c49/examples/57_background_residency) · 关键文件：[main.mbt](https://github.com/moonbit-community/proton/blob/2a7441f1181840d0fd6965f8314c84b5d33a5c49/examples/57_background_residency/main.mbt)
+[57_background_residency](https://github.com/moonbit-community/proton/tree/2ae1a24757fb32c5f1ca8e4b43aea1e7bf183c61/examples/57_background_residency) · 关键文件：[main.mbt](https://github.com/moonbit-community/proton/blob/2ae1a24757fb32c5f1ca8e4b43aea1e7bf183c61/examples/57_background_residency/main.mbt)
 
 ## 行为
 

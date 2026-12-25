@@ -32,7 +32,7 @@ cd todo-app
 ```
 
 Keep all `moonbit-community/proton` and `moonbit-community/proton_*` requirements
-in `shared/moon.mod`, `backend/moon.mod`, and `frontend/moon.mod` on `0.12.0`,
+in `shared/moon.mod`, `backend/moon.mod`, and `frontend/moon.mod` on `0.12.1`,
 matching the CLI. Update the registry index and install Warren.
 
 ```sh
