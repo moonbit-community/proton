@@ -1,22 +1,22 @@
 name = "moonbit-community/proton_ext"
 
-version = "0.12.0"
+version = "0.12.1"
 
 import {
-  "moonbit-community/proton_ffi@0.12.0",
+  "moonbit-community/proton_ffi@0.12.1",
   "moonbitlang/x@0.5.9",
-  "moonbit-community/proton_clipboard@0.12.0",
-  "moonbit-community/proton_safe_storage@0.12.0",
-  "moonbit-community/proton_tray@0.12.0",
-  "moonbit-community/proton_global_hotkey@0.12.0",
-  "moonbit-community/proton@0.12.0",
-  "moonbit-community/proton_contract@0.12.0",
-  "moonbit-community/proton_microphone@0.12.0",
-  "moonbit-community/proton_auto_launch@0.12.0",
-  "moonbit-community/proton_keepawake@0.12.0",
-  "moonbit-community/proton_power_monitor@0.12.0",
-  "moonbit-community/proton_screen_monitor@0.12.0",
-  "moonbit-community/proton_shell@0.12.0",
+  "moonbit-community/proton_clipboard@0.12.1",
+  "moonbit-community/proton_safe_storage@0.12.1",
+  "moonbit-community/proton_tray@0.12.1",
+  "moonbit-community/proton_global_hotkey@0.12.1",
+  "moonbit-community/proton@0.12.1",
+  "moonbit-community/proton_contract@0.12.1",
+  "moonbit-community/proton_microphone@0.12.1",
+  "moonbit-community/proton_auto_launch@0.12.1",
+  "moonbit-community/proton_keepawake@0.12.1",
+  "moonbit-community/proton_power_monitor@0.12.1",
+  "moonbit-community/proton_screen_monitor@0.12.1",
+  "moonbit-community/proton_shell@0.12.1",
 }
 
 readme = "README.md"
