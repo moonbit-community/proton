@@ -3414,12 +3414,23 @@ fn RuntimeSession::complete_resource_requests(
       None => remaining.push(pending)
       Some(response) => {
         did_work = true
-        self.runtime.complete_resource_request(
-          pending.request_id,
-          response.status,
-          response.mime_type,
-          response.body,
-        ) catch {
+        try {
+          match response.file_path {
+            Some(file_path) =>
+              self.runtime.complete_resource_file(
+                pending.request_id,
+                response.mime_type,
+                file_path,
+              )
+            None =>
+              self.runtime.complete_resource_request(
+                pending.request_id,
+                response.status,
+                response.mime_type,
+                response.body,
+              )
+          }
+        } catch {
           error =>
             if !error.is_stale_resource_request() {
               raise native_run_error("complete resource request", error)

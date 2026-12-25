@@ -177,9 +177,10 @@ proton_cli package [options]
 | `PROTON_MACOS_NOTARY_PROFILE` | macOS 公证凭据 profile；回退变量为 `PROTON_NOTARY_PROFILE` |
 | `PROTON_MACOS_BUILD_NUMBER` | 可选 bundle version，包含一至三个数字分量 |
 | `PROTON_MACOS_ALLOW_ADHOC` | `1` 允许用于本地诊断的 ad-hoc 签名 |
-| `PROTON_WINDOWS_CERTIFICATE` | Windows 签名所需的证书路径 |
+| `PROTON_WINDOWS_CERTIFICATE` | Windows `signtool` 签名所用的证书路径（与 `PROTON_WINDOWS_SIGN_COMMAND` 互斥） |
 | `PROTON_WINDOWS_CERTIFICATE_PASSWORD` | 证书密码，默认空字符串 |
 | `PROTON_WINDOWS_TIMESTAMP_URL` | 时间戳服务，默认 `http://timestamp.digicert.com`；`none` 禁用 |
+| `PROTON_WINDOWS_SIGN_COMMAND` | 自定义 Windows 签名命令（例如云端 HSM 或 Azure Trusted Signing 包装命令）；执行时会在末尾附上目标二进制路径并设置 `PROTON_WINDOWS_SIGN_TARGET`，随后通过 `signtool verify` 校验签名 |
 
 ## `doctor`
 

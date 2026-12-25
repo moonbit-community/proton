@@ -1412,6 +1412,23 @@ pub fn Runtime::complete_resource_request(
 }
 
 ///|
+pub fn Runtime::complete_resource_file(
+  self : Runtime,
+  request_id : Int64,
+  mime_type : String,
+  file_path : String,
+) -> Unit raise NativeError {
+  check_status(
+    @native_ffi.runtime_complete_resource_file(
+      self.active_handle(),
+      request_id,
+      @ffi.to_cstr(mime_type),
+      @ffi.to_cstr(file_path),
+    ),
+  )
+}
+
+///|
 fn build_bridge_config(
   config : BridgeConfig?,
 ) -> @native_ffi.BridgeConfigHandle raise NativeError {

@@ -54,7 +54,7 @@ minimum_system_version 只写 macOS 的 LSMinimumSystemVersion 元数据，不�
 
 ## 签名与公证
 
-`--release` 控制构建模式，不意味着签名。macOS 上，`--sign` 请求签名；`--notarize` 使用配置的凭据请求公证、装订和验证。身份与凭据环境变量见 [CLI 命令参考](commands.md#签名环境)。
+`--release` 控制构建模式，不意味着签名。在 macOS 与 Windows 上，`--sign` 请求代码签名；在 macOS 上，`--notarize` 使用配置的凭据请求公证、装订和验证。在 Windows 上，`--sign` 会签名应用主程序、`cef_process.exe`、未预签名的随附 CEF 运行时 DLL、配置的 `package.sign.binaries` 条目，以及（构建 `nsis` 目标时）内嵌的 `Uninstall.exe` 与最终 `-setup.exe` 安装程序，同时校验由 Microsoft 签名的 DirectX 动态库。身份与凭据环境变量见 [CLI 命令参考](commands.md#签名环境)。
 
 未签名或本地签名的产物不代表受信任的发布者身份。凭据属于部署配置，不属于应用源码。
 
@@ -62,7 +62,7 @@ minimum_system_version 只写 macOS 的 LSMinimumSystemVersion 元数据，不�
 
 打包前端资源不依赖开发服务器。后端资源路径通过 `resource_dir()` 解析。安装资源可能只读，持久应用数据不应写入其中。
 
-`package.resources` 提供共享的附加资源，平台资源会追加到共享列表。`package.sign.binaries` 及其平台覆盖指定额外参与签名的可执行文件；在 macOS 上，`resources/**` 这样的项会签名该打包目录下找到的所有代码。显式 CLI 选项优先于配置。字段类型和合并规则见 [Configuration](../configuration/project.md#package)。
+`package.resources` 提供共享的附加资源，平台资源会追加到共享列表。`package.sign.binaries` 及其平台覆盖指定额外参与签名的可执行文件；`resources/**` 这样的目录通配项会在 macOS 上签名该打包目录下找到的所有代码对象，在 Windows 上签名该目录下找到的所有 `.exe`／`.dll` 二进制文件。显式 CLI 选项优先于配置。字段类型和合并规则见 [Configuration](../configuration/project.md#package)。
 
 `--dry-run` 校验并展示打包计划，不证明实际打包、签名或产物运行成功。[Todo 教程](../tutorial/isomorphic.md)包含应用构建与打包练习。
 

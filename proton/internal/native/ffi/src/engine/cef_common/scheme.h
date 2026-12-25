@@ -42,6 +42,12 @@ cef_resource_handler_t *CEF_CALLBACK proton_engine_scheme_create(
 int32_t proton_engine_complete_resource_request(
     proton_engine_runtime_t *runtime, int64_t request_id, int32_t status,
     const char *mime_type, const void *data, size_t data_len);
+/* Completes one pending request by streaming a validated regular file directly
+   into CEF's read buffers, emitting HTTP ETag/Cache-Control headers and
+   answering matching If-None-Match revalidations with 304 Not Modified. */
+int32_t proton_engine_complete_resource_file(
+    proton_engine_runtime_t *runtime, int64_t request_id,
+    const char *mime_type, const char *file_path);
 void proton_engine_cancel_resource_requests(proton_engine_runtime_t *runtime);
 
 /* Declares proton:// to Chromium. Call from on_register_custom_schemes; the

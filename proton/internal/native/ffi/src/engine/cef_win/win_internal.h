@@ -109,6 +109,8 @@ struct proton_engine_window {
      slot reports back on a click. */
   int thumbar_buttons_added;
   char *thumbar_ids[PROTON_THUMBAR_MAX_BUTTONS];
+  int has_background_color;
+  uint32_t background_color;
   HBRUSH background_brush;
   int min_width;
   int min_height;

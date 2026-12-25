@@ -1,8 +1,7 @@
 ///|
-priv struct WindowsSigningConfig {
-  certificate : String
-  password : String
-  timestamp : String?
+priv enum WindowsSigningConfig {
+  Command(String)
+  Certificate(certificate~ : String, password~ : String, timestamp~ : String?)
 }
 
 ///|
@@ -21,27 +20,52 @@ fn windows_zip_path(spec : PackageSpec) -> String {
 }
 
 ///|
-fn windows_signing_config() -> WindowsSigningConfig raise WindowsPackagingError {
-  let certificate = match @env.get_env_var("PROTON_WINDOWS_CERTIFICATE") {
-    Some(path) if path.trim().to_owned() != "" => path.trim().to_owned()
-    _ =>
-      raise InvalidConfiguration(
-        detail="signing requires PROTON_WINDOWS_CERTIFICATE",
-      )
-  }
-  let timestamp = match @env.get_env_var("PROTON_WINDOWS_TIMESTAMP_URL") {
-    Some(value) if value.trim().to_owned().to_lower() == "none" => None
+fn windows_signing_config_from(
+  sign_command : String?,
+  certificate : String?,
+  password : String?,
+  timestamp_url : String?,
+) -> WindowsSigningConfig raise WindowsPackagingError {
+  let command = match sign_command {
     Some(value) if value.trim().to_owned() != "" =>
       Some(value.trim().to_owned())
-    _ => Some("http://timestamp.digicert.com")
+    _ => None
   }
-  {
-    certificate,
-    password: @env.get_env_var("PROTON_WINDOWS_CERTIFICATE_PASSWORD").unwrap_or(
-      "",
-    ),
-    timestamp,
+  let cert = match certificate {
+    Some(value) if value.trim().to_owned() != "" =>
+      Some(value.trim().to_owned())
+    _ => None
   }
+  match (command, cert) {
+    (Some(_), Some(_)) =>
+      raise InvalidConfiguration(
+        detail="set either PROTON_WINDOWS_SIGN_COMMAND or PROTON_WINDOWS_CERTIFICATE, not both",
+      )
+    (Some(cmd), None) => Command(cmd)
+    (None, Some(certificate)) => {
+      let timestamp = match timestamp_url {
+        Some(value) if value.trim().to_owned().to_lower() == "none" => None
+        Some(value) if value.trim().to_owned() != "" =>
+          Some(value.trim().to_owned())
+        _ => Some("http://timestamp.digicert.com")
+      }
+      Certificate(certificate~, password=password.unwrap_or(""), timestamp~)
+    }
+    (None, None) =>
+      raise InvalidConfiguration(
+        detail="signing requires PROTON_WINDOWS_CERTIFICATE or PROTON_WINDOWS_SIGN_COMMAND",
+      )
+  }
+}
+
+///|
+fn windows_signing_config() -> WindowsSigningConfig raise WindowsPackagingError {
+  windows_signing_config_from(
+    @env.get_env_var("PROTON_WINDOWS_SIGN_COMMAND"),
+    @env.get_env_var("PROTON_WINDOWS_CERTIFICATE"),
+    @env.get_env_var("PROTON_WINDOWS_CERTIFICATE_PASSWORD"),
+    @env.get_env_var("PROTON_WINDOWS_TIMESTAMP_URL"),
+  )
 }
 
 ///|
@@ -77,30 +101,136 @@ async fn run_signtool(args : Array[String], stage : String) -> Unit {
 }
 
 ///|
-async fn sign_windows_executable(path : String) -> Unit {
-  let signing = windows_signing_config()
-  guard path_is_file(signing.certificate) else {
-    raise WindowsPackagingError::InvalidConfiguration(
-      detail="Windows signing certificate is missing: " + signing.certificate,
+async fn run_windows_sign_command(command : String, path : String) -> Unit {
+  let output = @process.run(
+    "cmd",
+    ["/d", "/s", "/c", "\"\{command} \"\{path}\"\""],
+    extra_env={ "PROTON_WINDOWS_SIGN_TARGET": path },
+    no_console_window=true,
+    stdout=Collect,
+    stderr=DuplicateStdout,
+  ) catch {
+    error =>
+      raise WindowsPackagingError::ToolFailure(
+        stage="sign Windows executable",
+        detail=@debug.render(Repr(error)),
+      )
+  }
+  let code = output.exit_code
+  guard code == 0 else {
+    raise WindowsPackagingError::ToolFailure(
+      stage="sign Windows executable",
+      detail="exit code " +
+        code.to_string() +
+        ": " +
+        decode_windows_tool_output(output),
     )
   }
-  let args = ["sign", "/fd", "SHA256", "/f", signing.certificate]
-  if signing.password != "" {
-    args.push("/p")
-    args.push(signing.password)
+}
+
+///|
+async fn sign_windows_executable(path : String) -> Unit {
+  guard path_is_file(path) else {
+    raise WindowsPackagingError::MissingTarget(path~)
   }
-  match signing.timestamp {
-    Some(timestamp) => {
-      args.push("/tr")
-      args.push(timestamp)
-      args.push("/td")
-      args.push("SHA256")
+  match windows_signing_config() {
+    Command(command) => run_windows_sign_command(command, path)
+    Certificate(certificate~, password~, timestamp~) => {
+      guard path_is_file(certificate) else {
+        raise WindowsPackagingError::InvalidConfiguration(
+          detail="Windows signing certificate is missing: " + certificate,
+        )
+      }
+      let args = ["sign", "/fd", "SHA256", "/f", certificate]
+      if password != "" {
+        args.push("/p")
+        args.push(password)
+      }
+      match timestamp {
+        Some(timestamp) => {
+          args.push("/tr")
+          args.push(timestamp)
+          args.push("/td")
+          args.push("SHA256")
+        }
+        None => ()
+      }
+      args.push(path)
+      run_signtool(args, "sign Windows executable")
     }
-    None => ()
   }
-  args.push(path)
-  run_signtool(args, "sign Windows executable")
   verify_windows_executable(path)
+}
+
+///|
+fn strip_windows_tree_glob(target : String) -> String? {
+  let normalized = target.replace_all(old="\\", new="/")
+  if normalized.has_suffix("/**") {
+    let prefix = normalized[:normalized.length() - 3].to_owned()
+    if prefix != "" {
+      return Some(prefix)
+    }
+  }
+  None
+}
+
+///|
+async fn collect_windows_signable_files(
+  directory : String,
+  out : Array[String],
+) -> Unit {
+  let entries = @async_fs.readdir(directory) catch {
+    error =>
+      raise WindowsPackagingError::ToolFailure(
+        stage="scan Windows signing tree",
+        detail=directory + ": " + @debug.render(Repr(error)),
+      )
+  }
+  entries.sort()
+  for entry in entries {
+    let child = path_join(directory, entry)
+    if path_is_dir(child) {
+      collect_windows_signable_files(child, out)
+    } else if path_is_file(child) {
+      let lower = entry.to_lower()
+      if lower.has_suffix(".exe") || lower.has_suffix(".dll") {
+        out.push(child)
+      }
+    }
+  }
+}
+
+///|
+async fn resolve_windows_sign_targets(
+  staging : String,
+  staged_executable : String,
+  configured : Array[String],
+) -> Array[String] {
+  let targets = [staged_executable]
+  for target in configured {
+    match strip_windows_tree_glob(target) {
+      Some(prefix) => {
+        let tree_root = path_join(staging, prefix)
+        guard path_is_dir(tree_root) else {
+          raise WindowsPackagingError::MissingTarget(path=tree_root)
+        }
+        let discovered : Array[String] = []
+        collect_windows_signable_files(tree_root, discovered)
+        for path in discovered {
+          if !targets.contains(path) {
+            targets.push(path)
+          }
+        }
+      }
+      None => {
+        let path = path_join(staging, target)
+        if !targets.contains(path) {
+          targets.push(path)
+        }
+      }
+    }
+  }
+  targets
 }
 
 ///|
@@ -257,13 +387,11 @@ async fn package_windows(
   }
   prepare(layout)
   if spec.sign {
-    let targets = [staged_executable]
-    for target in customization.windows_sign_targets {
-      let path = path_join(staging, target)
-      if !targets.contains(path) {
-        targets.push(path)
-      }
-    }
+    let targets = resolve_windows_sign_targets(
+      staging,
+      staged_executable,
+      customization.windows_sign_targets,
+    )
     for target in targets {
       sign_windows_executable(target)
     }

@@ -786,6 +786,7 @@ test "resource root containment requires a path boundary" {
 test "resource mime types cover browser assets" {
   assert_eq(resource_mime_type("main.CSS"), "text/css")
   assert_eq(resource_mime_type("main.mjs"), "text/javascript")
+  assert_eq(resource_mime_type("diagrams.WASM"), "application/wasm")
   assert_eq(resource_mime_type("font.woff2"), "font/woff2")
   assert_eq(resource_mime_type("data.bin"), "application/octet-stream")
 }
@@ -804,6 +805,34 @@ async test "inline documents resolve without filesystem access" {
   assert_eq(response.status, 200)
   assert_eq(response.mime_type, "text/html")
   assert_eq(response.body, b"<h1>view</h1>")
+  assert_eq(response.file_path, None)
+}
+
+///|
+async test "asset resources stream canonical regular files without eager buffer copy" {
+  let root = @async_fs.tmpdir(prefix="proton-resource-wbtest-")
+  defer (@async_fs.remove(root, recursive=true) catch { _ => () })
+  let canonical_root = @async_fs.realpath(root)
+  @async_fs.mkdir(canonical_root + "/sub", allow_existing=true)
+  let js_path = canonical_root + "/sub/app.js"
+  @async_fs.write_text(js_path, "console.log('ok');\n")
+  let canonical_js = @async_fs.realpath(js_path)
+  let response = resolve_resource_request(
+    None,
+    Some(canonical_root),
+    asset_base_url() + "sub/app.js?v=1",
+  )
+  assert_eq(response.status, 200)
+  assert_eq(response.mime_type, "text/javascript")
+  assert_eq(response.body, b"")
+  assert_eq(response.file_path, Some(canonical_js))
+  let dir_response = resolve_resource_request(
+    None,
+    Some(canonical_root),
+    asset_base_url() + "sub",
+  )
+  assert_eq(dir_response.status, 404)
+  assert_eq(dir_response.file_path, None)
 }
 
 ///|

@@ -56,7 +56,11 @@ test("bootstrap reads the environment without parsing stdin", () => {
 });
 
 test("no icon needs no SDK and keeps the GUI subsystem", () => {
-  assert.equal(appFlags(undefined), gui);
+  const withoutIcon = config(undefined);
+  assert.equal(withoutIcon.link_configs.find(entry => entry.package === "moonbit-community/proton").link_flags, gui);
+  const ffi = withoutIcon.link_configs.find(entry => entry.package.endsWith("/internal/native/ffi"));
+  assert.match(ffi.link_flags, /\bdelayimp\.lib\b/);
+  assert.match(ffi.link_flags, /\/DELAYLOAD:libcef\.dll\b/);
   assert.equal(appFlags(null), gui);
 });
 

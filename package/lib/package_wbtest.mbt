@@ -1019,3 +1019,99 @@ async test "Windows packaging stages in short temp dir and leaves deep output di
     _ => fail("expected missing NSIS include file to fail")
   }
 }
+
+///|
+test "Windows signing config supports certificate or custom command and rejects ambiguity" {
+  match
+    windows_signing_config_from(
+      Some("  azure-sign-wrapper --endpoint https://example.test  "),
+      None,
+      None,
+      None,
+    ) {
+    Command(cmd) =>
+      assert_eq(cmd, "azure-sign-wrapper --endpoint https://example.test")
+    Certificate(..) => abort("expected command signing mode")
+  }
+  match
+    windows_signing_config_from(
+      None,
+      Some("C:\\certs\\app.pfx"),
+      Some("secret"),
+      Some("none"),
+    ) {
+    Certificate(certificate~, password~, timestamp~) => {
+      assert_eq(certificate, "C:\\certs\\app.pfx")
+      assert_eq(password, "secret")
+      assert_eq(timestamp, None)
+    }
+    Command(_) => abort("expected certificate signing mode")
+  }
+  try
+    ignore(
+      windows_signing_config_from(
+        Some("sign-cmd"),
+        Some("C:\\certs\\app.pfx"),
+        None,
+        None,
+      ),
+    )
+  catch {
+    InvalidConfiguration(detail~) => assert_true(detail.contains("not both"))
+    _ => abort("expected ambiguous Windows signing error")
+  } noraise {
+    _ => abort("expected ambiguous Windows signing configuration to fail")
+  }
+  let signed_spec = PackageSpec(
+    "demo.exe",
+    "Demo App",
+    "dev.proton.demo",
+    "1.0.0",
+    [Nsis],
+    "dist",
+    sign=true,
+  )
+  let nsis_script = windows_installer_script(
+    signed_spec,
+    "C:\\stage\\Demo App",
+    uninstaller_sign_script="C:\\Temp\\p-$test\\u-sign.ps1",
+  )
+  let expected_cmd = windows_installer_compile_quote(
+    "\"powershell.exe\" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"C:\\Temp\\p-$test\\u-sign.ps1\" \"%1\"",
+  )
+  assert_true(nsis_script.contains("!uninstfinalize \"\{expected_cmd}\" = 0"))
+}
+
+///|
+async test "Windows tree signing target discovery finds nested PE binaries in deterministic order" {
+  let root = @async_fs.tmpdir(prefix="proton-win-sign-tree-")
+  defer discard_tree(root)
+  let main_exe = path_join(root, "demo.exe")
+  @async_fs.write_text(main_exe, "mz", create_mode=CreateOrTruncate)
+  ensure_dir(path_join(root, "Resources/seekmoon/bin"))
+  ensure_dir(path_join(root, "Resources/seekmoon/share"))
+  @async_fs.write_text(
+    path_join(root, "Resources/seekmoon/bin/worker.EXE"),
+    "mz",
+    create_mode=CreateOrTruncate,
+  )
+  @async_fs.write_text(
+    path_join(root, "Resources/seekmoon/bin/helper.dll"),
+    "mz",
+    create_mode=CreateOrTruncate,
+  )
+  @async_fs.write_text(
+    path_join(root, "Resources/seekmoon/share/readme.md"),
+    "doc",
+    create_mode=CreateOrTruncate,
+  )
+  let resolved = resolve_windows_sign_targets(root, main_exe, [
+    "cef_process.exe", "Resources/seekmoon/**",
+  ])
+  assert_eq(resolved, [
+    main_exe,
+    path_join(root, "cef_process.exe"),
+    path_join(root, "Resources/seekmoon/bin/helper.dll"),
+    path_join(root, "Resources/seekmoon/bin/worker.EXE"),
+  ])
+}
