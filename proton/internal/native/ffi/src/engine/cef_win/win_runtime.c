@@ -409,12 +409,28 @@ static HMODULE proton_engine_try_load_cef_from_utf8(const char *path_utf8) {
   HMODULE module = NULL;
   if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path_utf8, -1,
                           wide_path, wide_len) > 0) {
-    DWORD attrs = GetFileAttributesW(wide_path);
+    for (int index = 0; wide_path[index] != L'\0'; index++) {
+      if (wide_path[index] == L'/') {
+        wide_path[index] = L'\\';
+      }
+    }
+    DWORD full_len = GetFullPathNameW(wide_path, 0, NULL, NULL);
+    wchar_t *full_path =
+        full_len > 0
+            ? (wchar_t *)malloc((size_t)full_len * sizeof(wchar_t))
+            : NULL;
+    const wchar_t *load_path = wide_path;
+    if (full_path != NULL &&
+        GetFullPathNameW(wide_path, full_len, full_path, NULL) > 0) {
+      load_path = full_path;
+    }
+    DWORD attrs = GetFileAttributesW(load_path);
     if (attrs != INVALID_FILE_ATTRIBUTES &&
         (attrs & FILE_ATTRIBUTE_DIRECTORY) == 0) {
       module =
-          LoadLibraryExW(wide_path, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
+          LoadLibraryExW(load_path, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
     }
+    free(full_path);
   }
   free(wide_path);
   return module;
