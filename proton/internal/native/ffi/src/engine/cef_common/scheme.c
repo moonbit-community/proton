@@ -1,3 +1,7 @@
+#if defined(__linux__) && !defined(_GNU_SOURCE)
+#define _GNU_SOURCE
+#endif
+
 #include "scheme.h"
 
 #include "include/capi/cef_callback_capi.h"
