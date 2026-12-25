@@ -1,6 +1,6 @@
 name = "moonbit-community/proton_clipboard"
 
-version = "0.12.0"
+version = "0.12.1"
 
 import {
 }

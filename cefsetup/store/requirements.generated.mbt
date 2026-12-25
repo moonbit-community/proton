@@ -3,7 +3,7 @@
 
 ///|
 pub fn release_version() -> String {
-  "0.12.0"
+  "0.12.1"
 }
 
 ///|

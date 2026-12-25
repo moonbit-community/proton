@@ -1,6 +1,6 @@
 # Release Notes
 
-## Unreleased
+## 0.12.1（尚未发布）
 
 Windows 启动性能、静态资源加载与 Authenticode 代码签名改进：
 - Windows 应用现对 `libcef.dll` 启用延迟加载（`delayimp.lib /DELAYLOAD:libcef.dll`），使提前退出的命令行路径与单实例二次激活转发无需在进入 `main()` 前映射 `libcef.dll`。

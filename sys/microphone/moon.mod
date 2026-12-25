@@ -1,9 +1,9 @@
 name = "moonbit-community/proton_microphone"
 
-version = "0.12.0"
+version = "0.12.1"
 
 import {
-  "moonbit-community/proton_ffi@0.12.0",
+  "moonbit-community/proton_ffi@0.12.1",
 }
 
 readme = "README.mbt.md"
