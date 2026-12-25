@@ -180,7 +180,7 @@ proton_cli package [options]
 | `PROTON_WINDOWS_CERTIFICATE` | Windows `signtool` 签名所用的证书路径（与 `PROTON_WINDOWS_SIGN_COMMAND` 互斥） |
 | `PROTON_WINDOWS_CERTIFICATE_PASSWORD` | 证书密码，默认空字符串 |
 | `PROTON_WINDOWS_TIMESTAMP_URL` | 时间戳服务，默认 `http://timestamp.digicert.com`；`none` 禁用 |
-| `PROTON_WINDOWS_SIGN_COMMAND` | 自定义 Windows 签名命令（例如云端 HSM 或 Azure Trusted Signing 包装命令）；执行时会在末尾附上目标二进制路径并设置 `PROTON_WINDOWS_SIGN_TARGET`，随后通过 `signtool verify` 校验签名 |
+| `PROTON_WINDOWS_SIGN_COMMAND` | 自定义 Windows 签名命令（例如云端 HSM 或 Azure Artifact Signing 包装命令）；将 `{file}` 替换为带引号的目标二进制路径（未包含 `{file}` 时附在命令末尾）并设置 `PROTON_WINDOWS_SIGN_TARGET`，随后通过 `signtool verify` 校验签名 |
 
 ## `doctor`
 

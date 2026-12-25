@@ -4,7 +4,7 @@
 
 Windows 启动性能、静态资源加载与 Authenticode 代码签名改进：
 - Windows 应用现对 `libcef.dll` 启用延迟加载（`delayimp.lib /DELAYLOAD:libcef.dll`），使提前退出的命令行路径与单实例二次激活转发无需在进入 `main()` 前映射 `libcef.dll`。
-- `https://proton.localhost/` 下的静态文件资源现由原生文件句柄直接流式读取，避免整文件双缓冲拷贝，为 `.wasm` 资源返回 `application/wasm` MIME 类型，并输出 `ETag` 与 `Cache-Control` 响应头及 `304 Not Modified` 协商校验，使 Chromium 在跨次启动时可复用 V8 字节码缓存且不会读到过期文件。
+- `https://proton.localhost/` 下的静态文件资源现由原生文件句柄直接流式读取，避免整文件中间堆缓冲双拷贝，为 `.wasm` 资源返回 `application/wasm` MIME 类型，仅对文本类 MIME 附加 `charset="utf-8"`，并支持基于 `ETag` 与 `If-None-Match` 的 `304 Not Modified` 条件请求响应。
 - Windows 窗口在创建时立即按当前明暗主题绘制原生窗口背景并同步设置 CEF 浏览器初始背景色，消除子进程启动期间的黑屏或白屏闪烁。
 - Windows `--sign` 打包现会一并签名未预签名的随附 CEF 运行时 DLL、支持展开 `package.sign.binaries` 中的 `dir/**` 目录通配项、对 NSIS 生成的 `Uninstall.exe`（`!uninstfinalize`）与 `-setup.exe` 安装包进行签名，并支持通过 `PROTON_WINDOWS_SIGN_COMMAND` 接入云端 HSM 自定义签名命令。
 

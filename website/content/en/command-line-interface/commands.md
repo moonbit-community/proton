@@ -185,7 +185,7 @@ Credentials are environment configuration, not command options.
 | `PROTON_WINDOWS_CERTIFICATE` | Certificate path for Windows `signtool` signing (mutually exclusive with `PROTON_WINDOWS_SIGN_COMMAND`) |
 | `PROTON_WINDOWS_CERTIFICATE_PASSWORD` | Certificate password; defaults to empty |
 | `PROTON_WINDOWS_TIMESTAMP_URL` | Timestamp service; defaults to `http://timestamp.digicert.com`; `none` disables it |
-| `PROTON_WINDOWS_SIGN_COMMAND` | Custom Windows signing command (such as a cloud HSM or Azure Trusted Signing wrapper); invoked with the target binary path appended and `PROTON_WINDOWS_SIGN_TARGET` set, then verified with `signtool verify` |
+| `PROTON_WINDOWS_SIGN_COMMAND` | Custom Windows signing command (such as a cloud HSM or Azure Artifact Signing wrapper); replaces `{file}` with the quoted target binary path (or appends it when `{file}` is absent) with `PROTON_WINDOWS_SIGN_TARGET` set, then verifies with `signtool verify` |
 
 ## `doctor`
 

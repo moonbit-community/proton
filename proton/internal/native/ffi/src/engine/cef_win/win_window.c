@@ -206,10 +206,6 @@ proton_engine_window_effective_theme(const proton_engine_window_t *window) {
 
 static uint32_t proton_engine_window_effective_cef_background_color(
     const proton_engine_window_t *window) {
-  if (window != NULL && window->has_background_color) {
-    uint32_t color = window->background_color;
-    return (color & 0xff000000u) != 0 ? color : (0xff000000u | color);
-  }
   if (window != NULL && window->current_theme == PROTON_WINDOW_THEME_DARK) {
     return 0xff1e1e1eu;
   }
@@ -254,7 +250,7 @@ static void proton_engine_window_refresh_non_client_theme(
       window->current_theme == PROTON_WINDOW_THEME_DARK;
   (void)DwmSetWindowAttribute(window->hwnd, attribute, &use_dark_caption,
                               sizeof(use_dark_caption));
-  if (redraw && !window->has_background_color) {
+  if (redraw && window->background_brush == NULL) {
     InvalidateRect(window->hwnd, NULL, TRUE);
   }
   if (redraw && window->custom_titlebar.height > 0) {
@@ -2704,8 +2700,6 @@ int32_t proton_engine_window_set_background_color(
     DeleteObject(window->background_brush);
   }
   window->background_brush = brush;
-  window->has_background_color = 1;
-  window->background_color = color;
   InvalidateRect(window->hwnd, NULL, TRUE);
   return PROTON_OK;
 }

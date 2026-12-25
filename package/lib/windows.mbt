@@ -101,11 +101,25 @@ async fn run_signtool(args : Array[String], stage : String) -> Unit {
 }
 
 ///|
+fn format_windows_sign_invocation(command : String, path : String) -> String {
+  let quoted = "\"\{path}\""
+  if command.contains("{file}") {
+    command.replace_all(old="{file}", new=quoted)
+  } else {
+    "\{command} \{quoted}"
+  }
+}
+
+///|
 async fn run_windows_sign_command(command : String, path : String) -> Unit {
+  let invocation = format_windows_sign_invocation(command, path)
   let output = @process.run(
     "cmd",
-    ["/d", "/s", "/c", "\"\{command} \"\{path}\"\""],
-    extra_env={ "PROTON_WINDOWS_SIGN_TARGET": path },
+    ["/d", "/c", "%PROTON_WINDOWS_SIGN_INVOCATION%"],
+    extra_env={
+      "PROTON_WINDOWS_SIGN_TARGET": path,
+      "PROTON_WINDOWS_SIGN_INVOCATION": invocation,
+    },
     no_console_window=true,
     stdout=Collect,
     stderr=DuplicateStdout,

@@ -1115,3 +1115,53 @@ async test "Windows tree signing target discovery finds nested PE binaries in de
     path_join(root, "Resources/seekmoon/bin/worker.EXE"),
   ])
 }
+
+///|
+async test "Windows custom sign command executes quoted tools and spaced paths with {file} or trailing target" {
+  assert_eq(
+    format_windows_sign_invocation(
+      "\"C:\\Program Files\\Sign\\tool.exe\" --flag", "C:\\Temp\\Demo App\\app.exe",
+    ),
+    "\"C:\\Program Files\\Sign\\tool.exe\" --flag \"C:\\Temp\\Demo App\\app.exe\"",
+  )
+  assert_eq(
+    format_windows_sign_invocation(
+      "smctl sign --input {file} --verbose", "C:\\Temp\\Demo App\\app.exe",
+    ),
+    "smctl sign --input \"C:\\Temp\\Demo App\\app.exe\" --verbose",
+  )
+  if @path.sep == '\\' {
+    let root = @async_fs.tmpdir(prefix="proton-win-sign-cmd-")
+    defer discard_tree(root)
+    let tool_dir = path_join(root, "Sign Tool Dir")
+    let target_dir = path_join(root, "O'Connor $app")
+    ensure_dir(tool_dir)
+    ensure_dir(target_dir)
+    let log_file = path_join(root, "signed.txt")
+    let script = path_join(tool_dir, "fake-sign.cmd")
+    let target = path_join(target_dir, "Demo App.exe")
+    @async_fs.write_text(target, "mz", create_mode=CreateOrTruncate)
+    @async_fs.write_text(
+      script,
+      "@echo off\r\nif \"%~1\"==\"--fail\" exit /b 9\r\n>\"\{log_file}\" echo ARG1=%~1^|ARG2=%~2^|ENV=%PROTON_WINDOWS_SIGN_TARGET%\r\nexit /b 0\r\n",
+      create_mode=CreateOrTruncate,
+    )
+    run_windows_sign_command("\"\{script}\" --ok", target)
+    let recorded = @async_fs.read_text(log_file).trim().to_owned()
+    assert_eq(recorded, "ARG1=--ok|ARG2=\{target}|ENV=\{target}")
+
+    run_windows_sign_command("\"\{script}\" {file} --after", target)
+    let recorded_placeholder = @async_fs.read_text(log_file).trim().to_owned()
+    assert_eq(recorded_placeholder, "ARG1=\{target}|ARG2=--after|ENV=\{target}")
+
+    try run_windows_sign_command("\"\{script}\" --fail", target) catch {
+      WindowsPackagingError::ToolFailure(
+        stage="sign Windows executable",
+        detail~,
+      ) => assert_true(detail.contains("exit code 9"))
+      _ => abort("expected ToolFailure with exit code 9")
+    } noraise {
+      _ => abort("expected failing sign command to raise ToolFailure")
+    }
+  }
+}

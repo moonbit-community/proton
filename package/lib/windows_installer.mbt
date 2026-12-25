@@ -1211,8 +1211,15 @@ fn windows_uninstaller_sign_powershell_script() -> String {
     #|  throw "set either PROTON_WINDOWS_SIGN_COMMAND or PROTON_WINDOWS_CERTIFICATE, not both"
     #|}
     #|if ($cmd -ne "") {
+    #|  $quotedTarget = '"' + $Target + '"'
+    #|  $invocation = if ($cmd.Contains("{file}")) {
+    #|    $cmd.Replace("{file}", $quotedTarget)
+    #|  } else {
+    #|    "$cmd $quotedTarget"
+    #|  }
     #|  $env:PROTON_WINDOWS_SIGN_TARGET = $Target
-    #|  & cmd.exe /d /s /c "`"$cmd `"$Target`"`""
+    #|  $env:PROTON_WINDOWS_SIGN_INVOCATION = $invocation
+    #|  & cmd.exe /d /c "%PROTON_WINDOWS_SIGN_INVOCATION%"
     #|  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     #|} elseif ($cert -ne "") {
     #|  $argsList = @("sign", "/fd", "SHA256", "/f", $cert)

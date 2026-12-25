@@ -393,12 +393,74 @@ const char *proton_engine_name(void) {
   return "cef";
 }
 
+static HMODULE proton_engine_try_load_cef_from_utf8(const char *path_utf8) {
+  if (path_utf8 == NULL || path_utf8[0] == '\0') {
+    return NULL;
+  }
+  int wide_len = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path_utf8,
+                                     -1, NULL, 0);
+  if (wide_len <= 0) {
+    return NULL;
+  }
+  wchar_t *wide_path = (wchar_t *)malloc((size_t)wide_len * sizeof(wchar_t));
+  if (wide_path == NULL) {
+    return NULL;
+  }
+  HMODULE module = NULL;
+  if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path_utf8, -1,
+                          wide_path, wide_len) > 0) {
+    DWORD attrs = GetFileAttributesW(wide_path);
+    if (attrs != INVALID_FILE_ATTRIBUTES &&
+        (attrs & FILE_ATTRIBUTE_DIRECTORY) == 0) {
+      module =
+          LoadLibraryExW(wide_path, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
+    }
+  }
+  free(wide_path);
+  return module;
+}
+
+static int32_t proton_engine_ensure_cef_dll_loaded(
+    const proton_engine_runtime_config_t *config, char *error,
+    size_t error_len) {
+  if (GetModuleHandleW(L"libcef.dll") != NULL) {
+    return PROTON_OK;
+  }
+  HMODULE module = NULL;
+  if (config != NULL && config->runtime_root[0] != '\0') {
+    char candidate[PROTON_ENGINE_MAX_PATH_BYTES] = {0};
+    if (proton_engine_join_path(candidate, sizeof(candidate),
+                                config->runtime_root, "bin\\libcef.dll")) {
+      module = proton_engine_try_load_cef_from_utf8(candidate);
+    }
+    if (module == NULL &&
+        proton_engine_join_path(candidate, sizeof(candidate),
+                                config->runtime_root, "libcef.dll")) {
+      module = proton_engine_try_load_cef_from_utf8(candidate);
+    }
+  }
+  if (module == NULL) {
+    module = LoadLibraryW(L"libcef.dll");
+  }
+  if (module == NULL) {
+    proton_engine_set_message(error, error_len,
+                              "failed to load libcef.dll from runtime_root");
+    return PROTON_ERR_ENGINE;
+  }
+  return PROTON_OK;
+}
+
 int32_t proton_engine_execute_process(
     const proton_engine_runtime_config_t *config, int32_t *out_exit_code,
     char *error, size_t error_len) {
   if (config == NULL) {
     proton_engine_set_message(error, error_len, "runtime config is required");
     return PROTON_ERR_INVALID_ARGUMENT;
+  }
+  int32_t dll_status =
+      proton_engine_ensure_cef_dll_loaded(config, error, error_len);
+  if (dll_status != PROTON_OK) {
+    return dll_status;
   }
   proton_engine_set_command_line_paths(config);
   proton_engine_init_app();
@@ -433,6 +495,11 @@ int32_t proton_engine_runtime_create(
     return PROTON_ERR_INVALID_ARGUMENT;
   }
   proton_engine_runtime_config_t config = *input_config;
+  int32_t dll_status =
+      proton_engine_ensure_cef_dll_loaded(&config, error, error_len);
+  if (dll_status != PROTON_OK) {
+    return dll_status;
+  }
   g_proton_remote_debugging_port = config.remote_debugging_port;
   int temporary_profile = config.cache_dir[0] == '\0';
   if (temporary_profile) {

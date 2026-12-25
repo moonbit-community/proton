@@ -43,8 +43,9 @@ int32_t proton_engine_complete_resource_request(
     proton_engine_runtime_t *runtime, int64_t request_id, int32_t status,
     const char *mime_type, const void *data, size_t data_len);
 /* Completes one pending request by streaming a validated regular file directly
-   into CEF's read buffers, emitting HTTP ETag/Cache-Control headers and
-   answering matching If-None-Match revalidations with 304 Not Modified. */
+   from an OS file handle into CEF's read buffers without full-file intermediate
+   heap copies, emitting HTTP ETag/Cache-Control headers and answering matching
+   conditional If-None-Match requests with 304 Not Modified. */
 int32_t proton_engine_complete_resource_file(
     proton_engine_runtime_t *runtime, int64_t request_id,
     const char *mime_type, const char *file_path);

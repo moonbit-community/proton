@@ -762,6 +762,15 @@ int32_t proton_engine_complete_resource_file(
     handler->status = 304;
     handler->len = 0;
     handler->is_file_backed = 0;
+  } else if (file_size == 0) {
+#ifdef _WIN32
+    CloseHandle(file_handle);
+#else
+    close(file_fd);
+#endif
+    handler->status = 200;
+    handler->len = 0;
+    handler->is_file_backed = 0;
   } else {
     handler->status = 200;
     handler->len = file_size;
