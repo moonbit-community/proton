@@ -1,5 +1,9 @@
 # Release Notes
 
+## Unreleased
+
+Windows and Linux now leave `Ctrl+T` and `Ctrl+P` to the application in both main pages and child views. Unhandled shortcuts no longer open a browser tab or print dialog.
+
 ## 0.12.1
 
 Windows startup, static asset loading, and Authenticode signing improvements:

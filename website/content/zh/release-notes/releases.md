@@ -1,5 +1,9 @@
 # Release Notes
 
+## 未发布
+
+在 Windows 和 Linux 上，主页面和子视图中的 `Ctrl+T` 和 `Ctrl+P` 交由应用处理。即使页面没有处理这两个快捷键，也不会再默认打开浏览器标签页或打印对话框。
+
 ## 0.12.1
 
 Windows 启动性能、静态资源加载与 Authenticode 代码签名改进：

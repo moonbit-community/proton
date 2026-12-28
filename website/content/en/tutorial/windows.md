@@ -76,4 +76,6 @@ Native window decorations and available controls differ across platforms. Check 
 
 On Linux desktops (including Wayland sessions running through Xwayland, such as GNOME), Proton forwards native window-frame focus to the active main page or child view so keyboard input continues to reach the page across clicks and window reactivation, while keeping native menu bar shortcuts active.
 
+On Windows and Linux (unreleased), handle `Ctrl+T` and `Ctrl+P` in a `keydown` listener on the focused page. If a child view has focus, install the listener there too. These shortcuts no longer open a browser tab or print dialog by default.
+
 A secondary page is also a separate capability target. Grant only the host operations it needs; see [native capabilities](capabilities.md).

@@ -76,4 +76,6 @@ async fn main {
 
 在 Linux 桌面环境（包括通过 Xwayland 运行的 Wayland 会话，例如 GNOME）中，Proton 会将原生窗口帧焦点转发给当前活动的主页面或子视图，确保页面在点击和窗口重新激活后持续接收键盘输入，同时保留原生菜单栏快捷键。
 
+在 Windows 和 Linux 上（未发布），可以在获得焦点的页面中通过 `keydown` 处理 `Ctrl+T` 和 `Ctrl+P`。如果子视图也需要响应，请在子视图中注册监听器。这两个快捷键默认不再打开浏览器标签页或打印对话框。
+
 辅助页面也是独立的 capability 目标，只应授予其所需的宿主操作，见[原生能力](capabilities.md)。

@@ -981,6 +981,8 @@ static int32_t proton_engine_window_create_browser(
   memset(&window_info, 0, sizeof(window_info));
   memset(&browser_settings, 0, sizeof(browser_settings));
   window_info.size = sizeof(window_info);
+  // Leave browser shortcuts to the application and the focused page (#590).
+  window_info.runtime_style = CEF_RUNTIME_STYLE_ALLOY;
   browser_settings.size = sizeof(browser_settings);
   if (window == NULL ||
       proton_browser_lifecycle_client(window->browser_lifecycle) == NULL ||
@@ -995,7 +997,6 @@ static int32_t proton_engine_window_create_browser(
   int browser_height = window->height;
   if (window->headless) {
     window_info.windowless_rendering_enabled = 1;
-    window_info.runtime_style = CEF_RUNTIME_STYLE_ALLOY;
   } else {
     GdkWindow *top_gdk_window = gtk_widget_get_window(window->browser_host);
     window_info.parent_window =
