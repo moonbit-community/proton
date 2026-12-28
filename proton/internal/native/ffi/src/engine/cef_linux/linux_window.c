@@ -621,11 +621,12 @@ static gboolean proton_engine_on_window_delete(GtkWidget *widget,
   (void)widget;
   (void)event;
   proton_engine_window_t *window = (proton_engine_window_t *)user_data;
-  if (window == NULL || window->closed) {
+  if (window == NULL) {
     return FALSE;
   }
-  if (window->closing) {
-    return FALSE;
+  // GTK must not destroy the X11 parent while Alloy is closing its children.
+  if (window->closed || window->closing) {
+    return TRUE;
   }
   if (window->close_interception_enabled &&
       !window->close_authorized) {
@@ -644,14 +645,11 @@ static gboolean proton_engine_on_window_delete(GtkWidget *widget,
   if (proton_engine_window_browser(window) != NULL) {
     cef_browser_host_t *host = proton_engine_window_browser(window)->get_host(proton_engine_window_browser(window));
     if (host != NULL) {
-      int allow_close = 0;
       if (host->is_ready_to_be_closed != NULL &&
           host->is_ready_to_be_closed(host)) {
-        allow_close = 1;
         window->closing = 1;
       } else if (host->try_close_browser != NULL) {
-        allow_close = host->try_close_browser(host);
-        if (allow_close) {
+        if (host->try_close_browser(host)) {
           window->closing = 1;
         }
       } else {
@@ -659,7 +657,7 @@ static gboolean proton_engine_on_window_delete(GtkWidget *widget,
       }
       host->base.release((cef_base_ref_counted_t *)host);
       proton_engine_signal_wait_source(PROTON_WAIT_PLATFORM);
-      return allow_close ? FALSE : TRUE;
+      return TRUE;
     }
   }
   proton_engine_window_mark_closed(window);
@@ -1296,19 +1294,6 @@ int32_t proton_engine_window_destroy(proton_engine_window_t *window,
     return PROTON_ERR_INVALID_ARGUMENT;
   }
   proton_engine_dialog_cancel_window(window);
-  if (window->closed && proton_engine_window_browser(window) == NULL) {
-    window->destroy_requested = 1;
-    proton_engine_window_close_views(window);
-    proton_engine_window_detach_focus_filter(window);
-    if (window->window != NULL) {
-      g_signal_handlers_disconnect_by_data(window->window, window);
-      gtk_widget_destroy(window->window);
-      window->window = NULL;
-      window->browser_host = NULL;
-    }
-    proton_engine_window_finalize_if_ready(window);
-    return PROTON_OK;
-  }
   if (proton_engine_window_browser(window) != NULL) {
     proton_engine_bridge_pending_remove_browser(
         window->runtime,
@@ -1324,12 +1309,6 @@ int32_t proton_engine_window_destroy(proton_engine_window_t *window,
   window->destroy_requested = 1;
   proton_engine_window_close_views(window);
   proton_engine_window_detach_focus_filter(window);
-  if (window->window != NULL) {
-    g_signal_handlers_disconnect_by_data(window->window, window);
-    gtk_widget_destroy(window->window);
-    window->window = NULL;
-    window->browser_host = NULL;
-  }
   proton_engine_window_finalize_if_ready(window);
   return PROTON_OK;
 }
