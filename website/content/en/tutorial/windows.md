@@ -70,6 +70,8 @@ With that policy, closing all windows does not stop the process. Provide an expl
 
 Set `WindowConfig.close_handler` for an asynchronous close decision: return `WindowCloseDecision::Allow` to proceed or `Deny` to keep the window open. A confirmation or unsaved-document check belongs here; `context.add_cleanup` registers cleanup after closing.
 
+On Windows and Linux (unreleased), a window with a close handler also asks it about `window.close()` from the main page. After `Deny`, the page stays active, `window.closed` remains false, and the page can try again. Use `context.quit()` for an orderly application quit. Forced exit via `context.exit()` skips close handlers.
+
 ## Platform-specific window behavior
 
 Native window decorations and available controls differ across platforms. Check the [window API](https://github.com/moonbit-community/proton/blob/2ae1a24757fb32c5f1ca8e4b43aea1e7bf183c61/proton/pkg.generated.mbti) before relying on platform-specific methods. Keep frontend titlebar layout and native configuration together when using an overlay titlebar.

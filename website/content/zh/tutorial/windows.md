@@ -70,6 +70,8 @@ async fn main {
 
 需要异步决定是否允许关闭时，设置 `WindowConfig.close_handler`，返回 `WindowCloseDecision::Allow` 继续关闭，返回 `Deny` 保持窗口打开。确认对话框或未保存文档检查应放在这里，`context.add_cleanup` 则注册关闭后的清理。
 
+在 Windows 和 Linux 上（未发布），主页面调用 `window.close()` 时也会触发窗口已配置的 `close_handler`。返回 `Deny` 后，页面仍可使用，`window.closed` 保持为 `false`，页面可以再次请求关闭。正常退出应用请使用 `context.quit()`。调用 `context.exit()` 强制退出时会跳过关闭回调。
+
 ## 平台相关的窗口行为
 
 原生窗口装饰和可用控制项因平台而异。依赖平台专属方法前，请查询[窗口 API](https://github.com/moonbit-community/proton/blob/2ae1a24757fb32c5f1ca8e4b43aea1e7bf183c61/proton/pkg.generated.mbti)。使用叠加标题栏时，需要一起处理前端标题栏布局与原生配置。

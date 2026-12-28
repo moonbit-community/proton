@@ -19,11 +19,12 @@
 #define PROTON_ENGINE_BRIDGE_LIFECYCLE_PROBE_MESSAGE \
   "proton.bridge.lifecycle.probe"
 #define PROTON_ENGINE_BRIDGE_NATIVE_FUNCTION "__protonNativeInvokeOp"
+#define PROTON_ENGINE_WINDOW_CLOSE_MESSAGE "proton.window.close"
 
 // Returns a transfer reference consumed by
 // cef_browser_host_create_browser[_sync].
 cef_dictionary_value_t *proton_engine_bridge_renderer_extra_info(
-    const proton_bridge_config_t *bridge_config);
+    const proton_bridge_config_t *bridge_config, int intercept_page_close);
 
 int proton_engine_bridge_send_event(cef_browser_t *browser,
                                     const char *event_json);

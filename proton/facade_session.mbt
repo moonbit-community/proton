@@ -758,6 +758,8 @@ fn RuntimeSession::create_window(
   )
   let created_window = @native.Window::Window(
     self.runtime,
+    intercept_page_close=config.close_handler is Some(_) &&
+      !self.config.headless,
     config=native_window_config(
       config.to_manifest(),
       bridge,

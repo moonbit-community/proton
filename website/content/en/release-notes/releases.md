@@ -4,6 +4,8 @@
 
 Windows and Linux now leave `Ctrl+T` and `Ctrl+P` to the application in both main pages and child views. Unhandled shortcuts no longer open a browser tab or print dialog.
 
+On Windows and Linux, `close_handler` can deny a main page's `window.close()` and allow a later request. Forced exit with `context.exit()` bypasses the handler and completes shutdown.
+
 ## 0.12.1
 
 Windows startup, static asset loading, and Authenticode signing improvements:

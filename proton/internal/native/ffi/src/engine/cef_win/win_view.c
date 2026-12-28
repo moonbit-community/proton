@@ -10,6 +10,7 @@
 #include "../cef_common/scheme.h"
 #include "../cef_common/strings.h"
 #include "../cef_common/view_events.h"
+#include "../cef_common/window_close.h"
 
 #include "../cef_common/ref_count.h"
 
@@ -212,9 +213,15 @@ int CEF_CALLBACK proton_engine_do_close(
   (void)self;
   proton_browser_lifecycle_t *lifecycle =
       proton_engine_browser_lifecycle(browser);
+  if (lifecycle != NULL &&
+      proton_browser_lifecycle_role(lifecycle) == PROTON_BROWSER_ROLE_MAIN) {
+    // Cancel the renderer's close before Alloy accepts it. Approval will
+    // issue a new authorized request through the native window.
+    return proton_engine_intercept_close(
+        (proton_engine_window_t *)proton_browser_lifecycle_owner(lifecycle));
+  }
   if (lifecycle == NULL ||
       proton_browser_lifecycle_role(lifecycle) != PROTON_BROWSER_ROLE_VIEW) {
-    // Main and DevTools browsers keep CEF's top-level close behavior.
     return 0;
   }
   proton_engine_view_t *view =

@@ -708,8 +708,8 @@ static cef_list_value_t *proton_engine_bridge_config_initialization_units(
 }
 
 cef_dictionary_value_t *proton_engine_bridge_renderer_extra_info(
-    const proton_bridge_config_t *config) {
-  if (config == NULL) {
+    const proton_bridge_config_t *config, int intercept_page_close) {
+  if (config == NULL && !intercept_page_close) {
     return NULL;
   }
   size_t grant_count = proton_bridge_config_grant_count(config);
@@ -806,6 +806,12 @@ cef_dictionary_value_t *proton_engine_bridge_renderer_extra_info(
     return NULL;
   }
   grants = NULL;
+  if (intercept_page_close) {
+    cef_string_t key = {0};
+    proton_engine_bridge_set_string(&key, "intercept_page_close");
+    bridge->set_bool(bridge, &key, 1);
+    cef_string_clear(&key);
+  }
   if (!proton_engine_bridge_dictionary_set_dictionary(root, "bridge", bridge)) {
     root->base.release((cef_base_ref_counted_t *)root);
     bridge->base.release((cef_base_ref_counted_t *)bridge);
@@ -1264,6 +1270,28 @@ void proton_engine_bridge_renderer_on_context_created(
       proton_engine_bridge_find_browser_config(browser);
   if (browser_config == NULL || browser_config->config == NULL) {
     return;
+  }
+
+  // Blink marks the page closed before DoClose can veto it. Route close()
+  // through the host first so a denied page can request closure again.
+  cef_string_t close_key = {0};
+  proton_engine_bridge_set_string(&close_key, "intercept_page_close");
+  int intercept =
+      browser_config->config->get_bool(browser_config->config, &close_key);
+  cef_string_clear(&close_key);
+  if (intercept && context->enter(context)) {
+    cef_v8_value_t *global = context->get_global(context);
+    if (global != NULL) {
+      cef_string_t name = {0};
+      proton_engine_bridge_set_string(&name, "close");
+      native_invoke_handler->base.add_ref(&native_invoke_handler->base);
+      cef_v8_value_t *close =
+          cef_v8_value_create_function(&name, native_invoke_handler);
+      cef_string_clear(&name);
+      proton_engine_bridge_v8_set_key(global, "close", close);
+      global->base.release(&global->base);
+    }
+    context->exit(context);
   }
 
   char *url = proton_engine_bridge_frame_url(frame);

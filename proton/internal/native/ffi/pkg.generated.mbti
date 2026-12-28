@@ -476,7 +476,7 @@ pub fn web_request_config_create(@ref.Ref[Int32]) -> WebRequestConfigHandle
 
 pub fn web_request_config_empty() -> WebRequestConfigHandle
 
-pub fn window_create(RuntimeHandle, Bytes, Int32, Int32, Bytes, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Bytes, Bytes, Bytes, Bytes, Int32, Int32, Int32, Int32, Int32, BridgeConfigHandle, WebRequestConfigHandle, @ref.Ref[WindowHandle]) -> Int32
+pub fn window_create(RuntimeHandle, Bytes, Int32, Int32, Bytes, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Bytes, Bytes, Bytes, Bytes, Int32, Int32, Int32, Int32, Int32, Int32, BridgeConfigHandle, WebRequestConfigHandle, @ref.Ref[WindowHandle]) -> Int32
 
 pub fn window_get_button_position(WindowHandle, @ref.Ref[Int32], @ref.Ref[Int32], @ref.Ref[Int32]) -> Int32
 

@@ -9,6 +9,16 @@ For the opt-in macOS graphical capture test, see
 [native occlusion capture](repro_occlusion/README.md). It covers fully occluded
 windows and optionally another Space, which headless OSR tests cannot verify.
 
+## Windowed close
+
+Run `moon -C e2e run test --target native -- --windowed-close` with a graphical
+desktop, or prefix it with `xvfb-run -a` on Linux. Windows and Linux run two
+isolated applications. The first denies a page's `window.close()`, checks that
+the same page still responds with `window.closed === false`, and allows its next
+request. The second forces exit with a close handler installed and verifies
+that the handler is skipped. The runner waits for process exit in each case.
+macOS retains its appearance and native window close scenario.
+
 ## Self-update
 
 `self_update/` installs a signed release of a signed application over itself and

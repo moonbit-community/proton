@@ -744,6 +744,7 @@ pub extern "C" fn window_create(
   certificate_policy : Int32,
   media_policy : Int32,
   devtools : Int32,
+  intercept_page_close : Int32,
   bridge_config : BridgeConfigHandle,
   web_request_config : WebRequestConfigHandle,
   out_window : Ref[WindowHandle],

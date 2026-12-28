@@ -836,6 +836,7 @@ int32_t proton_internal_window_create(
     const char *titlebar_restore_label, const char *titlebar_close_label,
     int32_t new_window_policy, int32_t download_policy,
     int32_t certificate_policy, int32_t media_policy, int32_t devtools,
+    int32_t intercept_page_close,
     proton_bridge_config_owner_t *bridge_config,
     proton_web_request_config_owner_t *web_request_config,
     proton_window_handle_t *out_window) {
@@ -859,6 +860,7 @@ int32_t proton_internal_window_create(
     return status;
   }
   config.button_position_custom = button_position_custom;
+  config.intercept_page_close = intercept_page_close;
   config.button_position_x = button_position_x;
   config.button_position_y = button_position_y;
   int64_t logical_id = proton_runtime_reserve_window_id(runtime_slot);
