@@ -151,6 +151,31 @@ async fn is_directory(directory : String) -> Bool {
 }
 
 ///|
+async fn remove_tree(path : String) -> Unit {
+  @fs.remove(path, recursive=true, allow_missing=true) catch {
+    err =>
+      if @async.platform is Windows {
+        // Git object files inside the temporary template repo are marked
+        // read-only on Windows, causing @fs.remove to fail with Access Denied.
+        // Clear read-only attributes and remove with PowerShell -Force.
+        let script = "$ErrorActionPreference = 'Stop'; $p = $env:PROTON_REMOVE_PATH; if (Test-Path -LiteralPath $p) { Get-ChildItem -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue | ForEach-Object { if (($_.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -eq 0 -and ($_.Attributes -band [System.IO.FileAttributes]::ReadOnly) -ne 0) { $_.Attributes = $_.Attributes -band (-bnot [System.IO.FileAttributes]::ReadOnly) } }; Remove-Item -LiteralPath $p -Recurse -Force }"
+        ignore(
+          @process.run(
+            "powershell.exe",
+            ["-NoProfile", "-NonInteractive", "-Command", script],
+            extra_env=Map([("PROTON_REMOVE_PATH", path)]),
+            stdout=Inherit,
+            stderr=Inherit,
+            accepted_exit_code=code => code == 0,
+          ),
+        )
+      } else {
+        raise err
+      }
+  }
+}
+
+///|
 async fn run_cmd(
   command : String,
   args : Array[String],
@@ -1282,7 +1307,7 @@ fn main {
   ignore(run_cmd("moon", ["fmt", "--check"], project_dir))
   if scaffold_only {
     println("Both moon-new templates passed generation and source compilation.")
-    @fs.remove(temp_root.to_string(), recursive=true, allow_missing=true)
+    remove_tree(temp_root.to_string())
     return
   }
 
@@ -1410,6 +1435,6 @@ fn main {
   )
   let exe3 = verify_packaged_app()
   run_packaged_app_smoke(exe3, "fixture", true, Some(dir_fixture_root))
-  @fs.remove(temp_root.to_string(), recursive=true, allow_missing=true)
+  remove_tree(temp_root.to_string())
   println("Scaffold E2E and fixed query fixture passed.")
 }
