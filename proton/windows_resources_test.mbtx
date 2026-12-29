@@ -176,6 +176,32 @@ fn find_link_flags_suffix(config : Json, suffix : String) -> String raise {
 }
 
 ///|
+fn remove_env(env_map : Map[String, String], key : String) -> Unit {
+  if @async.platform is Windows {
+    let lower = key.to_lower()
+    let to_remove : Array[String] = []
+    for existing, _ in env_map {
+      if existing.to_lower() == lower {
+        to_remove.push(existing)
+      }
+    }
+    for existing in to_remove {
+      env_map.remove(existing)
+    }
+  } else {
+    env_map.remove(key)
+  }
+}
+
+///|
+fn set_env(env_map : Map[String, String], key : String, value : String) -> Unit {
+  if @async.platform is Windows {
+    remove_env(env_map, key)
+  }
+  env_map[key] = value
+}
+
+///|
 fn main {
   let module_dir = find_proton_dir()
   let build = @path.Path(@async_fs.tmpdir(prefix="proton-prebuild-"))
@@ -214,16 +240,16 @@ fn main {
     env_overrides : Map[String, String],
   ) -> Result[Json, String] {
     let env_map = @env.get_env_vars()
-    env_map["MOON_HOST_OS"] = "windows"
-    env_map["MOON_HOST_ARCH"] = "x86_64"
-    env_map["MOON_MOD"] = (module_dir / "moon.mod").to_string()
+    set_env(env_map, "MOON_HOST_OS", "windows")
+    set_env(env_map, "MOON_HOST_ARCH", "x86_64")
+    set_env(env_map, "MOON_MOD", (module_dir / "moon.mod").to_string())
     let build_dir = match fixture {
       Some(f) => f.build_dir
       None => build.to_string()
     }
-    env_map["MOON_BUILD_DIR"] = to_namespaced_path(build_dir)
+    set_env(env_map, "MOON_BUILD_DIR", to_namespaced_path(build_dir))
     match resource_override {
-      Some(raw) => env_map["PROTON_WINDOWS_APP_RESOURCE"] = raw
+      Some(raw) => set_env(env_map, "PROTON_WINDOWS_APP_RESOURCE", raw)
       None =>
         match fixture {
           Some(f) => {
@@ -232,13 +258,13 @@ fn main {
               "output_dir": (@path.Path(f.icon).dirname() /
               "target/proton/windows-resources").to_string(),
             }
-            env_map["PROTON_WINDOWS_APP_RESOURCE"] = req.stringify()
+            set_env(env_map, "PROTON_WINDOWS_APP_RESOURCE", req.stringify())
           }
-          None => env_map.remove("PROTON_WINDOWS_APP_RESOURCE")
+          None => remove_env(env_map, "PROTON_WINDOWS_APP_RESOURCE")
         }
     }
     for k, v in env_overrides {
-      env_map[k] = v
+      set_env(env_map, k, v)
     }
     let result = @process.run(
       moonrun,
