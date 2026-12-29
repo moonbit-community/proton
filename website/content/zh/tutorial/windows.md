@@ -70,14 +70,14 @@ async fn main {
 
 需要异步决定是否允许关闭时，设置 `WindowConfig.close_handler`，返回 `WindowCloseDecision::Allow` 继续关闭，返回 `Deny` 保持窗口打开。确认对话框或未保存文档检查应放在这里，`context.add_cleanup` 则注册关闭后的清理。
 
-在 Windows 和 Linux 上（未发布），主页面调用 `window.close()` 时也会触发窗口已配置的 `close_handler`。返回 `Deny` 后，页面仍可使用，`window.closed` 保持为 `false`，页面可以再次请求关闭。正常退出应用请使用 `context.quit()`。调用 `context.exit()` 强制退出时会跳过关闭回调。
+在 Windows 和 Linux 上，主页面调用 `window.close()` 时也会触发窗口已配置的 `close_handler`。返回 `Deny` 后，页面仍可使用，`window.closed` 保持为 `false`，页面可以再次请求关闭。正常退出应用请使用 `context.quit()`。调用 `context.exit()` 强制退出时会跳过关闭回调。
 
 ## 平台相关的窗口行为
 
-原生窗口装饰和可用控制项因平台而异。依赖平台专属方法前，请查询[窗口 API](https://github.com/moonbit-community/proton/blob/2ae1a24757fb32c5f1ca8e4b43aea1e7bf183c61/proton/pkg.generated.mbti)。使用叠加标题栏时，需要一起处理前端标题栏布局与原生配置。
+原生窗口装饰和可用控制项因平台而异。依赖平台专属方法前，请查询[窗口 API](https://github.com/moonbit-community/proton/blob/abc26224b72d67a954cf5c00284d5f7e91d6276e/proton/pkg.generated.mbti)。使用叠加标题栏时，需要一起处理前端标题栏布局与原生配置。
 
 在 Linux 桌面环境（包括通过 Xwayland 运行的 Wayland 会话，例如 GNOME）中，Proton 会将原生窗口帧焦点转发给当前活动的主页面或子视图，确保页面在点击和窗口重新激活后持续接收键盘输入，同时保留原生菜单栏快捷键。
 
-在 Windows 和 Linux 上（未发布），可以在获得焦点的页面中通过 `keydown` 处理 `Ctrl+T` 和 `Ctrl+P`。如果子视图也需要响应，请在子视图中注册监听器。这两个快捷键默认不再打开浏览器标签页或打印对话框。
+在 Windows 和 Linux 上，可以在获得焦点的页面中通过 `keydown` 处理 `Ctrl+T` 和 `Ctrl+P`。如果子视图也需要响应，请在子视图中注册监听器。这两个快捷键默认不再打开浏览器标签页或打印对话框。
 
 辅助页面也是独立的 capability 目标，只应授予其所需的宿主操作，见[原生能力](capabilities.md)。

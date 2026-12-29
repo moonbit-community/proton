@@ -2,7 +2,7 @@
 
 This example builds a native application menu and updates its command state while the window is running. It connects menu actions to a live window handle and releases that reference when the window closes.
 
-[49_app_menu](https://github.com/moonbit-community/proton/tree/2ae1a24757fb32c5f1ca8e4b43aea1e7bf183c61/examples/49_app_menu) · Source files: [main.mbt](https://github.com/moonbit-community/proton/blob/2ae1a24757fb32c5f1ca8e4b43aea1e7bf183c61/examples/49_app_menu/main.mbt)
+[49_app_menu](https://github.com/moonbit-community/proton/tree/abc26224b72d67a954cf5c00284d5f7e91d6276e/examples/49_app_menu) · Source files: [main.mbt](https://github.com/moonbit-community/proton/blob/abc26224b72d67a954cf5c00284d5f7e91d6276e/examples/49_app_menu/main.mbt)
 
 ## Behavior
 

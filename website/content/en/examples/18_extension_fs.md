@@ -2,7 +2,7 @@
 
 This example lets a renderer request host file operations through the filesystem extension. The backend grants a specific directory and operation scope; the page exercises that grant through the command bridge.
 
-[18_extension_fs](https://github.com/moonbit-community/proton/tree/2ae1a24757fb32c5f1ca8e4b43aea1e7bf183c61/examples/18_extension_fs) · Source files: [main.mbt](https://github.com/moonbit-community/proton/blob/2ae1a24757fb32c5f1ca8e4b43aea1e7bf183c61/examples/18_extension_fs/main.mbt), [fs.html](https://github.com/moonbit-community/proton/blob/2ae1a24757fb32c5f1ca8e4b43aea1e7bf183c61/examples/18_extension_fs/fs.html)
+[18_extension_fs](https://github.com/moonbit-community/proton/tree/abc26224b72d67a954cf5c00284d5f7e91d6276e/examples/18_extension_fs) · Source files: [main.mbt](https://github.com/moonbit-community/proton/blob/abc26224b72d67a954cf5c00284d5f7e91d6276e/examples/18_extension_fs/main.mbt), [fs.html](https://github.com/moonbit-community/proton/blob/abc26224b72d67a954cf5c00284d5f7e91d6276e/examples/18_extension_fs/fs.html)
 
 ## Behavior
 
