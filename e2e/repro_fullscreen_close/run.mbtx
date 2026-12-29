@@ -89,6 +89,7 @@ async fn find_remaining_processes(
     ["-axo", "pid=,ppid=,pgid=,command="],
     stdout=Collect,
     stderr=Collect,
+    accepted_exit_code=code => code == 0,
   )
   let all_rows : Array[PsRow] = []
   for line in ps.stdout_text().split("\n") {

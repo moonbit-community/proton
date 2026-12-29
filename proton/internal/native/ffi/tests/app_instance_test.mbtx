@@ -156,8 +156,29 @@ fn contains_line(text : String, expected : String) -> Bool {
 }
 
 ///|
-async fn send_unix_signal(sig : String, pid : Int32) -> Unit {
-  ignore(@process.run("kill", ["-\{sig}", "\{pid}"]))
+async fn send_unix_signal(
+  sig : String,
+  pid : Int32,
+  allow_failure~ : Bool = false,
+) -> Unit {
+  if allow_failure {
+    ignore(
+      @process.run(
+        "kill",
+        ["-\{sig}", "\{pid}"],
+        stdout=Discard,
+        stderr=Discard,
+      ),
+    )
+  } else {
+    ignore(
+      @process.run(
+        "kill",
+        ["-\{sig}", "\{pid}"],
+        accepted_exit_code=code => code == 0,
+      ),
+    )
+  }
 }
 
 ///|
@@ -205,8 +226,18 @@ fn main {
   let uid = if @async.platform is Windows {
     ""
   } else {
-    let res = @process.run("id", ["-u"], stdout=Collect)
-    res.stdout_text().trim().to_owned()
+    let res = @process.run(
+      "id",
+      ["-u"],
+      stdout=Collect,
+      stderr=Collect,
+      accepted_exit_code=code => code == 0,
+    )
+    let parsed = res.stdout_text().trim().to_owned()
+    if parsed == "" {
+      fail("id -u returned empty uid")
+    }
+    parsed
   }
   let identifiers : Array[String] = []
   defer {
@@ -578,7 +609,7 @@ fn main {
       @async.with_task_group(group => {
         let (child, id) = start_primary(group)
         defer @async.protect_from_cancel(() => {
-          send_unix_signal("CONT", child.proc.pid)
+          send_unix_signal("CONT", child.proc.pid, allow_failure=true)
           child.proc.cancel()
         })
         send_unix_signal("STOP", child.proc.pid)
