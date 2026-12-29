@@ -366,7 +366,7 @@ static void CEF_CALLBACK proton_engine_on_before_close(
     proton_engine_window_close_views(window);
     proton_engine_window_mark_closed(window);
     if (window->window != NULL) {
-      gtk_widget_destroy(window->window);
+      gtk_widget_hide(window->window);
     }
     proton_engine_window_finalize_if_ready(window);
   }

@@ -669,13 +669,28 @@ jobs:
               --diagnostic-limit 200 -- --single-instance
           fi
 
-      - name: Run macOS windowed close e2e
-        if: ${{ matrix.os == 'macos-latest' }}
+      - name: Run windowed close e2e on Windows
+        if: ${{ matrix.os == 'windows-latest' }}
+        timeout-minutes: 5
+        env:
+          _CL_: /utf-8
+          PROTON_BRIDGE_E2E_TIMEOUT_MS: 60000
+        run: moon -C e2e run test --target native --diagnostic-limit 200 -- --windowed-close
+
+      - name: Run windowed close e2e on Unix
+        if: ${{ matrix.os != 'windows-latest' }}
         timeout-minutes: 5
         env:
           PROTON_BRIDGE_E2E_TIMEOUT_MS: 60000
           MOON_CC: cc
-        run: moon -C e2e run test --target native --diagnostic-limit 200 -- --windowed-close
+        run: |
+          if [ "${{ matrix.os }}" = "ubuntu-latest" ]; then
+            xvfb-run -a moon -C e2e run test --target native \
+              --diagnostic-limit 200 -- --windowed-close
+          else
+            moon -C e2e run test --target native \
+              --diagnostic-limit 200 -- --windowed-close
+          fi
 
       - name: Run macOS fullscreen close regressions
         if: ${{ matrix.os == 'macos-latest' }}

@@ -19,13 +19,14 @@ struct proton_engine_bridge_host {
   proton_engine_runtime_t *runtime;
   proton_window_id_t public_window;
   proton_bridge_config_t *bridge_config;
+  int intercept_page_close;
   proton_engine_bridge_requests_t *requests;
   proton_engine_bridge_lifecycle_t lifecycle;
 };
 
 proton_engine_bridge_host_t *proton_engine_bridge_host_create(
     proton_engine_runtime_t *runtime, proton_window_id_t public_window,
-    proton_bridge_config_t *config) {
+    proton_bridge_config_t *config, int intercept_page_close) {
   proton_engine_bridge_host_t *host = calloc(1, sizeof(*host));
   if (host == NULL) {
     return NULL;
@@ -33,6 +34,7 @@ proton_engine_bridge_host_t *proton_engine_bridge_host_create(
   host->runtime = runtime;
   host->public_window = public_window;
   host->bridge_config = config;
+  host->intercept_page_close = intercept_page_close;
   host->requests = proton_engine_runtime_bridge_requests(runtime);
   proton_bridge_config_retain(config);
   proton_engine_bridge_lifecycle_init(&host->lifecycle);
@@ -55,7 +57,8 @@ int proton_engine_bridge_host_enabled(const proton_engine_bridge_host_t *host) {
 cef_dictionary_value_t *proton_engine_bridge_host_renderer_info(
     const proton_engine_bridge_host_t *host) {
   return proton_engine_bridge_renderer_extra_info(
-      host != NULL ? host->bridge_config : NULL);
+      host != NULL ? host->bridge_config : NULL,
+      host != NULL && host->intercept_page_close);
 }
 
 void proton_engine_bridge_host_load_finished(proton_engine_bridge_host_t *host,
@@ -436,6 +439,26 @@ int CEF_CALLBACK proton_engine_bridge_v8_execute(
   (void)self;
   (void)object;
   char *function_name = proton_engine_cef_string_to_utf8(name);
+  if (function_name != NULL && strcmp(function_name, "close") == 0) {
+    free(function_name);
+    cef_v8_context_t *context = cef_v8_context_get_current_context();
+    if (context == NULL) return 1;
+    cef_frame_t *frame = context->get_frame(context);
+    if (frame != NULL) {
+      if (frame->is_main(frame) && frame->is_valid(frame)) {
+        cef_string_t key = {0};
+        proton_engine_set_string(&key, PROTON_ENGINE_WINDOW_CLOSE_MESSAGE);
+        cef_process_message_t *request = cef_process_message_create(&key);
+        cef_string_clear(&key);
+        if (request != NULL) {
+          frame->send_process_message(frame, PID_BROWSER, request);
+        }
+      }
+      frame->base.release(&frame->base);
+    }
+    context->base.release(&context->base);
+    return 1;
+  }
   int handled =
       function_name != NULL &&
       strcmp(function_name, PROTON_ENGINE_BRIDGE_NATIVE_FUNCTION) == 0;
@@ -573,11 +596,21 @@ int CEF_CALLBACK proton_engine_bridge_client_on_process_message_received(
   int is_lifecycle =
       message_name != NULL &&
       strcmp(message_name, PROTON_ENGINE_BRIDGE_LIFECYCLE_MESSAGE) == 0;
+  int is_close = message_name != NULL &&
+      strcmp(message_name, PROTON_ENGINE_WINDOW_CLOSE_MESSAGE) == 0;
   free(message_name);
 
   int browser_id = browser->get_identifier(browser);
-  proton_engine_bridge_host_t *host = proton_engine_window_bridge_host(
-      proton_engine_window_lookup_browser(browser));
+  proton_engine_window_t *window = proton_engine_window_lookup_browser(browser);
+  proton_engine_bridge_host_t *host = proton_engine_window_bridge_host(window);
+  if (is_close) {
+    // The sender can only request a decision for its own main window.
+    if (host != NULL && host->intercept_page_close &&
+        frame->is_main(frame) && frame->is_valid(frame)) {
+      proton_engine_window_close(window, NULL, 0);
+    }
+    return 1;
+  }
   int has_host = host != NULL;
   if (is_lifecycle) {
     cef_list_value_t *args = message->get_argument_list(message);

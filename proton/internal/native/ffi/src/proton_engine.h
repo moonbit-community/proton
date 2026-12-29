@@ -91,6 +91,7 @@ typedef struct {
   int32_t size_hint;
   int32_t titlebar_overlay;
   int32_t button_position_custom;
+  int32_t intercept_page_close;
   int32_t button_position_x;
   int32_t button_position_y;
   proton_window_theme_preference_t theme_preference;

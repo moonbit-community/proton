@@ -9,6 +9,7 @@
 #include "../cef_common/scheme.h"
 #include "../cef_common/strings.h"
 #include "../cef_common/view_events.h"
+#include "../cef_common/window_close.h"
 
 #include "../cef_common/ref_count.h"
 
@@ -32,9 +33,8 @@
 // visibility, z-order, and an independent load target. Struct lifetime is
 // owned by the window: views are only freed from the window's storage
 // teardown once every view has finalized, so native ABI view slots stay
-// valid for the whole window lifetime. Close semantics mirror the macOS
-// engine: do_close takes over from CEF's default (which would post a delete
-// event to the frame window) and destroys the browser's X window instead.
+// valid for the whole window lifetime. Each Alloy browser closes its own
+// X11 child before the parent GTK host can be destroyed.
 
 static proton_engine_display_handler_t g_display_handler;
 static uint64_t g_next_view_native_id = 1;
@@ -100,7 +100,7 @@ void proton_engine_view_finalize_if_ready(proton_engine_view_t *view) {
 }
 
 void proton_engine_window_finalize_if_ready(proton_engine_window_t *window) {
-  if (window == NULL || !window->destroy_requested) {
+  if (window == NULL || !window->destroy_requested || window->finalized) {
     return;
   }
   proton_browser_lifecycle_state_t browser_state =
@@ -114,6 +114,12 @@ void proton_engine_window_finalize_if_ready(proton_engine_window_t *window) {
     if (!view->finalized) {
       return;
     }
+  }
+  window->finalized = 1;
+  // Destroying the GTK parent also destroys its X11 children. Wait for all
+  // of their OnBeforeClose callbacks before releasing the native hierarchy.
+  if (window->window != NULL) {
+    gtk_widget_destroy(window->window);
   }
   proton_engine_window_defer_free(window);
 }
@@ -191,9 +197,15 @@ int CEF_CALLBACK proton_engine_do_close(
   (void)self;
   proton_browser_lifecycle_t *lifecycle =
       proton_engine_browser_lifecycle(browser);
+  if (lifecycle != NULL &&
+      proton_browser_lifecycle_role(lifecycle) == PROTON_BROWSER_ROLE_MAIN) {
+    // Cancel the renderer's close before Alloy accepts it. Approval will
+    // issue a new authorized request through the native window.
+    return proton_engine_intercept_close(
+        (proton_engine_window_t *)proton_browser_lifecycle_owner(lifecycle));
+  }
   if (lifecycle == NULL ||
       proton_browser_lifecycle_role(lifecycle) != PROTON_BROWSER_ROLE_VIEW) {
-    // Main and DevTools browsers keep CEF's top-level close behavior.
     return 0;
   }
   proton_engine_view_t *view =
@@ -201,11 +213,16 @@ int CEF_CALLBACK proton_engine_do_close(
   if (view == NULL) {
     return 0;
   }
-  // A view browser owns no top-level window; CEF's default would deliver a
-  // delete event to the frame window and cancel the view close. Take over
-  // and destroy the browser's X window, which completes the teardown via
-  // WindowDestroyed.
+  // Alloy sends WM_DELETE_WINDOW to the child itself. Its handler calls
+  // WindowDestroyed; XDestroyWindow alone bypasses that notification.
   if (view->xwindow != 0 && view->display != NULL) {
+    cef_browser_host_t *host = browser->get_host(browser);
+    if (host != NULL) {
+      int alloy = host->get_runtime_style(host) == CEF_RUNTIME_STYLE_ALLOY;
+      host->base.release(&host->base);
+      if (alloy) return 0;
+    }
+    // A Chrome-style view must not send a delete event to the app frame.
     XDestroyWindow(view->display, view->xwindow);
     view->xwindow = 0;
     return 1;
@@ -310,6 +327,8 @@ static int32_t proton_engine_view_create_browser(
   memset(&window_info, 0, sizeof(window_info));
   memset(&browser_settings, 0, sizeof(browser_settings));
   window_info.size = sizeof(window_info);
+  // Leave browser shortcuts to the application and the focused page (#590).
+  window_info.runtime_style = CEF_RUNTIME_STYLE_ALLOY;
   browser_settings.size = sizeof(browser_settings);
   if (!window->headless &&
       (window->browser_host == NULL ||
@@ -320,7 +339,6 @@ static int32_t proton_engine_view_create_browser(
   }
   if (window->headless) {
     window_info.windowless_rendering_enabled = 1;
-    window_info.runtime_style = CEF_RUNTIME_STYLE_ALLOY;
   } else {
     GdkWindow *host_gdk_window = gtk_widget_get_window(window->browser_host);
     view->display = GDK_WINDOW_XDISPLAY(host_gdk_window);

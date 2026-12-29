@@ -70,10 +70,14 @@ With that policy, closing all windows does not stop the process. Provide an expl
 
 Set `WindowConfig.close_handler` for an asynchronous close decision: return `WindowCloseDecision::Allow` to proceed or `Deny` to keep the window open. A confirmation or unsaved-document check belongs here; `context.add_cleanup` registers cleanup after closing.
 
+On Windows and Linux (unreleased), a window with a close handler also asks it about `window.close()` from the main page. After `Deny`, the page stays active, `window.closed` remains false, and the page can try again. Use `context.quit()` for an orderly application quit. Forced exit via `context.exit()` skips close handlers.
+
 ## Platform-specific window behavior
 
 Native window decorations and available controls differ across platforms. Check the [window API](https://github.com/moonbit-community/proton/blob/2ae1a24757fb32c5f1ca8e4b43aea1e7bf183c61/proton/pkg.generated.mbti) before relying on platform-specific methods. Keep frontend titlebar layout and native configuration together when using an overlay titlebar.
 
 On Linux desktops (including Wayland sessions running through Xwayland, such as GNOME), Proton forwards native window-frame focus to the active main page or child view so keyboard input continues to reach the page across clicks and window reactivation, while keeping native menu bar shortcuts active.
+
+On Windows and Linux (unreleased), handle `Ctrl+T` and `Ctrl+P` in a `keydown` listener on the focused page. If a child view has focus, install the listener there too. These shortcuts no longer open a browser tab or print dialog by default.
 
 A secondary page is also a separate capability target. Grant only the host operations it needs; see [native capabilities](capabilities.md).

@@ -27,7 +27,7 @@ proton_engine_bridge_requests_t *proton_engine_runtime_bridge_requests(
 
 proton_engine_bridge_host_t *proton_engine_bridge_host_create(
     proton_engine_runtime_t *runtime, proton_window_id_t public_window,
-    proton_bridge_config_t *config);
+    proton_bridge_config_t *config, int intercept_page_close);
 void proton_engine_bridge_host_destroy(proton_engine_bridge_host_t *host);
 int proton_engine_bridge_host_enabled(const proton_engine_bridge_host_t *host);
 cef_dictionary_value_t *proton_engine_bridge_host_renderer_info(

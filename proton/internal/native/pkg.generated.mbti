@@ -695,7 +695,7 @@ pub fn ViewConfig::not_equal(Self, Self) -> Bool
 pub fn ViewConfig::to_repr(Self) -> @debug.Repr
 
 type Window
-pub fn Window::Window(Runtime, config? : WindowConfig) -> Self raise NativeError
+pub fn Window::Window(Runtime, config? : WindowConfig, intercept_page_close? : Bool) -> Self raise NativeError
 pub fn Window::as_ref(Self) -> WindowRef
 pub fn Window::bridge_lifecycle_state(Self) -> BridgeLifecycleState? raise NativeError
 pub fn Window::browser_is_focused(Self) -> Bool raise NativeError

@@ -286,10 +286,20 @@ async test "Linux CEF input survives repeated refocus, menu shortcuts, and child
     #|</script>
   let child_page =
     #|data:text/html,<!doctype html><style>html,body{margin:0;width:250px;height:240px;overflow:hidden}input{position:fixed;inset:0;width:250px;height:240px;border:0}</style><input id='child' type='text' placeholder='child'><script>const input=document.getElementById('child');let focused=0;let hovered=0;let downs=0;let pastes=0;function sync(){document.title=focused?'c:f='+focused+';v='+input.value+';p='+pastes:'c:f=0;h='+hovered+';d='+downs+';v='+input.value;}input.addEventListener('mousemove',()=>{if(!hovered){hovered=1;sync();}});window.addEventListener('mousedown',()=>{downs+=1;sync();});input.addEventListener('focus',()=>{focused=1;sync();});input.addEventListener('input',()=>{sync();});input.addEventListener('paste',()=>{pastes+=1;sync();});let readySent=false;function markReady(){if(readySent)return;readySent=true;requestAnimationFrame(()=>requestAnimationFrame(sync));}if(performance.getEntriesByName('first-contentful-paint').length>0){markReady();}else{try{const po=new PerformanceObserver((list)=>{for(const e of list.getEntries()){if(e.name==='first-contentful-paint'){po.disconnect();markReady();return;}}});po.observe({type:'paint',buffered:true});}catch(_){markReady();}setTimeout(markReady,1000);}</script>
+  let shortcuts =
+    #|<script>
+    #|let shortcuts = '';
+    #|document.addEventListener('keydown', event => {
+    #|  if (!event.ctrlKey || !['t', 'p'].includes(event.key)) return;
+    #|  if (event.key === 't') event.preventDefault();
+    #|  shortcuts += event.key;
+    #|  document.title = 'shortcuts:' + shortcuts;
+    #|}, true);
+    #|</script>
   let app = @proton.App(
       @proton.WindowConfig(
         "Linux focus and menu test",
-        Html(main_page),
+        Html(main_page + shortcuts),
         width=500,
         height=300,
       ),
@@ -556,6 +566,10 @@ async test "Linux CEF input survives repeated refocus, menu shortcuts, and child
           failure.val = "Ctrl+C did not copy from main input: \{main_title.val}"
           return
         }
+        if !linux_page_receives_shortcuts(main_title) {
+          failure.val = "main page missed Ctrl+T or Ctrl+P: \{main_title.val}"
+          return
+        }
         if linux_send_key(109, 0) != 0 {
           failure.val = "failed to type sentinel into main input"
           return
@@ -575,7 +589,13 @@ async test "Linux CEF input survives repeated refocus, menu shortcuts, and child
           .handle()
           .add_view(
             "child",
-            @proton.view(child_page, x=250, y=0, width=250, height=240),
+            @proton.view(
+              child_page + shortcuts,
+              x=250,
+              y=0,
+              width=250,
+              height=240,
+            ),
           ) catch {
             err => {
               failure.val = "failed to add child view: " + err.message()
@@ -654,14 +674,30 @@ async test "Linux CEF input survives repeated refocus, menu shortcuts, and child
           failure.val = "child input did not receive Ctrl+V paste: main=\{main_title.val} child=\{child_title.val}"
           return
         }
+        if !linux_page_receives_shortcuts(child_title) {
+          failure.val = "child view missed Ctrl+T or Ctrl+P: \{child_title.val}"
+          return
+        }
         @async.sleep(100)
       }),
     )
   })
   app.run()
   assert_eq(failure.val, "")
-  assert_eq(child_title.val, "c:f=1;v=abcd;p=1")
+  assert_eq(child_title.val, "shortcuts:tp")
   assert_eq(main_title.val, "f=1;v=m;e=1;z=1;c=1;p=0")
+}
+
+///|
+#cfg(not(platform="windows"))
+async fn linux_page_receives_shortcuts(title : Ref[String]) -> Bool {
+  if linux_send_key(116, 1) != 0 || linux_send_key(112, 1) != 0 {
+    return false
+  }
+  for i = 0; i < 200 && title.val != "shortcuts:tp"; i = i + 1 {
+    @async.sleep(25)
+  }
+  title.val == "shortcuts:tp"
 }
 
 ///|

@@ -1526,6 +1526,7 @@ fn build_web_request_config(
 pub fn Window::Window(
   runtime : Runtime,
   config~ : WindowConfig = WindowConfig(),
+  intercept_page_close~ : Bool = false,
 ) -> Window raise NativeError {
   validate_window_config(config)
   let out_window = Ref(@native_ffi.window_null())
@@ -1557,6 +1558,7 @@ pub fn Window::Window(
     browser_policy_code(config.browser.certificate),
     browser_policy_code(config.browser.media),
     runtime_config_bool(config.browser.devtools),
+    runtime_config_bool(intercept_page_close),
     bridge_config,
     web_request_config,
     out_window,

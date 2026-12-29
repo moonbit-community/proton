@@ -403,6 +403,11 @@ fn appearance_window_preferences() -> Array[@proton.WindowThemePreference] {
 
 ///|
 pub async fn run_windowed_close() -> Unit {
+  match @env.get_env_var("PROTON_E2E_CLOSE_CASE") {
+    Some("forced") => return run_intercepted_close(true)
+    Some("renderer") => return run_intercepted_close(false)
+    _ => ()
+  }
   let appearance_events = Ref(0)
   @proton.html(
     "Proton Windowed Close",

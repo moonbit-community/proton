@@ -133,6 +133,7 @@ struct proton_engine_window {
   int closed;
   int closing;
   int destroy_requested;
+  int finalized;
   struct proton_engine_view *views;
   struct proton_engine_window *next;
 };

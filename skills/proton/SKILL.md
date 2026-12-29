@@ -68,6 +68,9 @@ Use `@proton.asset` for built frontend HTML (such as `"frontend/dist/index.html"
 
 After adding dependencies and running `moon check --target native` (under `backend/` in `isomorphic`), inspect `.mooncakes/moonbit-community/proton*/` (`pkg.generated.mbti` and `README.md`) or query symbols from that module with `moon ide doc --target native "<query>"`. See the [application API reference](https://moonbit-community.github.io/proton/introduction/application-api.html) for window, view, menu, lifecycle, and update contracts.
 
+- On Windows and Linux (unreleased), register `keydown` handlers for app shortcuts such as `Ctrl+T` and `Ctrl+P` in each page that can take focus, including child views. These keys no longer open browser tabs or print dialogs by default.
+- On Windows and Linux (unreleased), use `WindowConfig.close_handler` for main-page `window.close()` requests. A denied page can retry. Use `context.quit()` when a close handler must run. Forced `context.exit()` skips it.
+
 ## 4. Verify, run, and package
 
 Run CLI commands from the directory containing `proton.project.json`:
