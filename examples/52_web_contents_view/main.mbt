@@ -322,7 +322,7 @@ fn open_panel(window : @proton.WindowHandle) -> Unit {
 }
 
 ///|
-async fn main {
+fn main {
   @proton.App(
     WindowConfig(
       "Web Contents View Browser",

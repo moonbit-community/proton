@@ -23,7 +23,7 @@ async fn run(args : ArrayView[String]) -> Unit {
 }
 
 ///|
-async fn main {
+fn main {
   run(@env.args()[1:]) catch {
     error => {
       let message = error.to_string()

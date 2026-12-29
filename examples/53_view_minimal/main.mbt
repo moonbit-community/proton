@@ -16,7 +16,7 @@ let sidebar =
   #|
 
 ///|
-async fn main {
+fn main {
   @proton.App(
     WindowConfig("Minimal View", Html(sidebar), width=1120, height=720, views=[
       (

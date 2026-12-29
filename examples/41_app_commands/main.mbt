@@ -1,4 +1,4 @@
 ///|
-async fn main {
+fn main {
   @app_commands_fixture.run()
 }

@@ -1,5 +1,5 @@
 ///|
-async fn main {
+fn main {
   let html =
     #|<!doctype html>
     #|<html lang="en">

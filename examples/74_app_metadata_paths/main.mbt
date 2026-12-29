@@ -65,7 +65,7 @@ fn review_page(
 }
 
 ///|
-async fn main {
+fn main {
   let window = @proton.WindowConfig(
     "Application Metadata And Paths",
     Html("<main>Loading application metadata...</main>"),

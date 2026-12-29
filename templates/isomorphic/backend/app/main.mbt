@@ -1,5 +1,5 @@
 ///|
-async fn main {
+fn main {
   let backend = @todo.Backend()
   @proton.asset("Proton App", "frontend/dist/index.html", width=960, height=640)
   ..config(@proton.load_config())

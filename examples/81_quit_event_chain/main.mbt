@@ -252,7 +252,7 @@ fn page() -> String {
 }
 
 ///|
-async fn main {
+fn main {
   let main_config = @proton.WindowConfig(
     "Quit Event Chain",
     Html(page()),

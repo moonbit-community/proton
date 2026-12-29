@@ -228,7 +228,7 @@ fn page() -> String {
 }
 
 ///|
-async fn main {
+fn main {
   @proton.html("Process Events", page(), width=880, height=640)
   ..identifier("com.example.proton.process-events")
   ..single_instance()

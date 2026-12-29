@@ -1,5 +1,5 @@
 ///|
-async fn main {
+fn main {
   @proton.file(
     "MoonBit Multi-Window",
     "24_app_multi_window/main_window.html",

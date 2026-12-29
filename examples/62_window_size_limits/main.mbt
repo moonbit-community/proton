@@ -218,7 +218,7 @@ fn html() -> String {
 }
 
 ///|
-async fn main {
+fn main {
   @proton.html("Window Size Limits", html(), width=850, height=640, debug=true)
   ..identifier("dev.proton.window-size-limits")
   ..commands(register_commands)

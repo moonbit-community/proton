@@ -18,7 +18,7 @@ let page =
   #|</html>
 
 ///|
-async fn main {
+fn main {
   let main_config = @proton.WindowConfig(
     "Application Activation",
     Html(page),

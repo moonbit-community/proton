@@ -6,7 +6,7 @@ import {
 ---
 
 ///|
-async fn main {
+fn main {
   let (links, mac, linux) = match @env.get_env_var("MOON_HOST_OS") {
     Some("macos") => {
       let link : Json = {

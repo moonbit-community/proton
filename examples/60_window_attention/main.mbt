@@ -182,7 +182,7 @@ fn html() -> String {
 }
 
 ///|
-async fn main {
+fn main {
   @proton.html("Window Attention", html(), width=720, height=520, debug=true)
   ..identifier("dev.proton.window-attention")
   ..commands(register_commands)

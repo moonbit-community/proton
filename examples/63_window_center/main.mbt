@@ -234,7 +234,7 @@ fn html() -> String {
 }
 
 ///|
-async fn main {
+fn main {
   @proton.html("Window Center", html(), width=860, height=650, debug=true)
   ..identifier("dev.proton.window-center")
   ..commands(register_commands)

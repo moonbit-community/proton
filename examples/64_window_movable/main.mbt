@@ -244,7 +244,7 @@ fn html() -> String {
 }
 
 ///|
-async fn main {
+fn main {
   @proton.html("Window Movable", html(), width=930, height=700, debug=true)
   ..identifier("dev.proton.window-movable")
   ..commands(register_commands)

@@ -147,7 +147,7 @@ fn page() -> String {
 }
 
 ///|
-async fn main {
+fn main {
   @proton.html(
     "Programmatic Download",
     page(),

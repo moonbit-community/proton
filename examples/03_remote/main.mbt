@@ -1,5 +1,5 @@
 ///|
-async fn main {
+fn main {
   @proton.url(
     "Remote URL",
     "https://example.com/",

@@ -365,7 +365,7 @@ fn html() -> String {
 }
 
 ///|
-async fn main {
+fn main {
   @proton.html("System Preferences", html(), width=980, height=780, debug=true)
   ..identifier("dev.proton.system-preferences")
   ..commands(register_commands)

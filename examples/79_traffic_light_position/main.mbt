@@ -31,7 +31,7 @@ fn register_commands(registrar : @proton.CommandRegistrar) -> Unit raise {
 }
 
 ///|
-async fn main {
+fn main {
   let page =
     #|<!doctype html><html><head><meta charset="utf-8"><title>Traffic light position</title>
     #|<style>body{margin:0;background:#f3f5f7;color:#243041;font:16px system-ui}header{height:76px;background:#dde5ee;display:flex;align-items:center;padding-left:120px;-webkit-app-region:drag}main{padding:28px}button{padding:10px 16px;margin:4px;border:1px solid #8995a5;border-radius:6px;background:white;font:inherit}pre{padding:16px;background:white}h1{font-size:22px}p{max-width:660px;line-height:1.6}</style></head>

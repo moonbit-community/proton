@@ -249,7 +249,7 @@ fn html() -> String {
 }
 
 ///|
-async fn main {
+fn main {
   @proton.html(
     "App Menu State Review",
     html(),

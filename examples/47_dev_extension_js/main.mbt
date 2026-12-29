@@ -117,7 +117,7 @@ async fn run_ticker(
 }
 
 ///|
-async fn main {
+fn main {
   @proton.asset(
     "Proton Dev Extension JS",
     "frontend/dist/index.html",

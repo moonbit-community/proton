@@ -1,5 +1,5 @@
 ///|
-async fn main {
+fn main {
   let app = @proton.html(
       "MoonBit Ops Runtime",
       resource,

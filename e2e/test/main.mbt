@@ -1,5 +1,5 @@
 ///|
-async fn main {
+fn main {
   if @env.get_env_var(app_child_scenario_env) is Some(_) {
     run_scenario_app_child()
     return
