@@ -18,11 +18,6 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v6
-        with:
-          node-version: 24
-
       - name: Install MoonBit
         run: |
           curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash -s latest
@@ -115,10 +110,10 @@ jobs:
 
       - name: Test macOS retained update cleanup
         if: ${{ matrix.os == 'macos-latest' }}
-        run: node --test proton/internal/native/ffi/tests/update_cleanup.test.mjs
+        run: moon run --target native proton/internal/native/ffi/tests/update_cleanup_test.mbtx
 
       - name: Test Windows resource generation
-        run: node --test proton/windows_resources.test.mjs
+        run: moon run --target native proton/windows_resources_test.mbtx
 
       - name: Configure CEF runtime and build subprocess on Unix
         if: ${{ matrix.os != 'windows-latest' }}
@@ -170,7 +165,7 @@ jobs:
 
       - name: Test Windows icons through the Wasm CLI
         if: ${{ matrix.os == 'windows-latest' }}
-        run: node scripts/windows_icon_smoke.mjs
+        run: moon run --target native scripts/windows_icon_smoke.mbtx
 
       - name: Test Windows NSIS packaging
         if: ${{ matrix.os == 'windows-latest' }}
@@ -501,13 +496,13 @@ jobs:
           }
 
       - name: Verify generated files
-        run: node scripts/verify_generated.mjs
+        run: moon run --target native scripts/verify_generated.mbtx
 
       - name: Check moon-new templates
-        run: node scripts/e2e_scaffold_source_smoke.mjs --scaffold-only
+        run: moon run --target native scripts/e2e_scaffold_source_smoke.mbtx -- --scaffold-only
 
       - name: Test single-instance forwarding faults
-        run: node --test proton/internal/native/ffi/tests/app_instance.test.mjs
+        run: moon run --target native proton/internal/native/ffi/tests/app_instance_test.mbtx
 
       - name: Check framework modules
         env:
@@ -538,7 +533,7 @@ jobs:
           export XDG_RUNTIME_DIR="/run/user/$(id -u)"
           sudo systemctl start "user@$(id -u).service"
           systemctl --user start dbus.socket
-          node scripts/test_auto_launch_linux.mjs
+          moon run --target native scripts/test_auto_launch_linux.mbtx
 
       - name: Run workspace native tests on Windows
         if: ${{ matrix.os == 'windows-latest' }}
@@ -561,7 +556,7 @@ jobs:
 
       - name: Test standalone macOS safe storage cipher
         if: ${{ matrix.os == 'macos-latest' }}
-        run: node scripts/test_safe_storage_macos.mjs
+        run: moon run --target native scripts/test_safe_storage_macos.mbtx
 
       - name: Test packaged macOS update lifecycle
         if: ${{ matrix.os == 'macos-latest' }}
@@ -696,14 +691,14 @@ jobs:
         if: ${{ matrix.os == 'macos-latest' }}
         timeout-minutes: 5
         run: |
-          node e2e/repro_fullscreen_close/run.mjs
-          node e2e/repro_fullscreen_close/run.mjs --restore
-          node e2e/repro_fullscreen_close/run.mjs --kiosk
-          node e2e/repro_fullscreen_close/run.mjs --direct-close --native-close
-          node e2e/repro_fullscreen_close/run.mjs --direct-close --native-close --views=1
-          node e2e/repro_fullscreen_close/run.mjs --direct-close --native-close --views=2 --show-inactive
-          node e2e/repro_fullscreen_close/run.mjs --direct-close --native-close --views=2 --refocus --close-child-first
-          node e2e/repro_fullscreen_close/run.mjs --views=1
+          moon run --target native e2e/repro_fullscreen_close/run.mbtx
+          moon run --target native e2e/repro_fullscreen_close/run.mbtx -- --restore
+          moon run --target native e2e/repro_fullscreen_close/run.mbtx -- --kiosk
+          moon run --target native e2e/repro_fullscreen_close/run.mbtx -- --direct-close --native-close
+          moon run --target native e2e/repro_fullscreen_close/run.mbtx -- --direct-close --native-close --views=1
+          moon run --target native e2e/repro_fullscreen_close/run.mbtx -- --direct-close --native-close --views=2 --show-inactive
+          moon run --target native e2e/repro_fullscreen_close/run.mbtx -- --direct-close --native-close --views=2 --refocus --close-child-first
+          moon run --target native e2e/repro_fullscreen_close/run.mbtx -- --views=1
 
       - name: List Unix example binaries
         if: ${{ matrix.os != 'windows-latest' }}

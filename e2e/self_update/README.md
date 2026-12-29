@@ -51,10 +51,10 @@ Windows installer handoff and Linux AppImage relaunch are not covered by this
 macOS scenario. Native transaction tests live in
 `proton/internal/native/update_wbtest.mbt`. Deletion faults and restartable
 cleanup have separate coverage in
-`proton/internal/native/ffi/tests/update_cleanup.test.mjs`.
+`proton/internal/native/ffi/tests/update_cleanup_test.mbtx`.
 
 Windows instance transfer has a separate multiprocess test in
-`proton/internal/native/ffi/tests/app_instance.test.mjs`. It duplicates the real
+`proton/internal/native/ffi/tests/app_instance_test.mbtx`. It duplicates the real
 instance reservation into an installer process, exits the old process, and
 checks that a competing launch cannot become primary until the installer
 releases it. The generated NSIS installer acknowledges this transfer before

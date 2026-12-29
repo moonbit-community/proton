@@ -1,0 +1,706 @@
+----
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/core/path",
+}
+----
+
+///|
+struct ChildHandle {
+  proc : @process.Process
+  output : StringBuilder
+  mut exit_code : Int32?
+}
+
+///|
+async fn find_tests_dir() -> @path.Path {
+  let mut dir = @path.Path(@env.current_dir().unwrap()).resolve()
+  while true {
+    if @fs.exists((dir / "app_instance/harness.c").to_string()) {
+      return dir
+    }
+    if @fs.exists(
+        (dir / "proton/internal/native/ffi/tests/app_instance/harness.c").to_string(),
+      ) {
+      return dir / "proton/internal/native/ffi/tests"
+    }
+    let parent = dir.dirname()
+    if parent == dir {
+      break
+    }
+    dir = parent
+  }
+  fail("Could not locate proton/internal/native/ffi/tests directory")
+}
+
+///|
+fn homedir() -> String raise {
+  match
+    (@async.platform, @env.get_env_var("USERPROFILE"), @env.get_env_var("HOME")) {
+    (Windows, Some(p), _) if p != "" => p
+    (_, _, Some(h)) if h != "" => h
+    (_, Some(p), _) if p != "" => p
+    _ => fail("Cannot determine home directory")
+  }
+}
+
+///|
+fn host_platform_key() -> String raise {
+  if @async.platform is MacOS {
+    "darwin-arm64"
+  } else if @async.platform is Linux {
+    "linux-x64"
+  } else if @async.platform is Windows {
+    "win32-x64"
+  } else {
+    fail("Unsupported host platform")
+  }
+}
+
+///|
+fn fnv1a_64_hex(text : String) -> String {
+  let bytes = @utf8.encode(text)
+  let mut hash : UInt64 = 1469598103934665603UL
+  for b in bytes {
+    hash = (hash ^ b.to_uint64()) * 1099511628211UL
+  }
+  let digits = "0123456789abcdef"
+  let buf = StringBuilder()
+  for shift in 0..<16 {
+    let nibble = ((hash >> ((15 - shift) * 4)) & 0xfUL).to_int()
+    buf.write_char(digits.code_unit_at(nibble).to_int().unsafe_to_char())
+  }
+  buf.to_string()
+}
+
+///|
+fn endpoint_for(uid : String, id : String) -> String {
+  "/tmp/proton-\{uid}/\{fnv1a_64_hex(id)}.sock"
+}
+
+///|
+async fn spawn_harness(
+  group : @async.TaskGroup,
+  binary : String,
+  id : String,
+  extra~ : Array[String] = [],
+) -> ChildHandle {
+  let args : Array[String] = [id]
+  for a in extra {
+    args.push(a)
+  }
+  let proc = @process.spawn(
+    group,
+    binary,
+    args,
+    stdin=FeedFromParent,
+    stdout=Collect,
+    stderr=DuplicateStdout,
+    no_wait=true,
+    cancel_handler=@process.hard_cancel(),
+  )
+  let handle : ChildHandle = { proc, output: StringBuilder(), exit_code: None, }
+  group.spawn_bg(no_wait=true, allow_failure=true, () => {
+    while true {
+      match proc.stdout.read() {
+        Some(chunk) => handle.output.write_string(@utf8.decode_lossy(chunk))
+        None => break
+      }
+    }
+  })
+  group.spawn_bg(no_wait=true, allow_failure=true, () => {
+    let code = proc.wait()
+    handle.exit_code = Some(code)
+  })
+  handle
+}
+
+///|
+async fn ChildHandle::send_line(self : ChildHandle, text : String) -> Unit {
+  self.proc.stdin.write(@utf8.encode("\{text}\n"))
+}
+
+///|
+fn ChildHandle::output_text(self : ChildHandle) -> String {
+  self.output.to_string()
+}
+
+///|
+async fn until(
+  predicate : () -> Bool,
+  describe : () -> String,
+  timeout_ms~ : Int32 = 4000,
+) -> Unit {
+  let deadline = @async.now() + timeout_ms.to_int64()
+  while !predicate() {
+    if @async.now() >= deadline {
+      fail("Timed out waiting: \{describe()}")
+    }
+    @async.sleep(10)
+  }
+}
+
+///|
+fn contains_line(text : String, expected : String) -> Bool {
+  for line in text.split("\n") {
+    if line.trim_end(chars="\r") == expected {
+      return true
+    }
+  }
+  false
+}
+
+///|
+async fn send_unix_signal(
+  sig : String,
+  pid : Int32,
+  allow_failure~ : Bool = false,
+) -> Unit {
+  if allow_failure {
+    ignore(
+      @process.run(
+        "kill",
+        ["-\{sig}", "\{pid}"],
+        stdout=Discard,
+        stderr=Discard,
+      ),
+    )
+  } else {
+    ignore(
+      @process.run(
+        "kill",
+        ["-\{sig}", "\{pid}"],
+        accepted_exit_code=code => code == 0,
+      ),
+    )
+  }
+}
+
+///|
+fn extract_lock_handle(output : String) -> String? {
+  for line in output.split("\n") {
+    let trimmed = line.trim(chars=" \r\t")
+    if trimmed.strip_prefix("LOCK ") is Some(rest) {
+      let handle = rest.trim(chars=" \r\t").to_owned()
+      if handle != "" {
+        return Some(handle)
+      }
+    }
+  }
+  None
+}
+
+///|
+fn main {
+  let here = find_tests_dir()
+  let ffi = here.dirname()
+  let proton_dir = ffi.dirname().dirname().dirname()
+  let req_json = @json.parse(
+    @fs.read_text((proton_dir / "cef_requirements.generated.json").to_string()),
+  )
+  guard req_json
+    is {
+      "cef_api_version": Number(cef_api_num, ..),
+      "sdk_paths": Object(sdk_paths),
+      ..
+    } else {
+    fail("Invalid cef_requirements.generated.json")
+  }
+  let cef_api_version = cef_api_num.to_int()
+  let platform = host_platform_key()
+  guard sdk_paths.get(platform) is Some(String(rel_sdk)) else {
+    fail("Unsupported platform in cef_requirements.generated.json: \{platform}")
+  }
+  let store_root = match @env.get_env_var("PROTON_RUNTIME_STORE") {
+    Some(p) if p != "" => p
+    _ => (@path.Path(homedir()) / ".proton/store").to_string()
+  }
+  let sdk = (@path.Path(store_root) / rel_sdk).to_string()
+
+  let temp = @path.Path(@fs.tmpdir(prefix="proton-instance-test-"))
+  let uid = if @async.platform is Windows {
+    ""
+  } else {
+    let res = @process.run(
+      "id",
+      ["-u"],
+      stdout=Collect,
+      stderr=Collect,
+      accepted_exit_code=code => code == 0,
+    )
+    let parsed = res.stdout_text().trim().to_owned()
+    if parsed == "" {
+      fail("id -u returned empty uid")
+    }
+    parsed
+  }
+  let identifiers : Array[String] = []
+  defer {
+    if !(@async.platform is Windows) {
+      for id in identifiers {
+        let ep = endpoint_for(uid, id)
+        @fs.remove(ep, allow_missing=true)
+        let lock = ep
+          .strip_suffix(".sock")
+          .map(fn(s) { s.to_owned() + ".lock" })
+          .unwrap_or(ep)
+        @fs.remove(lock, allow_missing=true)
+      }
+    }
+    @fs.remove(temp.to_string(), recursive=true, allow_missing=true)
+  }
+
+  let binary = (temp / "instance.exe").to_string()
+  let flags = [
+    "CEF_API_VERSION=\{cef_api_version}",
+    "PROTON_APP_INSTANCE_TIMEOUT_MS=1000",
+  ]
+  let sources = [
+    (ffi / "src/proton_app_instance.c").to_string(),
+    (here / "app_instance/harness.c").to_string(),
+  ]
+  let includes = [(ffi / "include").to_string(), (ffi / "src").to_string(), sdk]
+
+  let build = if @async.platform is Windows {
+    let args : Array[String] = ["/nologo", "/std:c11"]
+    for f in flags {
+      args.push("/D" + f)
+    }
+    for inc in includes {
+      args.push("/I" + inc)
+    }
+    for src in sources {
+      args.push(src)
+    }
+    args.push("/Fe:" + binary)
+    args.push("/Fo:" + temp.to_string() + "\\")
+    args.push("/link")
+    args.push("advapi32.lib")
+    args.push("user32.lib")
+    @process.run("cl", args, stdout=Collect, stderr=Collect)
+  } else {
+    let cc = @env.get_env_var("CC").unwrap_or("cc")
+    let args : Array[String] = ["-pthread"]
+    for f in flags {
+      args.push("-D" + f)
+    }
+    for inc in includes {
+      args.push("-I" + inc)
+    }
+    for src in sources {
+      args.push(src)
+    }
+    args.push("-o")
+    args.push(binary)
+    @process.run(cc, args, stdout=Collect, stderr=Collect)
+  }
+  if build.exit_code != 0 {
+    fail(
+      "harness build failed:\n\{build.stdout_text()}\n\{build.stderr_text()}",
+    )
+  }
+  // Warm up the freshly compiled binary so first-launch OS scanning does not
+  // eat into per-test protocol timeouts.
+  ignore(@process.run(binary, [], stdout=Discard, stderr=Discard))
+
+  // On Unix, build a tiny helper that sends partial bytes to a Unix domain socket
+  // and waits for peer EOF (closing the socket).
+  let partial_helper = (temp / "unix_partial").to_string()
+  if !(@async.platform is Windows) {
+    let partial_c = (temp / "unix_partial.c").to_string()
+    let partial_source =
+      #|#include <sys/socket.h>
+      #|#include <sys/un.h>
+      #|#include <unistd.h>
+      #|#include <string.h>
+      #|#include <stdlib.h>
+      #|#include <stdio.h>
+      #|int main(int argc, char **argv) {
+      #|  if (argc < 3) return 2;
+      #|  int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+      #|  if (fd < 0) return 3;
+      #|  struct sockaddr_un addr;
+      #|  memset(&addr, 0, sizeof(addr));
+      #|  addr.sun_family = AF_UNIX;
+      #|  strncpy(addr.sun_path, argv[1], sizeof(addr.sun_path) - 1);
+      #|  if (connect(fd, (struct sockaddr *)&addr, sizeof(addr)) != 0) {
+      #|    close(fd);
+      #|    return 4;
+      #|  }
+      #|  int n = argc - 2;
+      #|  unsigned char *buf = malloc((size_t)n);
+      #|  for (int i = 0; i < n; i++) buf[i] = (unsigned char)atoi(argv[i + 2]);
+      #|  ssize_t written = write(fd, buf, (size_t)n);
+      #|  free(buf);
+      #|  if (written != n) { close(fd); return 5; }
+      #|  char tmp[16];
+      #|  while (read(fd, tmp, sizeof(tmp)) > 0) {}
+      #|  close(fd);
+      #|  return 0;
+      #|}
+      #|
+    @fs.write_text(partial_c, partial_source)
+    let cc = @env.get_env_var("CC").unwrap_or("cc")
+    let res = @process.run(
+      cc,
+      [partial_c, "-o", partial_helper],
+      stdout=Collect,
+      stderr=Collect,
+    )
+    if res.exit_code != 0 {
+      fail("partial helper build failed: \{res.stderr_text()}")
+    }
+    ignore(@process.run(partial_helper, [], stdout=Discard, stderr=Discard))
+  }
+
+  let mut seq = 0
+  let next_id = fn() -> String {
+    seq += 1
+    let id = "proton-test-\{@env.now()}-\{seq}"
+    identifiers.push(id)
+    id
+  }
+
+  let start_primary = async fn(
+    group : @async.TaskGroup,
+  ) -> (ChildHandle, String) {
+    let id = next_id()
+    let child = spawn_harness(group, binary, id)
+    until(() => child.output_text().contains("RESULT 0 1"), () => {
+      "primary(\{id}) out=[\{child.output_text()}]"
+    })
+    (child, id)
+  }
+
+  let send_command = async fn(
+    child : ChildHandle,
+    text : String,
+    response : String,
+  ) -> Unit {
+    child.send_line(text)
+    until(() => child.output_text().contains(response), () => {
+      child.output_text()
+    })
+  }
+
+  let check_accepted = async fn(
+    group : @async.TaskGroup,
+    owner : ChildHandle,
+    id : String,
+    request : Int32,
+  ) -> Unit {
+    let child = spawn_harness(group, binary, id)
+    until(() => contains_line(owner.output_text(), "QUEUED \{request}"), () => {
+      owner.output_text()
+    })
+    owner.send_line("pump")
+    until(() => child.exit_code is Some(_), () => child.output_text())
+    if child.exit_code != Some(0) {
+      fail("Expected accepted secondary exit 0: \{child.output_text()}")
+    }
+    if !child.output_text().contains("RESULT 0 0") {
+      fail("Expected RESULT 0 0: \{child.output_text()}")
+    }
+  }
+
+  // Test 1: a stalled application loop cannot report successful forwarding
+  @async.with_timeout(10000, () => {
+    @async.with_task_group(group => {
+      let (child, id) = start_primary(group)
+      defer child.proc.cancel()
+      send_command(child, "attach", "ATTACH 0")
+      let secondary = spawn_harness(group, binary, id)
+      defer secondary.proc.cancel()
+      until(() => secondary.exit_code is Some(_), () => secondary.output_text())
+      if secondary.exit_code != Some(1) {
+        fail("Expected stalled secondary exit 1: \{secondary.output_text()}")
+      }
+      let out = secondary.output_text()
+      if !out.contains("confirm") && !out.contains("timed out") {
+        fail("Expected confirm/timed out message: \{out}")
+      }
+    })
+  })
+  println(
+    "PASS: a stalled application loop cannot report successful forwarding",
+  )
+
+  // Test 2: forwarding succeeds after the application loop accepts it
+  @async.with_timeout(10000, () => {
+    @async.with_task_group(group => {
+      let (child, id) = start_primary(group)
+      defer child.proc.cancel()
+      send_command(child, "attach", "ATTACH 0")
+      check_accepted(group, child, id, 1)
+      send_command(child, "quit", "DESTROY 0")
+    })
+  })
+  println("PASS: forwarding succeeds after the application loop accepts it")
+
+  // Test 3: startup buffers an activation until a runtime is attached
+  @async.with_timeout(10000, () => {
+    @async.with_task_group(group => {
+      let (child, id) = start_primary(group)
+      defer child.proc.cancel()
+      let secondary = spawn_harness(group, binary, id)
+      defer secondary.proc.cancel()
+      @async.sleep(100)
+      if secondary.exit_code is Some(_) {
+        fail("Secondary exited too early: \{secondary.output_text()}")
+      }
+      send_command(child, "attach", "ATTACH 0")
+      until(() => contains_line(child.output_text(), "QUEUED 1"), () => {
+        child.output_text()
+      })
+      child.send_line("pump")
+      until(() => secondary.exit_code is Some(_), () => secondary.output_text())
+      if secondary.exit_code != Some(0) {
+        fail("Expected buffered secondary exit 0: \{secondary.output_text()}")
+      }
+    })
+  })
+  println("PASS: startup buffers an activation until a runtime is attached")
+
+  // Test 4: stopping rejects pending and new activations without releasing ownership
+  @async.with_timeout(10000, () => {
+    @async.with_task_group(group => {
+      let (child, id) = start_primary(group)
+      defer child.proc.cancel()
+      send_command(child, "attach", "ATTACH 0")
+      let pending = spawn_harness(group, binary, id)
+      defer pending.proc.cancel()
+      until(() => contains_line(child.output_text(), "QUEUED 1"), () => {
+        child.output_text()
+      })
+      send_command(child, "stop", "STOPPED")
+      until(() => pending.exit_code is Some(_), () => pending.output_text())
+      if pending.exit_code != Some(1) ||
+        !pending.output_text().contains("shutting down") {
+        fail("Expected shutting down for pending: \{pending.output_text()}")
+      }
+      let later = spawn_harness(group, binary, id)
+      defer later.proc.cancel()
+      until(() => later.exit_code is Some(_), () => later.output_text())
+      if later.exit_code != Some(1) ||
+        !later.output_text().contains("shutting down") {
+        fail("Expected shutting down for later: \{later.output_text()}")
+      }
+    })
+  })
+  println(
+    "PASS: stopping rejects pending and new activations without releasing ownership",
+  )
+
+  // Test 5: a detached runtime cannot return to startup buffering
+  @async.with_timeout(10000, () => {
+    @async.with_task_group(group => {
+      let (child, id) = start_primary(group)
+      defer child.proc.cancel()
+      send_command(child, "attach", "ATTACH 0")
+      send_command(child, "detach", "DETACHED")
+      let secondary = spawn_harness(group, binary, id)
+      defer secondary.proc.cancel()
+      until(() => secondary.exit_code is Some(_), () => secondary.output_text())
+      if secondary.exit_code != Some(1) ||
+        !secondary.output_text().contains("shutting down") {
+        fail("Expected shutting down after detach: \{secondary.output_text()}")
+      }
+    })
+  })
+  println("PASS: a detached runtime cannot return to startup buffering")
+
+  // Test 6: releasing the lock lets another process become primary while the owner runs
+  @async.with_timeout(10000, () => {
+    @async.with_task_group(group => {
+      let (child, id) = start_primary(group)
+      defer child.proc.cancel()
+      send_command(child, "release", "RELEASED 0")
+      if child.exit_code is Some(_) {
+        fail("Owner exited unexpectedly after release")
+      }
+      let next = spawn_harness(group, binary, id)
+      defer next.proc.cancel()
+      until(() => next.output_text().contains("RESULT 0 1"), () => {
+        next.output_text()
+      })
+      if next.exit_code is Some(_) {
+        fail("Next owner exited unexpectedly")
+      }
+      next.send_line("quit")
+      until(() => next.exit_code is Some(_), () => next.output_text())
+      if next.exit_code != Some(0) {
+        fail("Next owner failed on quit: \{next.output_text()}")
+      }
+      child.send_line("quit")
+      until(() => child.exit_code is Some(_), () => child.output_text())
+      if child.exit_code != Some(0) {
+        fail("Released owner failed on quit: \{child.output_text()}")
+      }
+    })
+  })
+  println(
+    "PASS: releasing the lock lets another process become primary while the owner runs",
+  )
+
+  // Test 7: an expired event cannot acknowledge a later connection
+  @async.with_timeout(10000, () => {
+    @async.with_task_group(group => {
+      let (child, id) = start_primary(group)
+      defer child.proc.cancel()
+      send_command(child, "attach", "ATTACH 0")
+      let expired = spawn_harness(group, binary, id)
+      defer expired.proc.cancel()
+      until(() => expired.exit_code is Some(_), () => expired.output_text())
+      if expired.exit_code != Some(1) {
+        fail("Expected expired secondary exit 1")
+      }
+      check_accepted(group, child, id, 2)
+      let out = child.output_text()
+      if !out.contains("ACCEPT 1 0") || !out.contains("ACCEPT 2 1") {
+        fail("Unexpected accept markers: \{out}")
+      }
+    })
+  })
+  println("PASS: an expired event cannot acknowledge a later connection")
+
+  // Test 8 & 9: partial header and payload expire on Unix
+  if !(@async.platform is Windows) {
+    let partials : Array[(String, Array[String])] = [
+      ("header", ["0"]),
+      ("payload", ["0", "0", "0", "10", "123"]),
+    ]
+    for pair in partials {
+      let (name, byte_args) = pair
+      @async.with_timeout(10000, () => {
+        @async.with_task_group(group => {
+          let (child, id) = start_primary(group)
+          defer child.proc.cancel()
+          send_command(child, "attach", "ATTACH 0")
+          let helper_args : Array[String] = [endpoint_for(uid, id)]
+          for b in byte_args {
+            helper_args.push(b)
+          }
+          let res = @async.with_timeout(3000, () => {
+            @process.run(
+              partial_helper,
+              helper_args,
+              stdout=Collect,
+              stderr=Collect,
+            )
+          })
+          if res.exit_code != 0 {
+            fail("partial \{name} client failed with exit \{res.exit_code}")
+          }
+          check_accepted(group, child, id, 1)
+        })
+      })
+      println(
+        "PASS: a partial \{name} expires and the listener serves the next client",
+      )
+    }
+
+    // Test 10: a frozen primary cannot block forwarding indefinitely
+    @async.with_timeout(10000, () => {
+      @async.with_task_group(group => {
+        let (child, id) = start_primary(group)
+        defer @async.protect_from_cancel(() => {
+          send_unix_signal("CONT", child.proc.pid, allow_failure=true)
+          child.proc.cancel()
+        })
+        send_unix_signal("STOP", child.proc.pid)
+        let secondary = spawn_harness(group, binary, id)
+        defer secondary.proc.cancel()
+        until(() => secondary.exit_code is Some(_), () => {
+          secondary.output_text()
+        })
+        if secondary.exit_code != Some(1) {
+          fail("Expected frozen secondary exit 1")
+        }
+        let out = secondary.output_text()
+        if !out.contains("confirm") && !out.contains("deadline") {
+          fail("Expected confirm/deadline error: \{out}")
+        }
+        send_unix_signal("CONT", child.proc.pid)
+      })
+    })
+    println("PASS: a frozen primary cannot block forwarding indefinitely")
+  }
+
+  // Test 11: owner death permits reacquisition despite leftover endpoint files
+  @async.with_timeout(10000, () => {
+    @async.with_task_group(group => {
+      let (child, id) = start_primary(group)
+      child.proc.cancel()
+      until(() => child.exit_code is Some(_), () => "owner termination")
+      let next = spawn_harness(group, binary, id)
+      defer next.proc.cancel()
+      until(() => next.output_text().contains("RESULT 0 1"), () => {
+        next.output_text()
+      })
+      send_command(next, "quit", "DESTROY 0")
+    })
+  })
+  println(
+    "PASS: owner death permits reacquisition despite leftover endpoint files",
+  )
+
+  // Test 12: Windows installer retains instance ownership after the old process exits
+  if @async.platform is Windows {
+    @async.with_timeout(15000, () => {
+      @async.with_task_group(group => {
+        let (child, id) = start_primary(group)
+        defer child.proc.cancel()
+        child.send_line("handoff")
+        until(() => extract_lock_handle(child.output_text()) is Some(_), () => {
+          child.output_text()
+        })
+        let handle = extract_lock_handle(child.output_text()).unwrap()
+        if handle == "0" {
+          fail("Expected non-zero lock handle")
+        }
+        let installer = spawn_harness(group, binary, "--handoff", extra=[
+          "\{child.proc.pid}",
+          handle,
+        ])
+        defer installer.proc.cancel()
+        until(() => installer.output_text().contains("HELD"), () => {
+          installer.output_text()
+        })
+        child.send_line("quit")
+        until(() => child.exit_code is Some(_), () => child.output_text())
+        let competing = spawn_harness(group, binary, id)
+        defer competing.proc.cancel()
+        until(() => competing.exit_code is Some(_), () => {
+          competing.output_text()
+        })
+        if competing.output_text().contains("RESULT 0 1") ||
+          competing.exit_code != Some(1) {
+          fail(
+            "Competing launch acquired lock during handoff: \{competing.output_text()}",
+          )
+        }
+        installer.send_line("")
+        until(() => installer.exit_code is Some(_), () => {
+          installer.output_text()
+        })
+        let replacement = spawn_harness(group, binary, id)
+        defer replacement.proc.cancel()
+        until(() => replacement.output_text().contains("RESULT 0 1"), () => {
+          replacement.output_text()
+        })
+        replacement.send_line("quit")
+        until(() => replacement.exit_code is Some(_), () => {
+          replacement.output_text()
+        })
+      })
+    })
+    println(
+      "PASS: Windows installer retains instance ownership after the old process exits",
+    )
+  }
+}

@@ -119,4 +119,4 @@ raw command interface when you need a target-specific command absent from the
 bundled schema.
 
 When updating the schemas, record the upstream revision alongside the new hashes
-and regenerate bindings with `tools/gen_protocol_manifest.mjs`.
+and regenerate bindings with `tools/gen_protocol_manifest.mbtx`.

@@ -1,0 +1,603 @@
+----
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+  "moonbitlang/core/path",
+}
+----
+
+///|
+struct UpdateFixture {
+  root : @path.Path
+  app : String
+  store : String
+  archive : String
+  binary : String
+}
+
+///|
+async fn find_tests_dir() -> @path.Path {
+  let mut dir = @path.Path(@env.current_dir().unwrap()).resolve()
+  while true {
+    if @fs.exists((dir / "update_cleanup/harness.c").to_string()) {
+      return dir
+    }
+    if @fs.exists(
+        (dir / "proton/internal/native/ffi/tests/update_cleanup/harness.c").to_string(),
+      ) {
+      return dir / "proton/internal/native/ffi/tests"
+    }
+    let parent = dir.dirname()
+    if parent == dir {
+      break
+    }
+    dir = parent
+  }
+  fail("Could not locate proton/internal/native/ffi/tests directory")
+}
+
+///|
+async fn run_cmd(
+  program : String,
+  args : Array[String],
+  cwd? : StringView,
+  extra_env? : Map[String, String],
+) -> (Int32, String, String) {
+  let result = @async.with_timeout(30000, () => {
+    @process.run(
+      program,
+      args,
+      cwd?,
+      extra_env?,
+      stdout=Collect,
+      stderr=Collect,
+    )
+  })
+  (result.exit_code, result.stdout_text(), result.stderr_text())
+}
+
+///|
+fn assert_ok(res : (Int32, String, String), label : String) -> Unit raise {
+  let (code, stdout, stderr) = res
+  if code != 0 {
+    fail("\{label} failed (exit=\{code}):\n\{stdout}\n\{stderr}")
+  }
+}
+
+///|
+async fn make_bundle(location : String, version : Int32) -> Unit {
+  let loc = @path.Path(location)
+  @fs.mkdir(
+    (loc / "Contents/MacOS").to_string(),
+    recursive=true,
+    allow_existing=true,
+  )
+  let app_bin = (loc / "Contents/MacOS/app").to_string()
+  @fs.write_binary(app_bin, @fs.read_binary("/usr/bin/true"), permission=0o755)
+  @fs.chmod(app_bin, 0o755)
+  @fs.write_text(
+    (loc / "Contents/Info.plist").to_string(),
+    "<?xml version=\"1.0\"?><plist version=\"1.0\"><dict>\n<key>CFBundleExecutable</key><string>app</string>\n<key>CFBundleIdentifier</key><string>com.example.proton-cleanup</string>\n<key>CFBundlePackageType</key><string>APPL</string>\n<key>CFBundleShortVersionString</key><string>0.\{version}.0</string></dict></plist>",
+  )
+  assert_ok(
+    run_cmd("codesign", [
+      "--force", "--sign", "-", "--identifier", "com.example.proton-cleanup", location,
+    ]),
+    "codesign bundle",
+  )
+}
+
+///|
+async fn UpdateFixture::invoke(
+  self : UpdateFixture,
+  command : String,
+  extra~ : Array[String] = [],
+  extra_env? : Map[String, String],
+) -> (Int32, String, String) {
+  let args : Array[String] = [command, self.app]
+  for a in extra {
+    args.push(a)
+  }
+  run_cmd(self.binary, args, extra_env?)
+}
+
+///|
+fn main {
+  guard @async.platform is MacOS else {
+    println("[SKIP] macOS retained update ownership and cleanup")
+    @env.exit(0)
+  }
+  let here = find_tests_dir()
+  let temp = @path.Path(@fs.tmpdir(prefix="proton-update-test-"))
+  defer @fs.remove(temp.to_string(), recursive=true, allow_missing=true)
+
+  let binary = (temp / "harness").to_string()
+  let cc = @env.get_env_var("CC").unwrap_or("cc")
+  assert_ok(
+    run_cmd(cc, [
+      "-I" + (here.dirname() / "include").to_string(),
+      (here / "update_cleanup/harness.c").to_string(),
+      "-framework",
+      "CoreFoundation",
+      "-framework",
+      "Security",
+      "-o",
+      binary,
+    ]),
+    "compile update_cleanup harness",
+  )
+
+  // Subtest 1: rejects an already loaded executable replaced at the same path
+  {
+    let executable = (temp / "old-process").to_string()
+    @fs.write_binary(executable, @fs.read_binary(binary), permission=0o755)
+    @fs.chmod(executable, 0o755)
+    @async.with_task_group(group => {
+      let old = @process.spawn(
+        group,
+        executable,
+        ["validate-image", "unused"],
+        stdin=FeedFromParent,
+        stdout=Collect,
+        stderr=DuplicateStdout,
+      )
+      let first_line = old.stdout.read_until(b"\n", include_delimiter=true)
+      let ready_text = match first_line {
+        Some(bytes) => @utf8.decode_lossy(bytes)
+        None => fail("old-process exited before printing LOADED")
+      }
+      if !ready_text.contains("LOADED") {
+        fail("Expected LOADED, got: \{ready_text}")
+      }
+      let replacement = executable + ".next"
+      @fs.write_binary(replacement, @fs.read_binary(binary), permission=0o755)
+      @fs.chmod(replacement, 0o755)
+      @fs.rename(replacement, executable, replace=true)
+      old.stdin.write(b"\n")
+      old.stdin.close()
+      let rest = old.stdout.read_all()
+      let diagnostic = @utf8.decode_lossy(rest)
+      let code = old.wait()
+      if code != 1 {
+        fail("Expected exit 1, got \{code}: \{diagnostic}")
+      }
+      if !diagnostic.contains("running executable was replaced") {
+        fail("Expected replaced diagnostic, got: \{diagnostic}")
+      }
+    })
+    println(
+      "PASS: rejects an already loaded executable replaced at the same path",
+    )
+  }
+
+  let mut next_id = 0
+  let make_fixture = async fn() -> UpdateFixture {
+    let id = next_id
+    next_id += 1
+    let root = temp / "\{id}"
+    let app = (root / "dist/App.app").to_string()
+    let store = (root / "dist/.App.app.proton-update").to_string()
+    let archive = (root / "update.zip").to_string()
+    make_bundle(app, 1)
+    let release_app = (root / "release/App.app").to_string()
+    make_bundle(release_app, 2)
+    assert_ok(
+      run_cmd("/usr/bin/ditto", [
+        "-c", "-k", "--keepParent", release_app, archive,
+      ]),
+      "ditto archive",
+    )
+    { root, app, store, archive, binary, }
+  }
+
+  // Subtest 2: retains the old bundle in a hidden owned directory until confirmation
+  {
+    let f = make_fixture()
+    assert_ok(f.invoke("install", extra=[f.archive]), "install")
+    if !@fs.exists(
+        (@path.Path(f.store) / "previous.app/Contents/Info.plist").to_string(),
+      ) {
+      fail("missing previous.app Info.plist")
+    }
+    assert_ok(f.invoke("cleanup"), "cleanup")
+    if @fs.exists((@path.Path(f.store) / "previous.app").to_string()) {
+      fail("previous.app should be removed")
+    }
+    if @fs.exists((@path.Path(f.store) / "deleting.app").to_string()) {
+      fail("deleting.app should be removed")
+    }
+    assert_ok(
+      run_cmd("codesign", ["--verify", "--strict", f.app]),
+      "codesign verify",
+    )
+    println(
+      "PASS: retains the old bundle in a hidden owned directory until confirmation",
+    )
+  }
+
+  // Subtest 3 & 4: resumes after deletion interrupt / fail without needing a valid bundle
+  for fault in ["interrupt", "fail"] {
+    let f = make_fixture()
+    assert_ok(f.invoke("install", extra=[f.archive]), "install")
+    let (code, stdout, _) = f.invoke(
+      "cleanup",
+      extra_env=Map([("PROTON_TEST_DELETE_FAULT", fault)]),
+    )
+    let expected = if fault == "interrupt" { 77 } else { 1 }
+    if code != expected {
+      fail(
+        "Expected exit \{expected} for fault \{fault}, got \{code}: \{stdout}",
+      )
+    }
+    if !@fs.exists((@path.Path(f.store) / "deleting.app").to_string()) {
+      fail("deleting.app should exist after fault \{fault}")
+    }
+    if @fs.exists(
+        (@path.Path(f.store) / "deleting.app/Contents/Info.plist").to_string(),
+      ) {
+      fail("deleting.app Info.plist should have been removed")
+    }
+    assert_ok(f.invoke("cleanup"), "resume cleanup")
+    if @fs.exists((@path.Path(f.store) / "deleting.app").to_string()) {
+      fail("deleting.app should be removed after resume")
+    }
+    println(
+      "PASS: resumes after deletion \{fault} without needing a valid bundle",
+    )
+  }
+
+  // Subtest 5 & 6: recovers at the atomic cleanup transition
+  for fault in ["before-transition", "after-transition"] {
+    let f = make_fixture()
+    assert_ok(f.invoke("install", extra=[f.archive]), "install")
+    let (code, _, _) = f.invoke(
+      "cleanup",
+      extra_env=Map([("PROTON_TEST_DELETE_FAULT", fault)]),
+    )
+    let expected = if fault == "before-transition" { 1 } else { 77 }
+    if code != expected {
+      fail("Expected exit \{expected} for fault \{fault}, got \{code}")
+    }
+    let state = if fault == "before-transition" {
+      "previous.app"
+    } else {
+      "deleting.app"
+    }
+    assert_ok(
+      run_cmd("codesign", [
+        "--verify",
+        "--strict",
+        (@path.Path(f.store) / state).to_string(),
+      ]),
+      "codesign verify transition state",
+    )
+    assert_ok(f.invoke("cleanup"), "recover cleanup")
+    if @fs.exists((@path.Path(f.store) / state).to_string()) {
+      fail("\{state} should be removed after recovery")
+    }
+    println("PASS: recovers at the atomic cleanup transition: \{fault}")
+  }
+
+  // Subtest 7: does not follow links in retained state or bundle contents
+  {
+    let f = make_fixture()
+    assert_ok(f.invoke("install", extra=[f.archive]), "install")
+    let outside = f.root / "outside"
+    @fs.mkdir(outside.to_string(), recursive=true)
+    @fs.write_text((outside / "keep").to_string(), "untouched")
+    @fs.symlink(
+      target=outside.to_string(),
+      (@path.Path(f.store) / "previous.app/link").to_string(),
+    )
+    assert_ok(f.invoke("cleanup"), "cleanup with inner symlink")
+    if @fs.read_text((outside / "keep").to_string()) != "untouched" {
+      fail("cleanup followed symlink inside previous.app")
+    }
+    @fs.symlink(
+      target=outside.to_string(),
+      (@path.Path(f.store) / "deleting.app").to_string(),
+    )
+    let (code, _, _) = f.invoke("cleanup")
+    if code != 1 {
+      fail("Expected cleanup to reject deleting.app symlink")
+    }
+    if @fs.read_text((outside / "keep").to_string()) != "untouched" {
+      fail("cleanup followed deleting.app symlink")
+    }
+    println("PASS: does not follow links in retained state or bundle contents")
+  }
+
+  // Subtest 8: orders application versions numerically and refuses mismatched manifests
+  {
+    let f = make_fixture()
+    make_bundle(f.app, 9)
+    let release_app = (f.root / "release/App.app").to_string()
+    make_bundle(release_app, 10)
+    assert_ok(
+      run_cmd("/usr/bin/ditto", [
+        "-c",
+        "-k",
+        "--keepParent",
+        release_app,
+        f.archive,
+      ]),
+      "ditto v10",
+    )
+    let (mismatch_code, mismatch_out, _) = f.invoke("install", extra=[
+      f.archive,
+      "0.11.0",
+    ])
+    if mismatch_code != 1 ||
+      !mismatch_out.contains("does not match the signed manifest") {
+      fail(
+        "Expected manifest mismatch rejection, got \{mismatch_code}: \{mismatch_out}",
+      )
+    }
+    assert_ok(f.invoke("install", extra=[f.archive, "0.10.0"]), "install v10")
+    assert_ok(f.invoke("cleanup"), "cleanup v10")
+    // Equal versions are a no-op, without retaining another backup.
+    assert_ok(
+      f.invoke("install", extra=[f.archive, "0.10.0"]),
+      "reinstall equal v10",
+    )
+    if @fs.exists((@path.Path(f.store) / "previous.app").to_string()) {
+      fail("Equal version install should not retain previous.app")
+    }
+    make_bundle(release_app, 9)
+    assert_ok(
+      run_cmd("/usr/bin/ditto", [
+        "-c",
+        "-k",
+        "--keepParent",
+        release_app,
+        f.archive,
+      ]),
+      "ditto v9",
+    )
+    let (rollback_code, rollback_out, _) = f.invoke("install", extra=[
+      f.archive,
+      "0.9.0",
+    ])
+    if rollback_code != 1 ||
+      !rollback_out.contains("older than the installed application") {
+      fail("Expected rollback rejection, got \{rollback_code}: \{rollback_out}")
+    }
+    println(
+      "PASS: orders application versions numerically and refuses mismatched manifests",
+    )
+  }
+
+  // Subtest 9: does not discard a recovery copy of the same version
+  {
+    let f = make_fixture()
+    assert_ok(f.invoke("install", extra=[f.archive]), "install")
+    make_bundle(f.app, 1)
+    assert_ok(f.invoke("cleanup"), "cleanup")
+    if !@fs.exists(
+        (@path.Path(f.store) / "previous.app/Contents/Info.plist").to_string(),
+      ) {
+      fail("Recovery copy of same version was discarded")
+    }
+    println("PASS: does not discard a recovery copy of the same version")
+  }
+
+  // Subtest 10: restores the old app when installing the replacement fails
+  {
+    let f = make_fixture()
+    let (code, stdout, _) = f.invoke(
+      "install",
+      extra=[f.archive],
+      extra_env=Map([("PROTON_TEST_INSTALL_FAILURE", "1")]),
+    )
+    if code != 1 {
+      fail("Expected forced install failure, got \{code}: \{stdout}")
+    }
+    let plist = @fs.read_text(
+      (@path.Path(f.app) / "Contents/Info.plist").to_string(),
+    )
+    if !plist.contains("<string>0.1.0</string>") {
+      fail("Old app plist was not restored")
+    }
+    if @fs.exists((@path.Path(f.store) / "previous.app").to_string()) {
+      fail("previous.app should not remain after rolled-back install")
+    }
+    assert_ok(
+      run_cmd("codesign", ["--verify", "--strict", f.app]),
+      "codesign verify restored",
+    )
+    assert_ok(f.invoke("install", extra=[f.archive]), "install after rollback")
+    println("PASS: restores the old app when installing the replacement fails")
+  }
+
+  // Subtest 11: does not overwrite an unconfirmed or partially deleted previous update
+  {
+    let f = make_fixture()
+    assert_ok(f.invoke("install", extra=[f.archive]), "install v2")
+    let release_app = (f.root / "release/App.app").to_string()
+    make_bundle(release_app, 3)
+    let next_archive = (f.root / "next.zip").to_string()
+    assert_ok(
+      run_cmd("/usr/bin/ditto", [
+        "-c", "-k", "--keepParent", release_app, next_archive,
+      ]),
+      "ditto v3",
+    )
+    let (c1, _, _) = f.invoke("install", extra=[next_archive, "0.3.0"])
+    if c1 != 1 {
+      fail("Expected install to refuse overwriting unconfirmed update")
+    }
+    let (c2, _, _) = f.invoke(
+      "cleanup",
+      extra_env=Map([("PROTON_TEST_DELETE_FAULT", "interrupt")]),
+    )
+    if c2 != 77 {
+      fail("Expected interrupt exit 77, got \{c2}")
+    }
+    let (c3, _, _) = f.invoke("install", extra=[next_archive, "0.3.0"])
+    if c3 != 1 {
+      fail("Expected install to refuse overwriting partially deleted update")
+    }
+    assert_ok(f.invoke("cleanup"), "finish cleanup")
+    assert_ok(f.invoke("install", extra=[next_archive, "0.3.0"]), "install v3")
+    println(
+      "PASS: does not overwrite an unconfirmed or partially deleted previous update",
+    )
+  }
+
+  // Subtest 12: continues to reject invalid signatures and downgrade versions
+  {
+    let f = make_fixture()
+    let release_app = (f.root / "release/App.app").to_string()
+    @fs.write_text(
+      (@path.Path(release_app) / "Contents/Info.plist").to_string(),
+      "tampered",
+    )
+    assert_ok(
+      run_cmd("/usr/bin/ditto", [
+        "-c",
+        "-k",
+        "--keepParent",
+        release_app,
+        f.archive,
+      ]),
+      "ditto tampered",
+    )
+    let (c1, _, _) = f.invoke("install", extra=[f.archive])
+    if c1 != 1 {
+      fail("Expected tampered bundle to be rejected")
+    }
+    make_bundle(release_app, 0)
+    assert_ok(
+      run_cmd("/usr/bin/ditto", [
+        "-c",
+        "-k",
+        "--keepParent",
+        release_app,
+        f.archive,
+      ]),
+      "ditto v0",
+    )
+    let (c2, _, _) = f.invoke("install", extra=[f.archive])
+    if c2 != 1 {
+      fail("Expected downgrade bundle to be rejected")
+    }
+    if @fs.exists(f.store) {
+      fail("store should not exist after rejected installs")
+    }
+    assert_ok(
+      run_cmd("codesign", ["--verify", "--strict", f.app]),
+      "codesign verify",
+    )
+    println(
+      "PASS: continues to reject invalid signatures and downgrade versions",
+    )
+  }
+
+  // Subtest 13: does not scan or claim historical sibling bundles
+  {
+    let f = make_fixture()
+    for suffix in [".backup", ".previous-ABC123"] {
+      make_bundle(f.app + suffix, 0)
+    }
+    assert_ok(f.invoke("cleanup"), "cleanup")
+    if @fs.exists(f.store) || @fs.exists(f.app + ".proton-update.lock") {
+      fail("cleanup created store or lock for historical siblings")
+    }
+    if !@fs.exists(f.app + ".backup") || !@fs.exists(f.app + ".previous-ABC123") {
+      fail("cleanup touched historical sibling bundles")
+    }
+    println("PASS: does not scan or claim historical sibling bundles")
+  }
+
+  // Subtest 14: rejects a symlink or shared storage directory
+  {
+    let f = make_fixture()
+    let outside = f.root / "outside"
+    @fs.mkdir(outside.to_string(), recursive=true)
+    @fs.symlink(target=outside.to_string(), f.store)
+    let (c1, _, _) = f.invoke("install", extra=[f.archive])
+    if c1 != 1 {
+      fail("Expected symlink store rejection")
+    }
+    @fs.remove(f.store)
+    @fs.mkdir(f.store, permission=0o755)
+    @fs.chmod(f.store, 0o755)
+    let (c2, _, _) = f.invoke("install", extra=[f.archive])
+    if c2 != 1 {
+      fail("Expected shared-permission store rejection")
+    }
+    assert_ok(
+      run_cmd("codesign", ["--verify", "--strict", f.app]),
+      "codesign verify",
+    )
+    println("PASS: rejects a symlink or shared storage directory")
+  }
+
+  // Subtest 15: serializes installation and cleanup under the existing commit lock
+  {
+    let f = make_fixture()
+    assert_ok(f.invoke("install", extra=[f.archive]), "install")
+    @async.with_task_group(group => {
+      let holder = @process.spawn(
+        group,
+        binary,
+        ["lock", f.app],
+        stdin=FeedFromParent,
+        stdout=Collect,
+        stderr=DuplicateStdout,
+      )
+      ignore(holder.stdout.read_until(b"\n", include_delimiter=true))
+      let (c1, _, _) = f.invoke("cleanup")
+      let (c2, _, _) = f.invoke("install", extra=[f.archive])
+      let prev_exists = @fs.exists(
+        (@path.Path(f.store) / "previous.app").to_string(),
+      )
+      holder.stdin.write(b"\n")
+      holder.stdin.close()
+      ignore(holder.wait())
+      if c1 != 1 || c2 != 1 || !prev_exists {
+        fail("Commit lock did not serialize cleanup/install")
+      }
+    })
+    assert_ok(f.invoke("cleanup"), "cleanup after lock release")
+    println(
+      "PASS: serializes installation and cleanup under the existing commit lock",
+    )
+  }
+
+  // Subtest 16: Moon package discovery ignores partially deleted retained bundles
+  let f = make_fixture()
+  assert_ok(f.invoke("install", extra=[f.archive]), "install")
+  let pkg = @path.Path(f.store) /
+    "previous.app/Contents/Resources/lib/core/prelude"
+  @fs.mkdir(pkg.to_string(), recursive=true)
+  @fs.write_text((pkg / "moon.pkg").to_string(), "")
+  @fs.write_text((pkg / "bad.mbt").to_string(), "THIS IS NOT VALID MOONBIT")
+  @fs.write_text(
+    (f.root / "moon.mod").to_string(),
+    "name = \"test/update_cleanup\"\n",
+  )
+  @fs.write_text((f.root / "moon.pkg").to_string(), "")
+  assert_ok(
+    run_cmd("moon", ["check", "--target", "native"], cwd=f.root.to_string()),
+    "moon check before interrupt",
+  )
+  let (code, _, _) = f.invoke(
+    "cleanup",
+    extra_env=Map([("PROTON_TEST_DELETE_FAULT", "interrupt")]),
+  )
+  if code != 77 {
+    fail("Expected interrupt exit 77, got \{code}")
+  }
+  assert_ok(
+    run_cmd("moon", ["check", "--target", "native"], cwd=f.root.to_string()),
+    "moon check after interrupt",
+  )
+  assert_ok(f.invoke("cleanup"), "final cleanup")
+  println(
+    "PASS: Moon package discovery ignores partially deleted retained bundles",
+  )
+}

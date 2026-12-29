@@ -3,7 +3,7 @@
 Run after installing the workspace CEF SDK:
 
 ```sh
-node --test proton/internal/native/ffi/tests/app_instance.test.mjs
+moon run --target native proton/internal/native/ffi/tests/app_instance_test.mbtx
 ```
 
 The runner compiles the real `proton_app_instance.c` and starts independent

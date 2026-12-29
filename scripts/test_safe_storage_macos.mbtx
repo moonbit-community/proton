@@ -1,0 +1,128 @@
+----
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/env",
+  "moonbitlang/core/path",
+}
+----
+
+///|
+async fn find_repo_root() -> @path.Path {
+  let mut dir = @path.Path(@env.current_dir().unwrap()).resolve()
+  while true {
+    if @fs.exists((dir / "moon.work").to_string()) &&
+      @fs.exists((dir / "sys/safe_storage/safe_storage_native.c").to_string()) {
+      return dir
+    }
+    let parent = dir.dirname()
+    if parent == dir {
+      break
+    }
+    dir = parent
+  }
+  fail("Could not locate Proton repository root from current directory")
+}
+
+///|
+async fn copy_tree(src : @path.Path, dst : @path.Path) -> Unit {
+  @fs.mkdir(dst.to_string(), recursive=true, allow_existing=true)
+  for name in @fs.readdir(src.to_string(), include_hidden=true) {
+    if name == "_build" || name == ".mooncakes" {
+      continue
+    }
+    let src_child = src / name
+    let dst_child = dst / name
+    match @fs.kind(src_child.to_string()) {
+      Directory => copy_tree(src_child, dst_child)
+      Regular => {
+        let bytes = @fs.read_binary(src_child.to_string())
+        @fs.write_binary(dst_child.to_string(), bytes)
+      }
+      _ => ()
+    }
+  }
+}
+
+///|
+fn main {
+  guard @async.platform is MacOS else {
+    println("[SKIP] macOS safe storage regression test")
+    @env.exit(0)
+  }
+  let root = find_repo_root()
+  let exit_code = {
+    let temporary = @path.Path(@fs.tmpdir(prefix="proton-safe-storage-"))
+    defer @fs.remove(temporary.to_string(), recursive=true, allow_missing=true)
+    copy_tree(root / "sys/safe_storage", temporary)
+
+    let source = (temporary / "safe_storage_native.c").to_string()
+    let keychain_fixture =
+      #|
+      #|#include <Security/Security.h>
+      #|#include <stdlib.h>
+      #|#include <string.h>
+      #|#include <assert.h>
+      #|static unsigned char test_key[32];
+      #|static int test_key_exists;
+      #|static void check_key_query(CFDictionaryRef query) {
+      #|  assert(CFEqual(CFDictionaryGetValue(query, kSecClass), kSecClassGenericPassword));
+      #|  assert(CFEqual(CFDictionaryGetValue(query, kSecAttrService),
+      #|                 CFSTR("moonbit-community.proton.safe-storage")));
+      #|  assert(CFEqual(CFDictionaryGetValue(query, kSecAttrAccount), CFSTR("default")));
+      #|  assert(CFDictionaryGetValue(query, kSecUseDataProtectionKeychain) == kCFBooleanFalse);
+      #|}
+      #|static OSStatus test_find_key(CFDictionaryRef query, CFTypeRef *result) {
+      #|  check_key_query(query);
+      #|  assert(CFDictionaryGetValue(query, kSecReturnData) == kCFBooleanTrue);
+      #|  assert(CFEqual(CFDictionaryGetValue(query, kSecMatchLimit), kSecMatchLimitOne));
+      #|  *result = NULL;
+      #|  if (!test_key_exists) return errSecItemNotFound;
+      #|  *result = CFDataCreate(NULL, test_key, 32);
+      #|  return errSecSuccess;
+      #|}
+      #|static OSStatus test_add_key(CFDictionaryRef query, CFTypeRef *result) {
+      #|  check_key_query(query);
+      #|  assert(result == NULL && !test_key_exists);
+      #|  assert(!CFDictionaryContainsKey(query, kSecReturnData));
+      #|  assert(!CFDictionaryContainsKey(query, kSecMatchLimit));
+      #|  CFDataRef data = CFDictionaryGetValue(query, kSecValueData);
+      #|  assert(CFDataGetLength(data) == 32);
+      #|  memcpy(test_key, CFDataGetBytePtr(data), 32);
+      #|  test_key_exists = 1;
+      #|  return errSecSuccess;
+      #|}
+      #|#define SecItemCopyMatching test_find_key
+      #|#define SecItemAdd test_add_key
+      #|
+    @fs.write_text(source, keychain_fixture + @fs.read_text(source))
+
+    let cipher_test =
+      #|
+      #|///|
+      #|test "native safe storage roundtrips padding boundaries and UTF-8" {
+      #|  for input in ["", "a", "123456789012345", "1234567890123456",
+      #|    "12345678901234567", "12345678901234567890123456789012", "你好 🔐"] {
+      #|    let payload = match @proton_safe_storage.encrypt_string(input) {
+      #|      Ok(payload) => payload
+      #|      Err(message) => fail(message)
+      #|    }
+      #|    assert_eq(@proton_safe_storage.decrypt_string(payload), Ok(input))
+      #|  }
+      #|}
+      #|
+    @fs.write_text((temporary / "cipher_test.mbt").to_string(), cipher_test)
+
+    let result = @process.run(
+      "moon",
+      ["-C", temporary.to_string(), "test", "--target", "native"],
+      stdout=Inherit,
+      stderr=Inherit,
+    )
+    result.exit_code
+  }
+  if exit_code != 0 {
+    @env.exit(exit_code)
+  }
+}

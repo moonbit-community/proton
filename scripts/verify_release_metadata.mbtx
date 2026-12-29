@@ -1,0 +1,240 @@
+----
+import {
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/env",
+  "moonbitlang/core/path",
+}
+----
+
+///|
+async fn find_repo_root() -> @path.Path {
+  let mut dir = @path.Path(@env.current_dir().unwrap()).resolve()
+  while true {
+    if @fs.exists((dir / "moon.work").to_string()) &&
+      @fs.exists((dir / "proton/moon.mod").to_string()) {
+      return dir
+    }
+    let parent = dir.dirname()
+    if parent == dir {
+      break
+    }
+    dir = parent
+  }
+  fail("Could not locate Proton repository root from current directory")
+}
+
+///|
+fn extract_string_field(text : String, field : String) -> String? {
+  for line in text.split("\n") {
+    let trimmed = line.trim(chars=" \t\r")
+    if trimmed.strip_prefix(field) is Some(rest) {
+      let rest = rest.trim_start(chars=" \t")
+      if rest.strip_prefix("=") is Some(after_eq) {
+        let after_eq = after_eq.trim(chars=" \t")
+        if after_eq.strip_prefix("\"") is Some(inner) &&
+          inner.strip_suffix("\"") is Some(value) {
+          return Some(value.to_owned())
+        }
+      }
+    }
+  }
+  None
+}
+
+///|
+fn extract_all_imports(text : String) -> Array[(String, String)] {
+  let results : Array[(String, String)] = []
+  let len = text.length()
+  let mut i = 0
+  while i < len {
+    if text.code_unit_at(i) == '"' {
+      let start = i + 1
+      let mut end = start
+      while end < len && text.code_unit_at(end) != '"' {
+        end += 1
+      }
+      if end < len {
+        let content = text[start:end].to_owned()
+        if content.find("@") is Some(at_idx) {
+          let dep = content[:at_idx].to_owned()
+          let ver = content[at_idx + 1:].to_owned()
+          if dep != "" && ver != "" {
+            results.push((dep, ver))
+          }
+        }
+        i = end + 1
+        continue
+      }
+    }
+    i += 1
+  }
+  results
+}
+
+///|
+fn extract_cli_embedded_version(text : String) -> String? {
+  for line in text.split("\n") {
+    let trimmed = line.trim(chars=" \t\r")
+    if trimmed.strip_prefix("let cli_current_version") is Some(rest) {
+      let rest = rest.trim_start(chars=" \t")
+      if rest.strip_prefix(":") is Some(after_colon) {
+        let after_colon = after_colon.trim_start(chars=" \t")
+        if after_colon.strip_prefix("String") is Some(after_type) {
+          let after_type = after_type.trim_start(chars=" \t")
+          if after_type.strip_prefix("=") is Some(after_eq) {
+            let after_eq = after_eq.trim(chars=" \t")
+            if after_eq.strip_prefix("\"") is Some(inner) &&
+              inner.strip_suffix("\"") is Some(value) {
+              return Some(value.to_owned())
+            }
+          }
+        }
+      }
+    }
+  }
+  None
+}
+
+///|
+async fn read_repo_text(root : @path.Path, rel : String) -> String {
+  @fs.read_text((root / rel).to_string())
+}
+
+///|
+async fn module_version(root : @path.Path, rel : String) -> String {
+  let text = read_repo_text(root, rel)
+  guard extract_string_field(text, "version") is Some(version) else {
+    fail("\{rel} is missing a version field")
+  }
+  version
+}
+
+///|
+async fn module_name(root : @path.Path, rel : String) -> String {
+  let text = read_repo_text(root, rel)
+  guard extract_string_field(text, "name") is Some(name) else {
+    fail("\{rel} is missing a name field")
+  }
+  name
+}
+
+///|
+async fn module_import_version(
+  root : @path.Path,
+  rel : String,
+  target_module : String,
+) -> String {
+  let text = read_repo_text(root, rel)
+  for pair in extract_all_imports(text) {
+    if pair.0 == target_module {
+      return pair.1
+    }
+  }
+  fail("\{rel} is missing \{target_module} dependency")
+}
+
+///|
+fn main {
+  let repo_root = find_repo_root()
+  let failures : Array[String] = []
+  let check_equal = fn(label : String, actual : String, expected : String) {
+    if actual != expected {
+      failures.push("\{label}: expected \{expected}, got \{actual}")
+    }
+  }
+  let workspace_module_manifests = [
+    "cdp/moon.mod", "codegen/moon.mod", "config/moon.mod", "contract/moon.mod", "pki/moon.mod",
+    "rsa/moon.mod", "updater/moon.mod", "cefsetup/moon.mod", "package/moon.mod",
+    "sys/auto_launch/moon.mod", "sys/clipboard/moon.mod", "sys/safe_storage/moon.mod",
+    "sys/ffi/moon.mod", "sys/global_hotkey/moon.mod", "sys/keepawake/moon.mod", "sys/microphone/moon.mod",
+    "sys/power_monitor/moon.mod", "sys/screen_monitor/moon.mod", "sys/shell/moon.mod",
+    "sys/tray/moon.mod", "client/moon.mod", "rabbita/moon.mod", "proton/moon.mod",
+    "extensions/moon.mod", "cli/moon.mod", "examples/moon.mod", "examples/47_dev_extension_js/frontend/moon.mod",
+    "e2e/moon.mod",
+  ]
+  let workspace_module_names : Map[String, Bool] = Map([])
+  for manifest in workspace_module_manifests {
+    workspace_module_names[module_name(repo_root, manifest)] = true
+  }
+  let proton_version = module_version(repo_root, "proton/moon.mod")
+  let config_version = module_version(repo_root, "config/moon.mod")
+  let contract_version = module_version(repo_root, "contract/moon.mod")
+  let client_version = module_version(repo_root, "client/moon.mod")
+  let cli_version = module_version(repo_root, "cli/moon.mod")
+  for manifest in workspace_module_manifests {
+    check_equal(
+      "\{manifest} version",
+      module_version(repo_root, manifest),
+      proton_version,
+    )
+    let text = read_repo_text(repo_root, manifest)
+    for pair in extract_all_imports(text) {
+      let (dependency, version) = pair
+      if workspace_module_names.contains(dependency) {
+        check_equal(
+          "\{manifest} \{dependency} dependency",
+          version,
+          proton_version,
+        )
+      }
+    }
+  }
+  check_equal(
+    "proton/moon.mod proton_config dependency",
+    module_import_version(
+      repo_root, "proton/moon.mod", "moonbit-community/proton_config",
+    ),
+    config_version,
+  )
+  check_equal(
+    "cli/moon.mod proton_config dependency",
+    module_import_version(
+      repo_root, "cli/moon.mod", "moonbit-community/proton_config",
+    ),
+    config_version,
+  )
+  check_equal(
+    "proton/moon.mod proton_contract dependency",
+    module_import_version(
+      repo_root, "proton/moon.mod", "moonbit-community/proton_contract",
+    ),
+    contract_version,
+  )
+  check_equal(
+    "client/moon.mod proton_contract dependency",
+    module_import_version(
+      repo_root, "client/moon.mod", "moonbit-community/proton_contract",
+    ),
+    contract_version,
+  )
+  check_equal(
+    "rabbita/moon.mod proton_contract dependency",
+    module_import_version(
+      repo_root, "rabbita/moon.mod", "moonbit-community/proton_contract",
+    ),
+    contract_version,
+  )
+  check_equal(
+    "rabbita/moon.mod proton_client dependency",
+    module_import_version(
+      repo_root, "rabbita/moon.mod", "moonbit-community/proton_client",
+    ),
+    client_version,
+  )
+  let cli_main = read_repo_text(repo_root, "cli/main.mbt")
+  guard extract_cli_embedded_version(cli_main) is Some(cli_embedded) else {
+    fail("cli/main.mbt is missing cli_current_version")
+  }
+  check_equal("cli/main.mbt cli_current_version", cli_embedded, cli_version)
+  if failures.length() > 0 {
+    eprintln("Release metadata is stale:")
+    for failure in failures {
+      eprintln("- \{failure}")
+    }
+    @env.exit(1)
+  } else {
+    println(
+      "[OK] Release metadata and workspace modules match lockstep version \{proton_version}.",
+    )
+  }
+}

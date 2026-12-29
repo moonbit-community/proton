@@ -1,0 +1,160 @@
+----
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/core/path",
+  "moonbitlang/core/string",
+}
+----
+
+///|
+struct FileCoverage {
+  name : String
+  covered : Int32
+  total : Int32
+}
+
+///|
+fn is_excluded_from_library_coverage(name : String) -> Bool {
+  let normalized = name.replace_all(old="\\", new="/")
+  normalized =~ re"(^|/)protocol/typed/typed_generated_" ||
+  normalized =~ re"(^|/)protocol/manifest_generated\.mbt$" ||
+  normalized =~ re"(^|/)examples/"
+}
+
+///|
+fn format_fixed2(value : Double) -> String {
+  let rounded = (value * 100.0 + 0.5).to_int64()
+  let whole = rounded / 100L
+  let frac = rounded % 100L
+  let frac_str = if frac < 10L { "0\{frac}" } else { "\{frac}" }
+  "\{whole}.\{frac_str}"
+}
+
+///|
+fn locale_compare(a : String, b : String) -> Int32 {
+  let al = a.to_lower()
+  let bl = b.to_lower()
+  let len = if al.length() < bl.length() { al.length() } else { bl.length() }
+  for i in 0..<len {
+    let ca = al.code_unit_at(i).to_int()
+    let cb = bl.code_unit_at(i).to_int()
+    if ca != cb {
+      return ca.compare(cb)
+    }
+  }
+  if al.length() != bl.length() {
+    return al.length().compare(bl.length())
+  }
+  a.lexical_compare(b)
+}
+
+///|
+fn main {
+  let args = @env.args()
+  let threshold_str = if args.length() >= 2 { args[1] } else { "90" }
+  let threshold = @string.parse_double(threshold_str) catch {
+    _ => {
+      eprintln(
+        "usage: moon run --target native tools/check_non_generated_coverage.mbtx -- [0..100]",
+      )
+      @env.exit(2)
+    }
+  }
+  if threshold.is_nan() ||
+    threshold.is_inf() ||
+    threshold < 0.0 ||
+    threshold > 100.0 {
+    eprintln(
+      "usage: moon run --target native tools/check_non_generated_coverage.mbtx -- [0..100]",
+    )
+    @env.exit(2)
+  }
+
+  let output = (@path.Path("_build") / "non_generated_coverage.json").to_string()
+  @fs.mkdir("_build", recursive=true, allow_existing=true)
+
+  let moon_command = match @async.platform {
+    Windows => "moon.exe"
+    _ => "moon"
+  }
+  let coverage = @process.run(
+    moon_command,
+    ["coverage", "analyze", "--", "-f", "coveralls", "-o", output],
+    stdout=Inherit,
+    stderr=Inherit,
+  )
+  if coverage.exit_code != 0 {
+    @env.exit(coverage.exit_code)
+  }
+
+  let raw_report = @fs.read_text(output)
+  let report = @json.parse(raw_report) catch {
+    _ =>
+      // moon_cove_report currently emits unescaped Windows path separators in
+      // Coveralls JSON. The report does not include source text, so escaping all
+      // backslashes is a narrow compatibility fix for those path strings.
+      @json.parse(raw_report.replace_all(old="\\", new="\\\\"))
+  }
+  @fs.remove(output, allow_missing=true)
+
+  let mut covered = 0
+  let mut total = 0
+  let files : Array[FileCoverage] = []
+
+  if report is { "source_files": Array(source_files), .. } {
+    for file in source_files {
+      guard file is { "name": String(name), .. } else { continue }
+      if !name.has_suffix(".mbt") || is_excluded_from_library_coverage(name) {
+        continue
+      }
+      let mut file_covered = 0
+      let mut file_total = 0
+      if file is { "coverage": Array(cov_entries), .. } {
+        for value in cov_entries {
+          match value {
+            Null => continue
+            Number(n, ..) => {
+              file_total += 1
+              if n > 0.0 {
+                file_covered += 1
+              }
+            }
+            _ => continue
+          }
+        }
+      }
+      if file_total > 0 {
+        covered += file_covered
+        total += file_total
+        files.push({ name, covered: file_covered, total: file_total, })
+      }
+    }
+  }
+
+  let percent = if total == 0 {
+    100.0
+  } else {
+    covered.to_double() * 100.0 / total.to_double()
+  }
+  println(
+    "non-generated library coverage: \{covered}/\{total} = \{format_fixed2(percent)}%",
+  )
+  files.sort_by((a, b) => locale_compare(a.name, b.name))
+  for file in files {
+    let file_percent = file.covered.to_double() * 100.0 / file.total.to_double()
+    println(
+      "  \{file.name}: \{file.covered}/\{file.total} = \{format_fixed2(file_percent)}%",
+    )
+  }
+
+  if percent + 2.220446049250313e-16 < threshold {
+    eprintln(
+      "coverage \{format_fixed2(percent)}% is below required \{format_fixed2(threshold)}%",
+    )
+    @env.exit(1)
+  }
+}

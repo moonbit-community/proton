@@ -10,7 +10,7 @@ on:
   pull_request:
     paths:
       - .github/workflows/registry-acceptance.yml
-      - scripts/e2e_scaffold_registry_smoke.mjs
+      - scripts/e2e_scaffold_registry_smoke.mbtx
 
 permissions:
   contents: read
@@ -49,10 +49,6 @@ jobs:
           curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash -s latest
           echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
 
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 24
-
       - name: Install the published CLI and Warren
         run: |
           version="$PROTON_REGISTRY_VERSION"
@@ -69,7 +65,7 @@ jobs:
         run: google-chrome --version
 
       - name: Verify registry scaffold, packaging, and CDP
-        run: node scripts/e2e_scaffold_registry_smoke.mjs
+        run: moon run --target native scripts/e2e_scaffold_registry_smoke.mbtx
 
       - name: Retain failed registry scaffold
         if: failure()

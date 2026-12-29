@@ -10,7 +10,7 @@ See [installation, usage, and compatibility](README.mbt.md) and the
 
 ```sh
 moon -C cdp test --target native
-node cdp/tools/gen_protocol_manifest.mjs --check
+moon run --target native cdp/tools/gen_protocol_manifest.mbtx -- --check
 ```
 
 Generated protocol bindings are committed; consumers do not run the generator.
