@@ -1,6 +1,6 @@
 name = "moonbit-community/proton_contract"
 
-version = "0.12.1"
+version = "0.12.2"
 
 readme = "README.mbt.md"
 

@@ -1,6 +1,6 @@
 # Release Notes
 
-## Unreleased
+## 0.12.2 (unreleased)
 
 Windows and Linux now leave `Ctrl+T` and `Ctrl+P` to the application in both main pages and child views. Unhandled shortcuts no longer open a browser tab or print dialog.
 
