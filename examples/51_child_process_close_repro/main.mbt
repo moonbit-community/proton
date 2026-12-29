@@ -63,7 +63,7 @@ async fn hold_child_process(
 }
 
 ///|
-async fn main {
+fn main {
   let app = @proton.html(
     "Child Process Close Repro",
     resource,

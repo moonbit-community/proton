@@ -243,7 +243,7 @@ fn page() -> String {
 }
 
 ///|
-async fn main {
+fn main {
   log_app_step("is_ready before App::run = " + @proton.is_ready().to_string())
   @proton.html("Application Control", page(), width=880, height=620)
   ..identifier("com.example.proton.app-control")

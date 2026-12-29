@@ -1,5 +1,5 @@
 ///|
-async fn main {
+fn main {
   let app = @proton.asset(
     "Asset Sidecar Resources",
     "46_asset_sidecar_resources/app/app.html",

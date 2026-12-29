@@ -117,7 +117,7 @@ async fn run_ticker(
 }
 
 ///|
-async fn main {
+fn main {
   let app = @proton.html(
     "MoonBit Event Broadcast",
     resource,

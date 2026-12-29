@@ -1,5 +1,5 @@
 ///|
-async fn main {
+fn main {
   @proton.file(
     "Local File",
     "02_local/app.html",

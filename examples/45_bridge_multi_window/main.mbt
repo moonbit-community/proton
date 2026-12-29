@@ -97,7 +97,7 @@ fn page_html(label : String) -> String {
 }
 
 ///|
-async fn main {
+fn main {
   let config = @proton.WindowConfig(
     "Bridge Multi B",
     Html(page_html("B")),

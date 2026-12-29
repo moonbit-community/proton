@@ -199,7 +199,7 @@ fn page() -> String {
 }
 
 ///|
-async fn main {
+fn main {
   @proton.App(
     WindowConfig("Find In Page", Html(page()), width=1100, height=700, views=[
       ("content", @proton.view(view_url, x=360, y=0, width=740, height=700)),

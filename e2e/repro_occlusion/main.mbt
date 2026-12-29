@@ -10,7 +10,7 @@ struct NativeState {
 extend NativeState with ToJson::{to_json}
 
 ///|
-async fn main {
+fn main {
   let runtime = @cef_store.resolve_default()
   @env.set_env_var("PROTON_RUNTIME_ROOT", runtime.runtime_root())
   @proton.html(

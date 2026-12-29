@@ -175,7 +175,7 @@ fn html() -> String {
 }
 
 ///|
-async fn main {
+fn main {
   @proton.html(
     "Window Taskbar Visibility",
     html(),

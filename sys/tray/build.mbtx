@@ -15,7 +15,7 @@ async fn pkg_config(option : String) -> String {
 }
 
 ///|
-async fn main {
+fn main {
   let pkg = "moonbit-community/proton_tray"
   let (flags, stub) = match @env.get_env_var("MOON_HOST_OS") {
     Some("macos") => (Some("-Wl,-needed_framework,AppKit"), "")

@@ -558,7 +558,7 @@ fn page() -> String {
 }
 
 ///|
-async fn main {
+fn main {
   let app = @proton.html(
     "Taskbar Status",
     page(),

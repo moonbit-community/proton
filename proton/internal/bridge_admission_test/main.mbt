@@ -25,7 +25,7 @@ async fn queued_bridge_request(
 ///|
 /// Hold real native requests before facade dispatch to make queue/state races
 /// deterministic. The normal facade cannot expose this scheduling boundary.
-async fn main {
+fn main {
   // Import the root facade to install the production external event loop.
   ignore(@proton.html("Admission regression", ""))
   let runtime = @native.Runtime::Runtime(

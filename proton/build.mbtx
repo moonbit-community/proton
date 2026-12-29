@@ -180,7 +180,7 @@ async fn cef_sdk(platform : String) -> (String, String) {
 }
 
 ///|
-async fn main {
+fn main {
   if @env.get_env_var("PROTON_CEF_SETUP_BOOTSTRAP") == Some("1") {
     println(({ "vars": {}, "link_configs": [] } : Json).stringify())
     return

@@ -1,5 +1,5 @@
 ///|
-async fn main {
+fn main {
   let args = @env.args()
   let child_count = if args.contains("--views=2") {
     2

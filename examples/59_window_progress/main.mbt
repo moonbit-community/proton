@@ -189,7 +189,7 @@ fn html() -> String {
 }
 
 ///|
-async fn main {
+fn main {
   @proton.html("Window Progress", html(), width=760, height=560, debug=true)
   ..identifier("dev.proton.window-progress")
   ..commands(register_commands)

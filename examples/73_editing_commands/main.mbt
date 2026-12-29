@@ -140,7 +140,7 @@ fn open_review_view(window : @proton.WindowHandle) -> Unit {
 }
 
 ///|
-async fn main {
+fn main {
   @proton.html(
     "Editing Commands",
     host_page(),

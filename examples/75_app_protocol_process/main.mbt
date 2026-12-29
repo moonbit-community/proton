@@ -132,7 +132,7 @@ fn page(arguments : String) -> String {
 }
 
 ///|
-async fn main {
+fn main {
   @proton.html(
     "Application Protocol And Process",
     page(@env.args().join(" ")),

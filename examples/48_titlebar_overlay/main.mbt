@@ -45,7 +45,7 @@ fn register_overlay_commands(
 }
 
 ///|
-async fn main {
+fn main {
   @proton.App(
     WindowConfig(
       "Proton Overlay",

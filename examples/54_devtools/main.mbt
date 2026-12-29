@@ -155,7 +155,7 @@ fn host_page() -> String {
 }
 
 ///|
-async fn main {
+fn main {
   @proton.html(
     "DevTools and Focus",
     host_page(),

@@ -163,7 +163,7 @@ fn page() -> String {
 }
 
 ///|
-async fn main {
+fn main {
   @proton.html("System Appearance", page(), width=900, height=720, debug=true)
   ..identifier("dev.proton.77-native-theme")
   ..commands(register_commands)

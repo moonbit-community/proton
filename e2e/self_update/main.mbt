@@ -1,6 +1,6 @@
 ///|
 /// Exercises signed updates through the public application lifecycle.
-async fn main {
+fn main {
   let bundle = running_bundle()
   if require_env("PROTON_E2E_MODE") == "delayed-start" {
     record("loaded-old")

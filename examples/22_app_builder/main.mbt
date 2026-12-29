@@ -1,5 +1,5 @@
 ///|
-async fn main {
+fn main {
   @proton.file(
     "MoonBit App Builder",
     "22_app_builder/app.html",

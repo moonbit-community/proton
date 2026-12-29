@@ -72,7 +72,7 @@ async fn review_session(browser : @proton.WebContentsHandle) -> Unit noraise {
 }
 
 ///|
-async fn main {
+fn main {
   @proton.App(
     WindowConfig(
       "Browser Control",

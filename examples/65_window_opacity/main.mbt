@@ -189,7 +189,7 @@ fn html() -> String {
 }
 
 ///|
-async fn main {
+fn main {
   @proton.html("Window Opacity", html(), width=880, height=620, debug=true)
   ..identifier("dev.proton.window-opacity")
   ..commands(register_commands)

@@ -128,7 +128,7 @@ fn page() -> String {
 }
 
 ///|
-async fn main {
+fn main {
   @proton.html("Print and PDF", page(), width=1040, height=760, debug=true)
   ..commands(register_commands)
   ..setup_window(context => {

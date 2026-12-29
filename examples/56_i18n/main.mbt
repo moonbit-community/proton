@@ -58,7 +58,7 @@ fn menu_bar() -> @proton.MenuBar {
 
 ///|
 #cfg(platform="windows")
-async fn main {
+fn main {
   let locale = @proton.Locale::parse("zh-CN") catch {
     error => abort(error.message())
   }
@@ -71,7 +71,7 @@ async fn main {
 
 ///|
 #cfg(not(platform="windows"))
-async fn main {
+fn main {
   let locale = @proton.Locale::parse("zh-CN") catch {
     error => abort(error.message())
   }

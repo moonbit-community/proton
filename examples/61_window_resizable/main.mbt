@@ -208,7 +208,7 @@ fn html() -> String {
 }
 
 ///|
-async fn main {
+fn main {
   @proton.html("Window Resizable", html(), width=820, height=620, debug=true)
   ..identifier("dev.proton.window-resizable")
   ..commands(register_commands)

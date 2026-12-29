@@ -2,7 +2,7 @@
 extern "C" fn link_anchor() = "proton_cef_process_link_anchor"
 
 ///|
-fn main raise {
+fn main {
   link_anchor()
   match @native.execute_process(config=@native.RuntimeConfig::bundled()) {
     SubprocessHandled(exit_code) => @env.exit(exit_code)

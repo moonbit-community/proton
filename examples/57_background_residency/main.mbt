@@ -35,7 +35,7 @@ let page =
   #|</html>
 
 ///|
-async fn main {
+fn main {
   let main_config = @proton.WindowConfig(
     "Background Residency",
     Html(page),

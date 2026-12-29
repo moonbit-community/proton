@@ -191,7 +191,7 @@ fn page() -> String {
 }
 
 ///|
-async fn main {
+fn main {
   let partition = demo_partition()
   @proton.html("Single-Instance Lock", page(), width=880, height=620)
   ..identifier("com.example.proton.single-instance-lock")

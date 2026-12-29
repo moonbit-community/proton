@@ -341,7 +341,7 @@ fn page() -> String {
 }
 
 ///|
-async fn main {
+fn main {
   @proton.html("Page control", page(), width=900, height=760)
   ..identifier("com.example.proton.page-control")
   ..commands(register_commands)

@@ -298,7 +298,7 @@ fn html() -> String {
 }
 
 ///|
-async fn main {
+fn main {
   @proton.html("Window Controls", html(), width=820, height=560, debug=true)
   ..identifier("dev.proton.window-controls")
   ..commands(register_commands)

@@ -164,7 +164,7 @@ fn html() -> String {
 }
 
 ///|
-async fn main {
+fn main {
   @proton.html("Window Aspect Ratio", html(), width=900, height=620, debug=true)
   ..identifier("dev.proton.window-aspect-ratio")
   ..commands(register_commands)
