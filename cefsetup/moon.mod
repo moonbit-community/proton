@@ -1,6 +1,6 @@
 name = "moonbit-community/proton_cefsetup"
 
-version = "0.12.1"
+version = "0.12.2"
 
 import {
   "moonbitlang/x@0.5.9",

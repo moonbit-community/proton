@@ -1,9 +1,9 @@
 name = "moonbit-community/proton_screen_monitor"
 
-version = "0.12.1"
+version = "0.12.2"
 
 import {
-  "moonbit-community/proton_ffi@0.12.1",
+  "moonbit-community/proton_ffi@0.12.2",
 }
 
 readme = "README.mbt.md"
