@@ -104,7 +104,7 @@ developer must perform them.
 - `moon -C cli test -p moonbit-community/proton_cli moonbit-community/proton_cli/arguments moonbit-community/proton_cli/build_cmd moonbit-community/proton_cli/cef moonbit-community/proton_cli/dev moonbit-community/proton_cli/doctor moonbit-community/proton_cli/fsutil moonbit-community/proton_cli/new moonbit-community/proton_cli/output moonbit-community/proton_cli/package --target native --no-parallelize --diagnostic-limit 80`
 - `moon -C package test lib --target native --diagnostic-limit 80`
 - `moon check --target native`
-- `node scripts/verify_generated.mjs`
+- `moon run --target native scripts/verify_generated.mbtx`
 - `moon -C extensions test -p moonbit-community/proton_ext moonbit-community/proton_ext/auto_launch moonbit-community/proton_ext/clipboard moonbit-community/proton_ext/desktop_capturer moonbit-community/proton_ext/dialog moonbit-community/proton_ext/fs moonbit-community/proton_ext/global_hotkey moonbit-community/proton_ext/keepawake moonbit-community/proton_ext/microphone moonbit-community/proton_ext/notification moonbit-community/proton_ext/path moonbit-community/proton_ext/safe_storage moonbit-community/proton_ext/process moonbit-community/proton_ext/shell moonbit-community/proton_ext/tray --target native`
 - `moon test -p moonbit-community/proton_ffi moonbit-community/proton_auto_launch moonbit-community/proton_clipboard moonbit-community/proton_safe_storage moonbit-community/proton_global_hotkey moonbit-community/proton_keepawake moonbit-community/proton_microphone moonbit-community/proton_tray --target native`
 - `moon -C examples build --target native`
@@ -118,7 +118,7 @@ native checks before handing off larger refactors.
 ## Generated Files And Release Flow
 - Published `proton` and `proton_ext` packages must not require repository-local `dev_build` or `rule` commands. Generated `.mbt` files are committed and consumed directly by downstream users.
 - When changing extension command annotations, `proton.ext.json` metadata, helper JavaScript assets, or the Proton core JS bridge templates, regenerate and commit the matching generated files before publishing.
-- Before publishing `proton` or `proton_ext`, run `node scripts/verify_generated.mjs`; it regenerates outputs in a temp directory and fails if committed generated files are stale.
+- Before publishing `proton` or `proton_ext`, run `moon run --target native scripts/verify_generated.mbtx`; it regenerates outputs in a temp directory and fails if committed generated files are stale.
 - Publish releases only through the manually dispatched
   `.github/workflows/publish.yml` workflow on `main`. The workflow owns the
   Mooncakes credentials and publishes modules in dependency order, refreshing
@@ -144,7 +144,7 @@ native checks before handing off larger refactors.
 
   ```sh
   moon fmt --check
-  node scripts/verify_generated.mjs
+  moon run --target native scripts/verify_generated.mbtx
   moon -C cli test -p moonbit-community/proton_cli \
     moonbit-community/proton_cli/arguments moonbit-community/proton_cli/build_cmd \
     moonbit-community/proton_cli/cef \
@@ -167,7 +167,7 @@ native checks before handing off larger refactors.
   Templates reference published dependencies and are not lockstep workspace
   members. Update those requirements only after the dependencies are published.
   Validate template changes with
-  `node scripts/e2e_scaffold_source_smoke.mjs --scaffold-only`; the full command
+  `moon run --target native scripts/e2e_scaffold_source_smoke.mbtx -- --scaffold-only`; the full command
   also checks the packaged isomorphic application on macOS.
   The registry acceptance checks the generated scaffold, then upgrades its
   Proton dependencies through `moon add` to verify the newly published release.
@@ -178,7 +178,7 @@ native checks before handing off larger refactors.
 
   ```sh
   moon install moonbit-community/proton_cli
-  node ./scripts/e2e_scaffold_registry_smoke.mjs
+  moon run --target native scripts/e2e_scaffold_registry_smoke.mbtx
   tmp_dir="$(mktemp -d)"
   # Alternatively, replace the next line with:
   # moonx moonbit-community/moon-new "$tmp_dir/release-smoke" --template moonbit-community/proton --branch main --subdir templates/isomorphic
@@ -249,8 +249,8 @@ native checks before handing off larger refactors.
   icon content under the application's build directory. CLI packaging omits
   ICOs from the subsequent standalone packager request because they are already
   linked; standalone `proton_package` retains its prebuilt-executable behavior.
-- Validate this path with `node --test proton/windows_resources.test.mjs` and,
-  after CEF setup on Windows, `node scripts/windows_icon_smoke.mjs`.
+- Validate this path with `moon run --target native proton/windows_resources_test.mbtx` and,
+  after CEF setup on Windows, `moon run --target native scripts/windows_icon_smoke.mbtx`.
 - Keep private FFI functions MoonBit-friendly: status codes, external pointers,
   UTF-8 strings, and typed MoonBit wrappers. Do not expose them publicly.
 - Runtime, window, view, bridge, and menu configuration crosses the private FFI

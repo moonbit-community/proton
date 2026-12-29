@@ -1,0 +1,610 @@
+----
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/http",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/async/websocket",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/core/path",
+}
+----
+
+///|
+async fn find_repo_root() -> @path.Path {
+  let mut dir = @path.Path(@env.current_dir().unwrap()).resolve()
+  while true {
+    if @fs.exists((dir / "moon.work").to_string()) &&
+      @fs.exists((dir / "e2e/repro_occlusion/capture.swift").to_string()) {
+      return dir
+    }
+    let parent = dir.dirname()
+    if parent == dir {
+      break
+    }
+    dir = parent
+  }
+  fail("Could not locate Proton repository root from current directory")
+}
+
+///|
+async fn run_cmd(
+  root : @path.Path,
+  command : String,
+  args : Array[String],
+) -> Unit {
+  let result = @process.run(
+    command,
+    args,
+    cwd=root.to_string(),
+    stdout=Inherit,
+    stderr=Inherit,
+  )
+  if result.exit_code != 0 {
+    fail("\{command} failed")
+  }
+}
+
+///|
+async fn[T] until(probe : async () -> T?, label : String) -> T {
+  let deadline = @async.now() + 15000L
+  while @async.now() < deadline {
+    if probe() is Some(value) {
+      return value
+    }
+    @async.sleep(100)
+  }
+  fail("Timed out: \{label}")
+}
+
+///|
+fn extract_devtools_ws(log : String) -> String? {
+  let marker = "DevTools listening on "
+  match log.find(marker) {
+    None => None
+    Some(idx) => {
+      let rest = log[idx + marker.length():]
+      let mut end = 0
+      while end < rest.length() {
+        let c = rest.code_unit_at(end).to_int()
+        if c == ' '.to_int() ||
+          c == '\t'.to_int() ||
+          c == '\r'.to_int() ||
+          c == '\n'.to_int() {
+          break
+        }
+        end += 1
+      }
+      let url = rest[:end].to_owned()
+      if url.has_prefix("ws://") {
+        Some(url)
+      } else {
+        None
+      }
+    }
+  }
+}
+
+///|
+fn extract_ws_host(ws_url : String) -> String raise {
+  guard ws_url.strip_prefix("ws://") is Some(rest) else {
+    fail("Invalid ws URL: \{ws_url}")
+  }
+  match rest.find("/") {
+    Some(idx) => rest[:idx].to_owned()
+    None => rest.to_owned()
+  }
+}
+
+///|
+fn check_color(capture : Json, rgb : Array[Int32]) -> Unit raise {
+  // Display profiles can transform pure CSS primaries. Require the expected
+  // dominant channel, distinguishing both phases from the blue background.
+  guard capture is { "rgb": Array(channels), .. } && channels.length() >= 3 else {
+    fail("Invalid capture rgb: \{capture.stringify()}")
+  }
+  let values : Array[Double] = []
+  for ch in channels {
+    match ch {
+      Number(v, ..) => values.push(v)
+      _ => fail("Non-numeric channel in capture: \{capture.stringify()}")
+    }
+  }
+  let mut index = -1
+  for i, v in rgb {
+    if v == 1 {
+      index = i
+      break
+    }
+  }
+  if index < 0 || values[index] <= 0.7 {
+    fail("Unexpected dominant color: \{capture.stringify()}")
+  }
+  for i, ch in values {
+    if i != index && values[index] - ch <= 0.35 {
+      fail("Color channel separation too small: \{capture.stringify()}")
+    }
+  }
+}
+
+///|
+fn json_bool_field(obj : Json, key : String) -> Bool {
+  match obj {
+    Object(map) =>
+      match map.get(key) {
+        Some(True) => true
+        _ => false
+      }
+    _ => false
+  }
+}
+
+///|
+fn json_int_field(obj : Json, key : String) -> Int32? {
+  match obj {
+    Object(map) =>
+      match map.get(key) {
+        Some(Number(n, ..)) => Some(n.to_int())
+        _ => None
+      }
+    _ => None
+  }
+}
+
+///|
+fn json_string_field(obj : Json, key : String) -> String? {
+  match obj {
+    Object(map) =>
+      match map.get(key) {
+        Some(String(s)) => Some(s)
+        _ => None
+      }
+    _ => None
+  }
+}
+
+///|
+fn main {
+  guard @async.platform is MacOS else {
+    fail("Requires a macOS graphical session.")
+  }
+  let args = @env.args()[1:]
+  let mut other_space = false
+  for arg in args {
+    if arg == "--other-space" {
+      other_space = true
+    } else {
+      fail("Unknown option")
+    }
+  }
+  let root = find_repo_root()
+  let output = @path.Path(@fs.tmpdir(prefix="proton-occlusion-regression-"))
+  println("Artifacts: \{output.to_string()}")
+  run_cmd(root, "moon", [
+    "-C", "e2e", "build", "repro_occlusion", "--target", "native",
+  ])
+  run_cmd(root, "moon", [
+    "install",
+    "--path",
+    "proton/internal/cef_process",
+    "--bin",
+    (output / "subprocess").to_string(),
+  ])
+  run_cmd(root, "swiftc", [
+    (root / "e2e/repro_occlusion/capture.swift").to_string(),
+    "-o",
+    (output / "capture").to_string(),
+  ])
+  let binary = (root /
+  "_build/native/debug/build/moonbit-community/proton/e2e/repro_occlusion/repro_occlusion.exe").to_string()
+  let results : Array[Json] = []
+
+  for enabled in [false, true] {
+    let name = if enabled { "enabled" } else { "default" }
+    let command_file = (output / "\{name}-command").to_string()
+    @fs.write_text(command_file, "")
+
+    @async.with_task_group(group => {
+      let helper = @process.spawn(
+        group,
+        (output / "capture").to_string(),
+        [],
+        stdin=FeedFromParent,
+        stdout=Collect,
+        stderr=Stderr,
+        no_wait=true,
+        cancel_handler=@process.hard_cancel(),
+      )
+      defer helper.cancel()
+
+      let replies : Map[Int32, Json] = Map([])
+      let mut ready : Json? = None
+      let mut token = 0
+      group.spawn_bg(no_wait=true, allow_failure=true, () => {
+        while true {
+          match helper.stdout.read_until(b"\n", include_delimiter=false) {
+            Some(line_bytes) => {
+              let line = @utf8.decode_lossy(line_bytes).trim().to_owned()
+              if line == "" {
+                continue
+              }
+              let msg = @json.parse(line) catch { _ => continue }
+              if json_bool_field(msg, "ready") {
+                ready = Some(msg)
+              } else if json_int_field(msg, "token") is Some(t) {
+                replies[t] = msg
+              }
+            }
+            None => break
+          }
+        }
+      })
+
+      let ready_msg = until(() => ready, "capture helper startup")
+      if !json_bool_field(ready_msg, "permission") {
+        fail("Screen Recording permission is required for the capture helper")
+      }
+
+      let native_call = async fn(
+        command : String,
+        values : Map[String, Json],
+      ) -> Json {
+        token += 1
+        let id = token
+        let payload : Map[String, Json] = Map([
+          ("command", Json::string(command)),
+          ("token", Json::number(id.to_double())),
+        ])
+        for k, v in values {
+          payload[k] = v
+        }
+        helper.stdin.write(
+          @utf8.encode(Json::object(payload).stringify() + "\n"),
+        )
+        let reply = until(() => replies.get(id), "native \{command}")
+        replies.remove(id)
+        if json_string_field(reply, "error") is Some(err) && err != "" {
+          fail(err)
+        }
+        reply
+      }
+
+      let app_args : Array[String] = if enabled { [] } else { ["--default"] }
+      let app = @process.spawn(
+        group,
+        binary,
+        app_args,
+        cwd=root.to_string(),
+        extra_env=Map([
+          ("PROTON_HEADLESS", "0"),
+          ("PROTON_REMOTE_DEBUGGING_PORT", "0"),
+          (
+            "PROTON_SUBPROCESS_PATH",
+            (output / "subprocess/cef_process").to_string(),
+          ),
+          ("PROTON_OCCLUSION_COMMAND", command_file),
+        ]),
+        stdin=Empty,
+        stdout=Collect,
+        stderr=DuplicateStdout,
+        no_wait=true,
+        cancel_handler=@process.hard_cancel(),
+      )
+      defer app.cancel()
+
+      let log_buf = StringBuilder()
+      let log_file = (output / "\{name}.log").to_string()
+      group.spawn_bg(no_wait=true, allow_failure=true, () => {
+        while true {
+          match app.stdout.read() {
+            Some(chunk) => {
+              log_buf.write_string(@utf8.decode_lossy(chunk))
+              @fs.write_text(log_file, log_buf.to_string()) catch {
+                _ => ()
+              }
+            }
+            None => break
+          }
+        }
+      })
+
+      let endpoint = until(
+        () => extract_devtools_ws(log_buf.to_string()),
+        "DevTools endpoint",
+      )
+      let ws_host = extract_ws_host(endpoint)
+      let page_ws = until(
+        async fn() -> String? {
+          let maybe : Result[Json, Error] = Ok(
+            {
+              let (_, body) = @http.get("http://\{ws_host}/json/list")
+              body.json()
+            },
+          ) catch {
+            err => Err(err)
+          }
+          match maybe {
+            Ok(Array(list)) => {
+              for target in list {
+                if target
+                  is {
+                    "type": String("page"),
+                    "webSocketDebuggerUrl": String(url),
+                    ..
+                  } {
+                  return Some(url)
+                }
+              }
+              None
+            }
+            _ => None
+          }
+        },
+        "page target",
+      )
+
+      let socket = @websocket.connect(page_ws)
+      defer socket.close()
+      let mut sequence = 0
+      let pending : Map[Int32, Json] = Map([])
+      group.spawn_bg(no_wait=true, allow_failure=true, () => {
+        while true {
+          let msg = socket.recv() catch { _ => break }
+          let raw = @utf8.decode_lossy(msg.read_all())
+          let parsed = @json.parse(raw) catch { _ => continue }
+          if json_int_field(parsed, "id") is Some(id) {
+            pending[id] = parsed
+          }
+        }
+      })
+
+      let evaluate = async fn(expression : String) -> Json {
+        sequence += 1
+        let id = sequence
+        let req : Json = {
+          "id": Json::number(id.to_double()),
+          "method": "Runtime.evaluate",
+          "params": { "expression": expression, "returnByValue": true },
+        }
+        socket.send_text(req.stringify())
+        let reply = @async.with_timeout(10000, () => {
+          while true {
+            if pending.get(id) is Some(r) {
+              pending.remove(id)
+              return r
+            }
+            @async.sleep(10)
+          }
+          fail("Runtime.evaluate timed out")
+        })
+        if reply is { "error": _, .. } {
+          fail(reply.stringify())
+        }
+        if reply is { "result": { "exceptionDetails": _, .. }, .. } {
+          fail(reply.stringify())
+        }
+        match reply {
+          { "result": { "result": { "value": v, .. }, .. }, .. } => v
+          _ => Json::null()
+        }
+      }
+
+      ignore(
+        until(
+          async fn() -> Bool? {
+            if evaluate("typeof readState === \"function\"") is True {
+              Some(true)
+            } else {
+              None
+            }
+          },
+          "page load",
+        ),
+      )
+
+      let pid_json = Json::number(app.pid.to_double())
+      let capture = async fn(phase : String) -> Json {
+        native_call(
+          "capture",
+          Map([
+            ("pid", pid_json),
+            (
+              "path",
+              Json::string((output / "\{name}-\{phase}.png").to_string()),
+            ),
+          ]),
+        )
+      }
+
+      let sample = async fn(
+        phase : String,
+        color : String,
+        expected : Array[Int32],
+        placement : String?,
+      ) -> Unit {
+        let color_q = Json::string(color).stringify()
+        ignore(evaluate("paintMarker(\{color_q})"))
+        let before = evaluate("readState()")
+        @async.sleep(1800) // Includes Chromium's delayed occlusion update; not a production wait.
+        let image = capture(phase)
+        let after = evaluate("readState()")
+        results.push({
+          "name": Json::string(name),
+          "phase": Json::string(phase),
+          "before": before,
+          "after": after,
+          "image": image,
+        })
+        @fs.write_text(
+          (output / "result.json").to_string(),
+          Json::array(results).stringify(indent=2) + "\n",
+        )
+        if placement == Some("covered") &&
+          (
+            !json_bool_field(image, "covered") ||
+            !json_bool_field(image, "onscreen")
+          ) {
+          fail("Target must be completely covered")
+        }
+        if placement == Some("other-space") &&
+          json_bool_field(image, "onscreen") {
+          fail("Target must be off the active Space")
+        }
+        if placement is Some(_) {
+          if json_int_field(image, "frontmostPid") == Some(app.pid) {
+            fail("Capture must not activate the target")
+          }
+          if json_bool_field(after, "focused") {
+            fail("Page must not gain simulated focus")
+          }
+          let expected_vis = if enabled { "visible" } else { "hidden" }
+          if json_string_field(after, "visibility") != Some(expected_vis) {
+            fail("Unexpected visibility state in \{phase}")
+          }
+        }
+        if enabled || placement is None {
+          check_color(image, expected)
+          let before_frames = json_int_field(before, "frames").unwrap_or(0)
+          let after_frames = json_int_field(after, "frames").unwrap_or(0)
+          if after_frames <= before_frames {
+            fail("New frames must be rendered")
+          }
+        }
+        println("\{name}: \{phase} passed")
+      }
+
+      ignore(native_call("uncover", Map([("pid", pid_json)])))
+      ignore(
+        until(
+          async fn() -> Bool? {
+            let st = native_call("state", Map([("pid", pid_json)]))
+            if json_bool_field(st, "onscreen") &&
+              evaluate(
+                "document.visibilityState === \"visible\" && framesSeen > 0",
+              )
+              is True {
+              Some(true)
+            } else {
+              None
+            }
+          },
+          "initial native visibility",
+        ),
+      )
+      sample("visible", "red", [1, 0, 0], None)
+      ignore(native_call("cover", Map([("pid", pid_json)])))
+      sample("covered-red", "red", [1, 0, 0], Some("covered"))
+      sample("covered-green", "lime", [0, 1, 0], Some("covered"))
+      if other_space {
+        ignore(native_call("fullscreen", Map([])))
+        ignore(
+          until(
+            async fn() -> Bool? {
+              let st = native_call("state", Map([("pid", pid_json)]))
+              if !json_bool_field(st, "onscreen") {
+                Some(true)
+              } else {
+                None
+              }
+            },
+            "cover entering another Space",
+          ),
+        )
+        sample("other-space-red", "red", [1, 0, 0], Some("other-space"))
+        sample("other-space-green", "lime", [0, 1, 0], Some("other-space"))
+        ignore(native_call("fullscreen", Map([])))
+        ignore(
+          until(
+            async fn() -> Bool? {
+              let st = native_call("state", Map([("pid", pid_json)]))
+              if json_bool_field(st, "onscreen") {
+                Some(true)
+              } else {
+                None
+              }
+            },
+            "return from cover Space",
+          ),
+        )
+      }
+      ignore(native_call("uncover", Map([("pid", pid_json)])))
+
+      let read_native_state = async fn() -> Json? {
+        let state_path = command_file + ".state"
+        if !@fs.exists(state_path) {
+          return None
+        }
+        let raw = @fs.read_text(state_path) catch { _ => return None }
+        Some(@json.parse(raw)) catch {
+          _ => None
+        }
+      }
+
+      for pair in [("minimize", "restore"), ("hide", "show")] {
+        let (command, restore) = pair
+        @fs.write_text(command_file, command)
+        let state = until(
+          async fn() -> Json? {
+            guard read_native_state() is Some(st) else { return None }
+            let ok = json_string_field(st, "command") == Some(command) &&
+              (if command == "minimize" {
+                json_bool_field(st, "minimized")
+              } else {
+                !json_bool_field(st, "visible")
+              })
+            if ok {
+              Some(st)
+            } else {
+              None
+            }
+          },
+          command,
+        )
+        @async.sleep(1800)
+        results.push({
+          "name": Json::string(name),
+          "phase": Json::string(command),
+          "native": state,
+          "page": evaluate("readState()"),
+        })
+        @fs.write_text(
+          (output / "result.json").to_string(),
+          Json::array(results).stringify(indent=2) + "\n",
+        )
+        @fs.write_text(command_file, restore)
+        ignore(
+          until(
+            async fn() -> Bool? {
+              guard read_native_state() is Some(st) else { return None }
+              if json_string_field(st, "command") == Some(restore) &&
+                !json_bool_field(st, "minimized") &&
+                json_bool_field(st, "visible") {
+                Some(true)
+              } else {
+                None
+              }
+            },
+            restore,
+          ),
+        )
+        ignore(
+          until(
+            async fn() -> Bool? {
+              if evaluate("document.visibilityState === \"visible\"") is True {
+                Some(true)
+              } else {
+                None
+              }
+            },
+            restore,
+          ),
+        )
+      }
+      sample("restored", "lime", [0, 1, 0], None)
+      ignore(native_call("quit", Map([])))
+    })
+  }
+  println("PASS: native captures contain fresh pixels without simulated focus.")
+}

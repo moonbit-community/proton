@@ -85,8 +85,8 @@ jobs:
       - name: Validate release
         run: |
           moon fmt --check
-          node scripts/verify_generated.mjs
-          node scripts/verify_release_metadata.mjs
+          moon run --target native scripts/verify_generated.mbtx
+          moon run --target native scripts/verify_release_metadata.mbtx
           moon check --target native
 
       - name: Configure Mooncakes credentials

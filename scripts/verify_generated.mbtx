@@ -1,0 +1,240 @@
+----
+import {
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/crypto/sha256",
+  "moonbitlang/core/encoding/hex",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/core/path",
+}
+----
+
+///|
+async fn find_repo_root() -> @path.Path {
+  let mut dir = @path.Path(@env.current_dir().unwrap()).resolve()
+  while true {
+    if @fs.exists((dir / "moon.work").to_string()) &&
+      @fs.exists((dir / "scripts/verify_release_metadata.mbtx").to_string()) {
+      return dir
+    }
+    let parent = dir.dirname()
+    if parent == dir {
+      break
+    }
+    dir = parent
+  }
+  fail("Could not locate Proton repository root from current directory")
+}
+
+///|
+async fn run_cmd(
+  repo_root : @path.Path,
+  command : String,
+  args : Array[String],
+) -> Unit {
+  let result = @process.run(
+    command,
+    args,
+    cwd=repo_root.to_string(),
+    stdout=Inherit,
+    stderr=Inherit,
+  )
+  if result.exit_code != 0 {
+    let joined = args.join(" ")
+    fail("Command failed: \{command} \{joined}")
+  }
+}
+
+///|
+async fn build_artifact(repo_root : @path.Path, args : Array[String]) -> String {
+  let result = @process.run(
+    "moon",
+    args,
+    cwd=repo_root.to_string(),
+    stdout=Collect,
+    stderr=Collect,
+  )
+  if result.exit_code != 0 {
+    let stderr = result.stderr_text()
+    if stderr != "" {
+      eprintln(stderr)
+    }
+    let joined = args.join(" ")
+    fail("Command failed: moon \{joined}")
+  }
+  let stdout = result.stdout_text()
+  let parsed = @json.parse(stdout)
+  match parsed {
+    { "artifacts_path": Array([String(artifact)]), .. } => artifact
+    _ => fail("Expected one Moon artifact, received: \{stdout}")
+  }
+}
+
+///|
+async fn normalized_text_sha256(file_path : String) -> String {
+  let text = @fs.read_text(file_path).replace_all(old="\r\n", new="\n")
+  let bytes = @utf8.encode(text)
+  @hex.encode(@sha256.sum256(bytes))
+}
+
+///|
+async fn compare_generated_file(
+  repo_root : @path.Path,
+  failures : Array[String],
+  expected_relative_path : String,
+  actual_path : String,
+) -> Unit {
+  let expected_path = (repo_root / expected_relative_path).to_string()
+  if !@fs.exists(expected_path) {
+    failures.push("missing expected file: \{expected_relative_path}")
+    return
+  }
+  if !@fs.exists(actual_path) {
+    failures.push("generator did not create: \{expected_relative_path}")
+    return
+  }
+  if normalized_text_sha256(expected_path) !=
+    normalized_text_sha256(actual_path) {
+    failures.push(expected_relative_path)
+  }
+}
+
+///|
+fn main {
+  let repo_root = find_repo_root()
+  let failures : Array[String] = []
+  {
+    let temp_root = @path.Path(@fs.tmpdir(prefix="proton-generated-check-"))
+    defer @fs.remove(temp_root.to_string(), recursive=true, allow_missing=true)
+
+    run_cmd(repo_root, "moon", [
+      "run",
+      "--target",
+      "native",
+      (repo_root / "scripts/verify_release_metadata.mbtx").to_string(),
+    ])
+
+    let codegen_extensions = [
+      "auto_launch", "clipboard", "desktop_capturer", "dialog", "fs", "global_hotkey",
+      "keepawake", "microphone", "notification", "net", "path", "power_monitor",
+      "screen_monitor", "safe_storage", "shell", "tray", "updater",
+    ]
+    let codegen_wasm = build_artifact(repo_root, [
+      "run", "codegen", "--target", "wasm", "--build-only",
+    ])
+
+    for extension in codegen_extensions {
+      let input_path = (repo_root / "extensions/\{extension}/extension.mbt").to_string()
+      let output_path = (temp_root / "\{extension}.extension.g.mbt").to_string()
+      run_cmd(repo_root, "moonrun", [
+        codegen_wasm, input_path, "-o", output_path,
+      ])
+      compare_generated_file(
+        repo_root,
+        failures,
+        "extensions/\{extension}/extension.g.mbt",
+        output_path,
+      )
+
+      let identity_output_path = (temp_root /
+      "\{extension}.extension_identity.g.mbt").to_string()
+      run_cmd(repo_root, "moonrun", [
+        codegen_wasm,
+        "--extension-identity",
+        (repo_root / "extensions/\{extension}/proton.ext.json").to_string(),
+        "--identity-name",
+        "extension",
+        "-o",
+        identity_output_path,
+      ])
+      compare_generated_file(
+        repo_root,
+        failures,
+        "extensions/\{extension}/contract/extension_identity.g.mbt",
+        identity_output_path,
+      )
+    }
+
+    let codegen_examples = [
+      "38_async_extension_add", "42_attribute_codegen_commands", "46_asset_sidecar_resources",
+      "e2e_fixtures",
+    ]
+    for example in codegen_examples {
+      let example_dir = repo_root / "examples/\{example}"
+      let registrar_output_path = (temp_root / "\{example}.commands.g.mbt").to_string()
+      run_cmd(repo_root, "moonrun", [
+        codegen_wasm,
+        (example_dir / "commands.mbt").to_string(),
+        "-o",
+        registrar_output_path,
+      ])
+      compare_generated_file(
+        repo_root,
+        failures,
+        "examples/\{example}/commands.g.mbt",
+        registrar_output_path,
+      )
+
+      if example != "e2e_fixtures" {
+        let identity_output_path = (temp_root /
+        "\{example}.extension_identity.g.mbt").to_string()
+        run_cmd(repo_root, "moonrun", [
+          codegen_wasm,
+          "--extension-identity",
+          (example_dir / "proton.ext.json").to_string(),
+          "-o",
+          identity_output_path,
+        ])
+        compare_generated_file(
+          repo_root,
+          failures,
+          "examples/\{example}/extension_identity.g.mbt",
+          identity_output_path,
+        )
+      }
+    }
+
+    let bridge_bootstrap_output = (temp_root / "bridge_bootstrap.generated.h").to_string()
+    run_cmd(repo_root, "moon", [
+      "run",
+      "--target",
+      "native",
+      (repo_root / "scripts/generate_bridge_bootstrap.mbtx").to_string(),
+      "--",
+      bridge_bootstrap_output,
+    ])
+    compare_generated_file(
+      repo_root, failures, "proton/internal/native/ffi/src/engine/cef_common/bridge_bootstrap.generated.h",
+      bridge_bootstrap_output,
+    )
+
+    let runtime_requirements_moon = (temp_root / "requirements.generated.mbt").to_string()
+    let runtime_requirements_json = (temp_root /
+    "cef_requirements.generated.json").to_string()
+    run_cmd(repo_root, "moon", [
+      "run",
+      "--target",
+      "native",
+      (repo_root / "scripts/generate_runtime_requirements.mbtx").to_string(),
+      "--",
+      runtime_requirements_moon,
+      runtime_requirements_json,
+    ])
+    compare_generated_file(
+      repo_root, failures, "cefsetup/store/requirements.generated.mbt", runtime_requirements_moon,
+    )
+    compare_generated_file(
+      repo_root, failures, "proton/cef_requirements.generated.json", runtime_requirements_json,
+    )
+  }
+
+  if failures.length() > 0 {
+    let joined = failures.join(", ")
+    eprintln("Generated files are stale: \{joined}")
+    @env.exit(1)
+  } else {
+    println("[OK] Generated files are up to date.")
+  }
+}

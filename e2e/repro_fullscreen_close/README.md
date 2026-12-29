@@ -2,7 +2,7 @@
 
 ## Run
 
-Requires macOS with a graphical login session, the MoonBit toolchain, Node.js,
+Requires macOS with a graphical login session, the MoonBit toolchain,
 and this release's installed CEF runtime. If needed, install the runtime first:
 
 ```sh
@@ -12,7 +12,7 @@ PROTON_CEF_SETUP_BOOTSTRAP=1 moon -C cefsetup run . --target native -- --runtime
 From the repository root:
 
 ```sh
-node e2e/repro_fullscreen_close/run.mjs
+moon run --target native e2e/repro_fullscreen_close/run.mbtx
 ```
 
 The runner builds a small app and a subprocess executable from the current source. It starts
@@ -32,14 +32,14 @@ The app performs:
 For comparison, skip the fullscreen round trip:
 
 ```sh
-node e2e/repro_fullscreen_close/run.mjs --direct-close
+moon run --target native e2e/repro_fullscreen_close/run.mbtx -- --direct-close
 ```
 
 Exercise the other fullscreen exit paths:
 
 ```sh
-node e2e/repro_fullscreen_close/run.mjs --restore
-node e2e/repro_fullscreen_close/run.mjs --kiosk
+moon run --target native e2e/repro_fullscreen_close/run.mbtx -- --restore
+moon run --target native e2e/repro_fullscreen_close/run.mbtx -- --kiosk
 ```
 
 `--restore` enters fullscreen normally and exits through `WindowHandle::restore`.
@@ -77,13 +77,13 @@ any forced cleanup.
 
 ```sh
 # No-child control, then one and two live child browsers.
-node e2e/repro_fullscreen_close/run.mjs --direct-close --native-close
-node e2e/repro_fullscreen_close/run.mjs --direct-close --native-close --views=1
-node e2e/repro_fullscreen_close/run.mjs --direct-close --native-close --views=2 --show-inactive
+moon run --target native e2e/repro_fullscreen_close/run.mbtx -- --direct-close --native-close
+moon run --target native e2e/repro_fullscreen_close/run.mbtx -- --direct-close --native-close --views=1
+moon run --target native e2e/repro_fullscreen_close/run.mbtx -- --direct-close --native-close --views=2 --show-inactive
 # Close children first; re-show through focus instead of show.
-node e2e/repro_fullscreen_close/run.mjs --direct-close --native-close --views=2 --refocus --close-child-first
+moon run --target native e2e/repro_fullscreen_close/run.mbtx -- --direct-close --native-close --views=2 --refocus --close-child-first
 # Combine child ownership with fullscreen transitions and renderer close.
-node e2e/repro_fullscreen_close/run.mjs --views=1
+moon run --target native e2e/repro_fullscreen_close/run.mbtx -- --views=1
 ```
 
 Children use static data URLs. The application waits for all children to load

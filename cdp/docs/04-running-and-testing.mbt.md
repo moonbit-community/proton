@@ -33,7 +33,7 @@ From the Proton repository root:
 
 ```sh
 moon -C cdp test --target native
-node cdp/tools/gen_protocol_manifest.mjs --check
+moon run --target native cdp/tools/gen_protocol_manifest.mbtx -- --check
 ```
 
 The release workflow also builds a consumer outside the workspace with registry

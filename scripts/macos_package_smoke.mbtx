@@ -1,0 +1,589 @@
+----
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/http",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/async/socket",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/core/path",
+  "moonbitlang/core/string",
+}
+----
+
+///|
+struct HelperProc {
+  pid : Int32
+  command : String
+}
+
+///|
+async fn find_repo_root() -> @path.Path {
+  let mut dir = @path.Path(@env.current_dir().unwrap()).resolve()
+  while true {
+    if @fs.exists((dir / "moon.work").to_string()) &&
+      @fs.exists((dir / "examples/moon.mod").to_string()) {
+      return dir
+    }
+    let parent = dir.dirname()
+    if parent == dir {
+      break
+    }
+    dir = parent
+  }
+  fail("Could not locate Proton repository root from current directory")
+}
+
+///|
+fn extract_version(manifest : String) -> String? {
+  for line in manifest.split("\n") {
+    let trimmed = line.trim(chars=" \t\r")
+    if trimmed.strip_prefix("version") is Some(rest) {
+      let rest = rest.trim_start(chars=" \t")
+      if rest.strip_prefix("=") is Some(after_eq) {
+        let after_eq = after_eq.trim(chars=" \t")
+        if after_eq.strip_prefix("\"") is Some(inner) &&
+          inner.strip_suffix("\"") is Some(ver) {
+          return Some(ver.to_owned())
+        }
+      }
+    }
+  }
+  None
+}
+
+///|
+async fn run_cmd(
+  repo_root : @path.Path,
+  command : String,
+  args : Array[String],
+  capture~ : Bool = false,
+  extra_env? : Map[String, String],
+) -> String {
+  let result = @process.run(
+    command,
+    args,
+    cwd=repo_root.to_string(),
+    extra_env?,
+    stdout=if capture { Collect } else { Inherit },
+    stderr=if capture { Collect } else { Inherit },
+  )
+  if result.exit_code != 0 {
+    let output = if capture {
+      (result.stdout_text() + result.stderr_text()).trim().to_owned()
+    } else {
+      ""
+    }
+    let suffix = if output != "" { "\n\{output}" } else { "" }
+    fail("\{command} exited with code \{result.exit_code}\{suffix}")
+  }
+  if capture {
+    result.stdout_text() + result.stderr_text()
+  } else {
+    ""
+  }
+}
+
+///|
+async fn require_path(target : String, instruction : String) -> Unit {
+  if !@fs.exists(target) {
+    fail("missing \{target}\n\{instruction}")
+  }
+}
+
+///|
+async fn can_bind_port(port : Int32) -> Bool {
+  let addr = @socket.Addr::parse("127.0.0.1:\{port}")
+  let server = @socket.TcpServer(addr) catch { _ => return false }
+  server.close()
+  true
+}
+
+///|
+async fn choose_cdp_port() -> Int32 {
+  let requested = match
+    @env.get_env_var("PROTON_MACOS_PACKAGE_SMOKE_CDP_PORT") {
+    Some(v) if v != "" => @string.parse_int(v)
+    _ => 9387
+  }
+  for port in requested..<(requested + 80) {
+    if can_bind_port(port) {
+      return port
+    }
+  }
+  fail("no available CDP port found starting at \{requested}")
+}
+
+///|
+async fn read_json(url : String, request_timeout_ms : Int32) -> Json {
+  @async.with_timeout(request_timeout_ms, () => {
+    let (resp, body) = @http.get(url)
+    if resp.code != 200 {
+      fail("HTTP \{resp.code}")
+    }
+    body.json()
+  })
+}
+
+///|
+async fn wait_for_page_url(
+  app_process : @process.Process,
+  port : Int32,
+  timeout_ms : Int32,
+) -> String {
+  let deadline = @async.now() + timeout_ms.to_int64()
+  let mut last_error : String? = None
+  while @async.now() < deadline {
+    if app_process.try_wait() is Some(code) {
+      fail("packaged app exited early with code \{code}")
+    }
+    let remaining = (deadline - @async.now()).to_int()
+    let req_timeout = if remaining < 1 {
+      1
+    } else if remaining < 1000 {
+      remaining
+    } else {
+      1000
+    }
+    let maybe_json : Result[Json, Error] = Ok(
+      read_json("http://127.0.0.1:\{port}/json/list", req_timeout),
+    ) catch {
+      err => Err(err)
+    }
+    match maybe_json {
+      Ok(Array(targets)) =>
+        for target in targets {
+          if target is { "type": String("page"), "url": String(url), .. } {
+            return url
+          }
+        }
+      Ok(_) => last_error = Some("unexpected JSON target list")
+      Err(err) => last_error = Some(err.to_string())
+    }
+    @async.sleep(200)
+  }
+  let detail = match last_error {
+    Some(e) => ": \{e}"
+    None => ""
+  }
+  fail("timed out waiting for packaged app CDP\{detail}")
+}
+
+///|
+async fn child_process_commands(
+  repo_root : @path.Path,
+  parent_pid : Int32,
+) -> Array[HelperProc] {
+  let pgrep = @process.run(
+    "pgrep",
+    ["-P", "\{parent_pid}"],
+    stdout=Collect,
+    stderr=Collect,
+  )
+  if pgrep.exit_code == 1 {
+    return []
+  }
+  if pgrep.exit_code != 0 {
+    fail("failed to inspect subprocesses for \{parent_pid}")
+  }
+  let result : Array[HelperProc] = []
+  for line in pgrep.stdout_text().split("\n") {
+    let pid_str = line.trim(chars=" \t\r").to_owned()
+    if pid_str == "" {
+      continue
+    }
+    let pid = @string.parse_int(pid_str)
+    let cmd = run_cmd(
+        repo_root,
+        "ps",
+        ["-p", pid_str, "-o", "command="],
+        capture=true,
+      )
+      .trim()
+      .to_owned()
+    result.push({ pid, command: cmd, })
+  }
+  result
+}
+
+///|
+async fn process_exists(pid : Int32) -> Bool {
+  let res = @process.run(
+    "kill",
+    ["-0", "\{pid}"],
+    stdout=Discard,
+    stderr=Discard,
+  )
+  res.exit_code == 0
+}
+
+///|
+async fn stop_app_process(
+  app_process : @process.Process,
+  shutdown_timeout_ms : Int32,
+) -> Unit {
+  if app_process.try_wait() is Some(_) {
+    return
+  }
+  ignore(@process.run("kill", ["-TERM", "\{app_process.pid}"]))
+  if @async.with_timeout_opt(shutdown_timeout_ms, () => app_process.wait())
+    is Some(_) {
+    return
+  }
+  app_process.cancel()
+  if @async.with_timeout_opt(2000, () => app_process.wait()) is None {
+    fail("packaged app process \{app_process.pid} did not terminate")
+  }
+}
+
+///|
+async fn wait_for_helpers_to_exit(helpers : Array[HelperProc]) -> Unit {
+  let deadline = @async.now() + 5000L
+  while @async.now() < deadline {
+    let mut all_gone = true
+    for helper in helpers {
+      if process_exists(helper.pid) {
+        all_gone = false
+        break
+      }
+    }
+    if all_gone {
+      return
+    }
+    @async.sleep(100)
+  }
+  fail("CEF subprocesses did not exit with the packaged app")
+}
+
+///|
+fn main {
+  guard @async.platform is MacOS else {
+    fail("macOS package smoke requires a macOS host")
+  }
+  let repo_root = find_repo_root()
+  let example_name = "47_dev_extension_js"
+  let product_name = "Proton Dev Extension JS"
+  let executable_name = "proton-dev-extension-js"
+  let example_dir = repo_root / "examples" / example_name
+  guard extract_version(
+      @fs.read_text((repo_root / "examples/moon.mod").to_string()),
+    )
+    is Some(example_version) else {
+    fail("examples/moon.mod is missing version")
+  }
+  let dist_dir = example_dir / "dist"
+  let app_path = dist_dir / "\{product_name}.app"
+  let archive_path = app_path.to_string() + ".zip"
+  let helper_names = [
+    "\{product_name} Helper",
+    "\{product_name} Helper (Alerts)",
+    "\{product_name} Helper (GPU)",
+    "\{product_name} Helper (Plugin)",
+    "\{product_name} Helper (Renderer)",
+  ]
+  let timeout_ms = match
+    @env.get_env_var("PROTON_MACOS_PACKAGE_SMOKE_TIMEOUT_MS") {
+    Some(v) if v != "" => @string.parse_int(v)
+    _ => 30000
+  }
+  let shutdown_timeout_ms = match
+    @env.get_env_var("PROTON_MACOS_PACKAGE_SMOKE_SHUTDOWN_TIMEOUT_MS") {
+    Some(v) if v != "" => @string.parse_int(v)
+    _ => 5000
+  }
+
+  let verify_bundle = async fn() -> Unit {
+    let contents = app_path / "Contents"
+    let helpers = helper_names.map(name => {
+      (contents / "Frameworks" / "\{name}.app").to_string()
+    })
+    let targets : Array[String] = [
+      (contents /
+      "Resources/proton/Frameworks/Chromium Embedded Framework.framework").to_string(),
+      (contents / "Resources/proton/bin/libEGL.dylib").to_string(),
+      (contents / "Resources/proton/bin/libGLESv2.dylib").to_string(),
+      (contents / "Resources/proton/bin/libvk_swiftshader.dylib").to_string(),
+    ]
+    for helper in helpers {
+      targets.push(helper)
+    }
+    targets.push((contents / "MacOS" / executable_name).to_string())
+    targets.push(app_path.to_string())
+    for target in targets {
+      require_path(target, "the macOS package layout is incomplete")
+      ignore(
+        run_cmd(repo_root, "codesign", [
+          "--verify", "--strict", "--verbose=2", target,
+        ]),
+      )
+    }
+    for
+      obsolete in [
+        (contents / "Resources/proton/lib/libproton.dylib").to_string(),
+        (contents / "Resources/proton/bin/cef_process").to_string(),
+      ] {
+      if @fs.exists(obsolete) {
+        fail("obsolete Proton runtime artifact was packaged: \{obsolete}")
+      }
+    }
+    ignore(
+      run_cmd(repo_root, "codesign", [
+        "--verify",
+        "--deep",
+        "--strict",
+        "--verbose=2",
+        app_path.to_string(),
+      ]),
+    )
+    let plutil_args : Array[String] = [
+      "-lint",
+      (contents / "Info.plist").to_string(),
+    ]
+    for helper in helpers {
+      plutil_args.push((@path.Path(helper) / "Contents/Info.plist").to_string())
+    }
+    plutil_args.push((contents / "Resources/proton.entitlements").to_string())
+    ignore(run_cmd(repo_root, "plutil", plutil_args))
+
+    for index, helper in helpers {
+      let executable = (@path.Path(helper) /
+      "Contents/MacOS" /
+      helper_names[index]).to_string()
+      require_path(executable, "a CEF helper bundle is missing its executable")
+      let plist = (@path.Path(helper) / "Contents/Info.plist").to_string()
+      let declared_executable = run_cmd(
+          repo_root,
+          "plutil",
+          ["-extract", "CFBundleExecutable", "raw", "-o", "-", plist],
+          capture=true,
+        )
+        .trim()
+        .to_owned()
+      if declared_executable != helper_names[index] {
+        fail("unexpected helper executable: \{declared_executable}")
+      }
+      if !@fs.can_execute(executable) {
+        fail("helper executable is not executable: \{executable}")
+      }
+    }
+    let main_exe = (contents / "MacOS" / executable_name).to_string()
+    if !@fs.can_execute(main_exe) {
+      fail("main executable is not executable: \{main_exe}")
+    }
+    let info_plist = (contents / "Info.plist").to_string()
+    let expectations = [
+      ("CFBundleIdentifier", "com.example.proton.dev-extension-js"),
+      ("CFBundleShortVersionString", example_version),
+      ("CFBundleVersion", example_version),
+    ]
+    for pair in expectations {
+      let (key, expected) = pair
+      let actual = run_cmd(
+          repo_root,
+          "plutil",
+          ["-extract", key, "raw", "-o", "-", info_plist],
+          capture=true,
+        )
+        .trim()
+        .to_owned()
+      if actual != expected {
+        fail("unexpected \{key}: \{actual}")
+      }
+    }
+    let icon_check = @process.run(
+      "plutil",
+      ["-extract", "CFBundleIconFile", "raw", "-o", "-", info_plist],
+      stdout=Collect,
+      stderr=Collect,
+    )
+    if icon_check.exit_code == 0 {
+      fail("CFBundleIconFile was declared without a configured .icns icon")
+    }
+    let ent_targets : Array[String] = [app_path.to_string()]
+    for helper in helpers {
+      ent_targets.push(helper)
+    }
+    for target in ent_targets {
+      let entitlements = run_cmd(
+        repo_root,
+        "codesign",
+        ["-d", "--entitlements", "-", target],
+        capture=true,
+      )
+      for
+        key in [
+          "com.apple.security.cs.allow-jit", "com.apple.security.cs.allow-unsigned-executable-memory",
+          "com.apple.security.cs.disable-library-validation",
+        ] {
+        if !entitlements.contains(key) {
+          fail("missing \{key} in ad-hoc entitlements for \{target}")
+        }
+      }
+    }
+    let archive_check = run_cmd(
+      repo_root,
+      "unzip",
+      ["-t", archive_path],
+      capture=true,
+    )
+    if !archive_check.contains("No errors detected in compressed data") {
+      fail("zip integrity output did not confirm success")
+    }
+    let leftovers = @fs.readdir(dist_dir.to_string()).filter(name => {
+      name.has_suffix(".staging.app") ||
+      name.has_suffix(".backup") ||
+      name.has_suffix(".notary.zip")
+    })
+    if leftovers.length() > 0 {
+      let joined = leftovers.join(", ")
+      fail("temporary package artifacts remain: \{joined}")
+    }
+  }
+
+  let launch_bundle = async fn() -> Unit {
+    let cdp_port = choose_cdp_port()
+    let temp_dir = @path.Path(@fs.tmpdir(prefix="proton-macos-package-smoke-"))
+    let app_log = (temp_dir / "app.log").to_string()
+    defer @fs.remove(temp_dir.to_string(), recursive=true, allow_missing=true)
+
+    let run_launch = async fn() -> Unit {
+      ignore(
+        run_cmd(repo_root, "ditto", [
+          "-x",
+          "-k",
+          archive_path,
+          temp_dir.to_string(),
+        ]),
+      )
+      let extracted_app = temp_dir / "\{product_name}.app"
+      let contents = extracted_app / "Contents"
+      let project_config_path = (contents / "Resources/proton.project.json").to_string()
+      guard @json.parse(@fs.read_text(project_config_path))
+        is Object(project_config) else {
+        fail("Invalid proton.project.json in packaged app")
+      }
+      project_config["debug"] = Json::boolean(true)
+      @fs.write_text(
+        project_config_path,
+        Json::object(project_config).stringify(indent=2) + "\n",
+      )
+      ignore(
+        run_cmd(repo_root, "plutil", [
+          "-replace",
+          "CFBundleIdentifier",
+          "-string",
+          "com.example.proton.dev-extension-js.package-smoke-\{@env.now()}",
+          (contents / "Info.plist").to_string(),
+        ]),
+      )
+      ignore(
+        run_cmd(repo_root, "codesign", [
+          "--force",
+          "--sign",
+          "-",
+          "--options",
+          "runtime",
+          "--entitlements",
+          (contents / "Resources/proton.entitlements").to_string(),
+          extracted_app.to_string(),
+        ]),
+      )
+      let executable = (contents / "MacOS" / executable_name).to_string()
+      @async.with_task_group(group => {
+        let app_process = @process.spawn(
+          group,
+          executable,
+          [],
+          cwd=temp_dir.to_string(),
+          extra_env=Map([("PROTON_REMOTE_DEBUGGING_PORT", "\{cdp_port}")]),
+          stdin=Empty,
+          stdout=ToFile(app_log),
+          stderr=DuplicateStdout,
+          no_wait=true,
+          cancel_handler=@process.hard_cancel(),
+        )
+        defer @async.protect_from_cancel(() => {
+          stop_app_process(app_process, shutdown_timeout_ms)
+        })
+        let page_url = wait_for_page_url(app_process, cdp_port, timeout_ms)
+        let expected_page = "https://proton.localhost/index.html"
+        if page_url != expected_page {
+          fail("unexpected packaged page URL: \{page_url}")
+        }
+        let helpers = child_process_commands(repo_root, app_process.pid)
+        if helpers.length() == 0 {
+          fail("CEF did not start any subprocesses")
+        }
+        let expected_helpers = helper_names.map(name => {
+          "\{name}.app/Contents/MacOS/\{name}"
+        })
+        for helper in helpers {
+          if !expected_helpers.iter().any(eh => helper.command.contains(eh)) {
+            fail("a CEF child process is not using its matching helper bundle")
+          }
+        }
+        let renderer_marker = "\{product_name} Helper (Renderer).app/Contents/MacOS/\{product_name} Helper (Renderer)"
+        if !helpers.iter().any(h => h.command.contains(renderer_marker)) {
+          fail("the CEF renderer subprocess did not start")
+        }
+        println("CDP page: \{page_url}")
+        println("CEF subprocesses: \{helpers.length()}")
+        stop_app_process(app_process, shutdown_timeout_ms)
+        wait_for_helpers_to_exit(helpers)
+      })
+    }
+
+    errdefer @async.protect_from_cancel(() => {
+      if @fs.exists(app_log) {
+        let log = @fs.read_text(app_log).trim().to_owned()
+        if log != "" {
+          eprintln(log)
+        }
+      }
+    })
+    run_launch()
+  }
+
+  ignore(run_cmd(repo_root, "warren", ["--help"]))
+  ignore(
+    run_cmd(
+      repo_root,
+      "moon",
+      [
+        "-C",
+        "cli",
+        "run",
+        ".",
+        "--",
+        "-C",
+        "../examples",
+        "package",
+        "--package",
+        example_name,
+        "--config",
+        "\{example_name}/proton.project.json",
+        "--release",
+        "--sign",
+        "--target",
+        "app",
+        "--target",
+        "zip",
+      ],
+      extra_env=Map([
+        ("PROTON_MACOS_ALLOW_ADHOC", "1"),
+        ("PROTON_MACOS_SIGNING_IDENTITY", "-"),
+      ]),
+    ),
+  )
+  require_path(
+    app_path.to_string(),
+    "proton_cli package did not create the app bundle",
+  )
+  require_path(
+    archive_path, "proton_cli package did not create the zip archive",
+  )
+  verify_bundle()
+  launch_bundle()
+  println("[OK] macOS ad-hoc package smoke passed")
+}

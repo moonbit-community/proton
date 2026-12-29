@@ -1,7 +1,7 @@
 # macOS native capture regression
 
 Requires macOS 14 or later, a graphical login session, Screen Recording
-permission for the capture helper, Node.js with built-in WebSocket support,
+permission for the capture helper, the MoonBit toolchain,
 Xcode command line tools, and this release's installed CEF runtime.
 
 Run deliberately while the desktop is idle. The test covers a window, activates
@@ -9,9 +9,9 @@ a separate native application, and optionally switches Spaces. It is not part
 of headless CI:
 
 ```sh
-node e2e/repro_occlusion/run.mjs
+moon run --target native e2e/repro_occlusion/run.mbtx
 # Also create and leave a fullscreen Space for the cover window:
-node e2e/repro_occlusion/run.mjs --other-space
+moon run --target native e2e/repro_occlusion/run.mbtx -- --other-space
 ```
 
 The runner builds the fixture and CEF subprocess from the current source. For

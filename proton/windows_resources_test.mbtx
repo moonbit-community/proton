@@ -1,0 +1,457 @@
+----
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs" @async_fs,
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/crypto/sha256",
+  "moonbitlang/core/encoding/hex",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/core/path",
+}
+----
+
+///|
+struct Fixture {
+  root : @path.Path
+  icon : String
+  build_dir : String
+}
+
+///|
+// A small, valid BMP-backed ICO with two resolutions. No image tools needed.
+fn icon_bytes(red : Byte) -> Bytes {
+  let sizes = [16, 32]
+  let dir_len = 6 + 16 * sizes.length()
+  let dir = FixedArray::make(dir_len, b'\x00')
+  let write_u16_le = fn(buf : FixedArray[Byte], off : Int32, v : Int32) {
+    buf[off] = (v & 0xff).to_byte()
+    buf[off + 1] = ((v >> 8) & 0xff).to_byte()
+  }
+  let write_u32_le = fn(buf : FixedArray[Byte], off : Int32, v : Int32) {
+    buf[off] = (v & 0xff).to_byte()
+    buf[off + 1] = ((v >> 8) & 0xff).to_byte()
+    buf[off + 2] = ((v >> 16) & 0xff).to_byte()
+    buf[off + 3] = ((v >> 24) & 0xff).to_byte()
+  }
+  write_u16_le(dir, 2, 1)
+  write_u16_le(dir, 4, sizes.length())
+  let mut offset = dir_len
+  let images : Array[FixedArray[Byte]] = []
+  for index, size in sizes {
+    let row_mask_bytes = (size + 31) / 32 * 4
+    let bmp_len = 40 + size * size * 4 + row_mask_bytes * size
+    let bmp = FixedArray::make(bmp_len, b'\x00')
+    write_u32_le(bmp, 0, 40)
+    write_u32_le(bmp, 4, size)
+    write_u32_le(bmp, 8, size * 2)
+    write_u16_le(bmp, 12, 1)
+    write_u16_le(bmp, 14, 32)
+    write_u32_le(bmp, 20, bmp_len - 40)
+    let mut pixel = 40
+    while pixel < 40 + size * size * 4 {
+      bmp[pixel + 2] = red
+      bmp[pixel + 3] = b'\xff'
+      pixel += 4
+    }
+    let entry = 6 + index * 16
+    dir[entry] = size.to_byte()
+    dir[entry + 1] = size.to_byte()
+    write_u16_le(dir, entry + 4, 1)
+    write_u16_le(dir, entry + 6, 32)
+    write_u32_le(dir, entry + 8, bmp_len)
+    write_u32_le(dir, entry + 12, offset)
+    offset += bmp_len
+    images.push(bmp)
+  }
+  let total = FixedArray::make(offset, b'\x00')
+  for i in 0..<dir_len {
+    total[i] = dir[i]
+  }
+  let mut pos = dir_len
+  for img in images {
+    for i in 0..<img.length() {
+      total[pos + i] = img[i]
+    }
+    pos += img.length()
+  }
+  Bytes::from_array(total)
+}
+
+///|
+async fn find_proton_dir() -> @path.Path {
+  let mut dir = @path.Path(@env.current_dir().unwrap()).resolve()
+  while true {
+    if @async_fs.exists((dir / "build.mbtx").to_string()) &&
+      @async_fs.exists((dir / "cef_requirements.generated.json").to_string()) {
+      return dir
+    }
+    if @async_fs.exists((dir / "proton/build.mbtx").to_string()) &&
+      @async_fs.exists(
+        (dir / "proton/cef_requirements.generated.json").to_string(),
+      ) {
+      return dir / "proton"
+    }
+    let parent = dir.dirname()
+    if parent == dir {
+      break
+    }
+    dir = parent
+  }
+  fail("Could not locate proton module directory from current directory")
+}
+
+///|
+async fn resolve_moonrun() -> String {
+  let binary = match @async.platform {
+    Windows => "moonrun.exe"
+    _ => "moonrun"
+  }
+  guard @env.get_env_var("PATH") is Some(path_var) else {
+    fail("PATH is not set")
+  }
+  for dir_view in path_var.split(@path.delimiter.to_string()) {
+    let dir = dir_view.trim(chars="\"").to_owned()
+    if dir == "" {
+      continue
+    }
+    let candidate = (@path.Path(dir) / binary).to_string()
+    if @async_fs.exists(candidate) {
+      return candidate
+    }
+  }
+  fail("Could not locate \{binary} in PATH")
+}
+
+///|
+fn to_namespaced_path(p : String) -> String {
+  match @async.platform {
+    Windows =>
+      if p.has_prefix("\\\\?\\") || p.has_prefix("\\\\.\\") {
+        p
+      } else if p.has_prefix("\\\\") {
+        "\\\\?\\UNC\\" + p[2:].to_owned()
+      } else {
+        "\\\\?\\" + p.replace_all(old="/", new="\\")
+      }
+    _ => p
+  }
+}
+
+///|
+async fn cached_resource(request : Fixture) -> String {
+  let h = @sha256.Sha256()
+  h.update(b"proton-windows-icon-v1\x00")
+  h.update(@async_fs.read_binary(request.icon))
+  let key = @hex.encode(h.finish())
+  (@path.Path(request.build_dir) / "\{key}.res").to_string()
+}
+
+///|
+fn find_link_flags(config : Json, pkg : String) -> String raise {
+  guard config is { "link_configs": Array(configs), .. } else {
+    fail("Missing link_configs in \{config.stringify()}")
+  }
+  for entry in configs {
+    if entry is { "package": String(p), "link_flags": String(flags), .. } &&
+      p == pkg {
+      return flags
+    }
+  }
+  fail("Missing link_flags for \{pkg}")
+}
+
+///|
+fn find_link_flags_suffix(config : Json, suffix : String) -> String raise {
+  guard config is { "link_configs": Array(configs), .. } else {
+    fail("Missing link_configs in \{config.stringify()}")
+  }
+  for entry in configs {
+    if entry is { "package": String(p), "link_flags": String(flags), .. } &&
+      p.has_suffix(suffix) {
+      return flags
+    }
+  }
+  fail("Missing link_flags for suffix \{suffix}")
+}
+
+///|
+fn main {
+  let module_dir = find_proton_dir()
+  let build = @path.Path(@async_fs.tmpdir(prefix="proton-prebuild-"))
+  defer @async_fs.remove(build.to_string(), recursive=true, allow_missing=true)
+  let bad_stdin = (build / "bad-stdin.txt").to_string()
+  @async_fs.write_text(bad_stdin, "not a JSON payload")
+  let gui = "/SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup"
+
+  let build_res = @process.run(
+    "moon",
+    [
+      "--target-dir",
+      build.to_string(),
+      "run",
+      "build.mbtx",
+      "--target",
+      "wasm",
+      "--build-only",
+    ],
+    cwd=module_dir.to_string(),
+    stdout=Collect,
+    stderr=Collect,
+  )
+  if build_res.exit_code != 0 {
+    fail(build_res.stderr_text())
+  }
+  let wasm = match @json.parse(build_res.stdout_text()) {
+    { "artifacts_path": Array([String(artifact)]), .. } => artifact
+    _ => fail("Unexpected build output: \{build_res.stdout_text()}")
+  }
+  let moonrun = resolve_moonrun()
+
+  let run_config = async fn(
+    fixture : Fixture?,
+    resource_override : String?,
+    env_overrides : Map[String, String],
+  ) -> Result[Json, String] {
+    let env_map = @env.get_env_vars()
+    env_map["MOON_HOST_OS"] = "windows"
+    env_map["MOON_HOST_ARCH"] = "x86_64"
+    env_map["MOON_MOD"] = (module_dir / "moon.mod").to_string()
+    let build_dir = match fixture {
+      Some(f) => f.build_dir
+      None => build.to_string()
+    }
+    env_map["MOON_BUILD_DIR"] = to_namespaced_path(build_dir)
+    match resource_override {
+      Some(raw) => env_map["PROTON_WINDOWS_APP_RESOURCE"] = raw
+      None =>
+        match fixture {
+          Some(f) => {
+            let req : Json = {
+              "icon": f.icon,
+              "output_dir": (@path.Path(f.icon).dirname() /
+              "target/proton/windows-resources").to_string(),
+            }
+            env_map["PROTON_WINDOWS_APP_RESOURCE"] = req.stringify()
+          }
+          None => env_map.remove("PROTON_WINDOWS_APP_RESOURCE")
+        }
+    }
+    for k, v in env_overrides {
+      env_map[k] = v
+    }
+    let result = @process.run(
+      moonrun,
+      [wasm],
+      cwd=module_dir.to_string(),
+      extra_env=env_map,
+      inherit_env=false,
+      stdin=FromFile(bad_stdin),
+      stdout=Collect,
+      stderr=Collect,
+    )
+    if result.exit_code != 0 {
+      return Err(result.stderr_text() + result.stdout_text())
+    }
+    Ok(@json.parse(result.stdout_text()))
+  }
+
+  let must_config = async fn(
+    fixture : Fixture?,
+    resource_override : String?,
+    env_overrides : Map[String, String],
+  ) -> Json {
+    match run_config(fixture, resource_override, env_overrides) {
+      Ok(v) => v
+      Err(msg) => fail(msg)
+    }
+  }
+
+  let make_fixture = async fn() -> Fixture {
+    let root = @path.Path(@async_fs.tmpdir(prefix="proton icon 测试 "))
+    let build_dir = (root / "prebuild-fixture").to_string()
+    @async_fs.mkdir(build_dir, recursive=true)
+    { root, icon: (root / "application icon.ico").to_string(), build_dir, }
+  }
+
+  // Test 1: bootstrap reads the environment without parsing stdin
+  {
+    let out = must_config(
+      None,
+      Some("null"),
+      Map([("PROTON_CEF_SETUP_BOOTSTRAP", "1")]),
+    )
+    let expected : Json = { "vars": Json::empty_object(), "link_configs": [] }
+    if out != expected {
+      fail("bootstrap mismatch: \{out.stringify()}")
+    }
+    println("PASS: bootstrap reads the environment without parsing stdin")
+  }
+
+  // Test 2: no icon needs no SDK and keeps the GUI subsystem
+  {
+    let without_icon = must_config(None, None, Map([]))
+    if find_link_flags(without_icon, "moonbit-community/proton") != gui {
+      fail("Unexpected GUI link flags without icon")
+    }
+    let ffi = find_link_flags_suffix(without_icon, "/internal/native/ffi")
+    if !ffi.contains("delayimp.lib") || !ffi.contains("/DELAYLOAD:libcef.dll") {
+      fail("Missing delayload flags in FFI link_flags: \{ffi}")
+    }
+    let with_null = must_config(None, Some("null"), Map([]))
+    if find_link_flags(with_null, "moonbit-community/proton") != gui {
+      fail("Unexpected GUI link flags with null resource")
+    }
+    println("PASS: no icon needs no SDK and keeps the GUI subsystem")
+  }
+
+  // Test 3: missing icon and missing SDK report the unavailable input
+  {
+    let req = make_fixture()
+    defer @async_fs.remove(
+      req.root.to_string(),
+      recursive=true,
+      allow_missing=true,
+    )
+    match run_config(Some(req), None, Map([])) {
+      Ok(_) => fail("Expected missing icon to fail")
+      Err(msg) =>
+        if !msg.contains("application icon.ico") {
+          fail(
+            "Expected missing icon error to mention application icon.ico: \{msg}",
+          )
+        }
+    }
+    @async_fs.write_binary(req.icon, icon_bytes(b'\xff'))
+    match
+      run_config(
+        Some(req),
+        None,
+        Map([("PATH", ""), ("WindowsSdkDir", ""), ("ProgramFiles(x86)", "")]),
+      ) {
+      Ok(_) => fail("Expected missing SDK to fail")
+      Err(msg) =>
+        if !msg.contains("rc.exe from the Windows SDK") {
+          fail("Expected missing SDK error message: \{msg}")
+        }
+    }
+    println("PASS: missing icon and missing SDK report the unavailable input")
+  }
+
+  // Test 4: compiler discovery honors PATH and numeric SDK versions (non-Windows)
+  if !(@async.platform is Windows) {
+    let req = make_fixture()
+    defer @async_fs.remove(
+      req.root.to_string(),
+      recursive=true,
+      allow_missing=true,
+    )
+    let sdk = @path.Path(req.icon).dirname()
+    for version in ["10.0.9.0", "10.0.10.0"] {
+      let dir = sdk / "bin" / version / "x64"
+      @async_fs.mkdir(dir.to_string(), recursive=true)
+      let rc = (dir / "rc.exe").to_string()
+      @async_fs.write_text(
+        rc,
+        "#!/bin/sh\nprintf '%s' '\{version}' > app.res\n",
+        permission=0o755,
+      )
+      @async_fs.chmod(rc, 0o755)
+    }
+    let cases : Array[(Map[String, String], String)] = [
+      (Map([]), "10.0.10.0"),
+      (Map([("WindowsSDKVersion", "10.0.9.0\\")]), "10.0.9.0"),
+      (Map([("PATH", (sdk / "bin/10.0.9.0/x64").to_string())]), "10.0.9.0"),
+    ]
+    for i, pair in cases {
+      let (extra, expected) = pair
+      @async_fs.write_binary(req.icon, icon_bytes(i.to_byte()))
+      let env : Map[String, String] = Map([
+        ("PATH", ""),
+        ("WindowsSdkDir", sdk.to_string()),
+        ("WindowsSDKVersion", ""),
+      ])
+      for k, v in extra {
+        env[k] = v
+      }
+      ignore(must_config(Some(req), None, env))
+      let resource = cached_resource(req)
+      let actual = @async_fs.read_text(resource)
+      if actual != expected {
+        fail("Expected rc version \{expected}, got \{actual}")
+      }
+    }
+    println("PASS: compiler discovery honors PATH and numeric SDK versions")
+  } else {
+    println("SKIP: compiler discovery honors PATH and numeric SDK versions")
+  }
+
+  // Test 5: real SDK embeds Unicode icon paths and reuses content-keyed resources (Windows)
+  if @async.platform is Windows {
+    let req = make_fixture()
+    defer @async_fs.remove(
+      req.root.to_string(),
+      recursive=true,
+      allow_missing=true,
+    )
+    @async_fs.write_text(req.icon, "not an ICO")
+    match run_config(Some(req), None, Map([])) {
+      Ok(_) => fail("Expected invalid ICO to fail compilation")
+      Err(msg) =>
+        if !msg.contains("Windows icon compilation failed for ") ||
+          !msg.contains("application icon.ico") {
+          fail("Unexpected invalid ICO error: \{msg}")
+        }
+    }
+    if @async_fs.readdir(req.build_dir).length() != 0 {
+      fail("Expected empty build dir after failed icon compilation")
+    }
+    let outputs : Array[String] = []
+    for color in [b'\xff', b'\x80'] {
+      @async_fs.write_binary(req.icon, icon_bytes(color))
+      let cfg = must_config(Some(req), None, Map([]))
+      let output = cached_resource(req)
+      let slash_output = output.replace_all(old="\\", new="/")
+      let quoted = "\"\{slash_output}\""
+      let app_flags = find_link_flags(cfg, "moonbit-community/proton")
+      if app_flags != "\{gui} \{quoted}" {
+        fail("Unexpected app link flags: \{app_flags}")
+      }
+      let ffi_flags = find_link_flags_suffix(cfg, "/internal/native/ffi")
+      if ffi_flags.contains(quoted) {
+        fail("FFI link flags should not contain app resource: \{ffi_flags}")
+      }
+      if @async_fs.file_size(output) <= 0L {
+        fail("Compiled resource is empty: \{output}")
+      }
+      let cached_cfg = must_config(
+        Some(req),
+        None,
+        Map([("PATH", ""), ("WindowsSdkDir", ""), ("ProgramFiles(x86)", "")]),
+      )
+      if find_link_flags(cached_cfg, "moonbit-community/proton") != app_flags {
+        fail("Cached resource run returned different flags")
+      }
+      outputs.push(output)
+    }
+    if @async_fs.read_binary(outputs[0]) == @async_fs.read_binary(outputs[1]) {
+      fail("Distinct icons produced identical .res files")
+    }
+    let dir_entries = @async_fs.readdir(req.build_dir)
+    dir_entries.sort_by((a, b) => a.lexical_compare(b))
+    let expected_entries = outputs.map(fn(f) {
+      @path.Path(f).basename().to_owned()
+    })
+    expected_entries.sort_by((a, b) => a.lexical_compare(b))
+    if dir_entries != expected_entries {
+      fail("Unexpected build dir contents")
+    }
+    println(
+      "PASS: real SDK embeds Unicode icon paths and reuses content-keyed resources",
+    )
+  } else {
+    println(
+      "SKIP: real SDK embeds Unicode icon paths and reuses content-keyed resources",
+    )
+  }
+}

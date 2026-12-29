@@ -1,0 +1,243 @@
+----
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/core/path",
+}
+----
+
+///|
+async fn find_repo_root() -> @path.Path {
+  let mut dir = @path.Path(@env.current_dir().unwrap()).resolve()
+  while true {
+    if @fs.exists((dir / "moon.work").to_string()) &&
+      @fs.exists((dir / "sys/auto_launch/moon.mod").to_string()) {
+      return dir
+    }
+    let parent = dir.dirname()
+    if parent == dir {
+      break
+    }
+    dir = parent
+  }
+  fail("Could not locate Proton repository root from current directory")
+}
+
+///|
+async fn copy_tree(src : @path.Path, dst : @path.Path) -> Unit {
+  @fs.mkdir(dst.to_string(), recursive=true, allow_existing=true)
+  for name in @fs.readdir(src.to_string(), include_hidden=true) {
+    if name == "_build" || name == ".mooncakes" {
+      continue
+    }
+    let src_child = src / name
+    let dst_child = dst / name
+    match @fs.kind(src_child.to_string()) {
+      Directory => copy_tree(src_child, dst_child)
+      Regular => {
+        let bytes = @fs.read_binary(src_child.to_string())
+        @fs.write_binary(dst_child.to_string(), bytes)
+      }
+      _ => ()
+    }
+  }
+}
+
+///|
+async fn run_cmd(
+  command : String,
+  args : Array[String],
+  extra_env? : Map[String, String],
+) -> String {
+  let result = @async.with_timeout(60000, () => {
+    @process.run(command, args, extra_env?, stdout=Collect, stderr=Collect)
+  })
+  if result.exit_code != 0 {
+    let joined = args.join(" ")
+    fail(
+      "\{command} \{joined}\n\{result.stdout_text()}\n\{result.stderr_text()}",
+    )
+  }
+  result.stdout_text().trim().to_owned()
+}
+
+///|
+fn assert_json_string_array_eq(
+  actual_json : Json,
+  expected : Array[String],
+) -> Unit raise {
+  let expected_json = Json::array(expected.map(fn(s) { Json::string(s) }))
+  if actual_json != expected_json {
+    fail(
+      "argv mismatch:\n  expected: \{expected_json.stringify()}\n  actual:   \{actual_json.stringify()}",
+    )
+  }
+}
+
+///|
+fn main {
+  guard @async.platform is Linux else {
+    println("[SKIP] Linux auto-launch consumer regression")
+    @env.exit(0)
+  }
+  let root = find_repo_root()
+  let temporary = @path.Path(@fs.tmpdir(prefix="proton-autostart-"))
+  let identifier = "proton-test-\{@env.now()}"
+  let escaped_id = identifier.replace_all(old="-", new="\\x2d")
+  let unit = "app-\{escaped_id}@autostart.service"
+  let mut linked = false
+  defer @async.protect_from_cancel(() => {
+    if linked {
+      ignore(
+        @process.run("systemctl", ["--user", "stop", unit]) catch {
+          _ => @process.run("true", []) catch { _ => panic() }
+        },
+      )
+      ignore(
+        @process.run("systemctl", ["--user", "--runtime", "disable", unit]) catch {
+          _ => @process.run("true", []) catch { _ => panic() }
+        },
+      )
+      ignore(
+        @process.run("systemctl", ["--user", "daemon-reload"]) catch {
+          _ => @process.run("true", []) catch { _ => panic() }
+        },
+      )
+    }
+    @fs.remove(temporary.to_string(), recursive=true, allow_missing=true)
+  })
+
+  // Require a real user manager; silently skipping it would miss launch failures.
+  ignore(run_cmd("systemctl", ["--user", "show-environment"]))
+  copy_tree(root / "sys/auto_launch", temporary)
+  @fs.mkdir((temporary / "main").to_string(), recursive=true)
+  @fs.write_text(
+    (temporary / "main/moon.pkg").to_string(),
+    "\nimport { \"moonbit-community/proton_auto_launch\" @auto_launch, \"moonbitlang/core/env\" }\npkgtype(kind: \"executable\")\n",
+  )
+  let id_json = Json::string(identifier).stringify()
+  @fs.write_text(
+    (temporary / "main/main.mbt").to_string(),
+    "\nfn main {\n  let args = @env.args()\n  let launcher = match @auto_launch.new(\"Literal autostart\", path=args[1],\n    identifier=\{id_json}, extra_arguments=args[2:].to_array()) {\n    Ok(value) => value\n    Err(error) => abort(error.to_string())\n  }\n  match launcher.enable() {\n    Ok(_) => ()\n    Err(error) => abort(error.to_string())\n  }\n}\n",
+  )
+  ignore(
+    run_cmd("moon", ["-C", temporary.to_string(), "build", "--target", "native"]),
+  )
+  let fixture = (temporary / "_build/native/debug/build/main/main.exe").to_string()
+  let result_file = (temporary / "argv.json").to_string()
+  let app = (temporary / "100%f% My App").to_string()
+  let result_file_json = Json::string(result_file).stringify()
+  @fs.write_text(
+    app,
+    "#!/usr/bin/python3\nimport json, sys\nwith open(\{result_file_json}, \"w\") as output:\n    json.dump(sys.argv, output)\n",
+    permission=0o700,
+  )
+  @fs.chmod(app, 0o700)
+
+  let home = temporary / "home"
+  @fs.mkdir(home.to_string(), recursive=true)
+  let entry = (home / ".config/autostart" / "\{identifier}.desktop").to_string()
+  let base_env : Map[String, String] = Map([("HOME", home.to_string())])
+
+  let launch_c = (temporary / "launch.c").to_string()
+  let launch_source =
+    #|
+    #|#include <gio/gdesktopappinfo.h>
+    #|#include <sys/wait.h>
+    #|#include <errno.h>
+    #|static int status = -1;
+    #|static void launched(GDesktopAppInfo *app, GPid pid, gpointer data) {
+    #|  int result;
+    #|  do { result = waitpid(pid, &status, 0); } while (result < 0 && errno == EINTR);
+    #|  g_spawn_close_pid(pid);
+    #|  if (result < 0) status = -1;
+    #|}
+    #|int main(int argc, char **argv) {
+    #|  GDesktopAppInfo *app = g_desktop_app_info_new_from_filename(argv[1]);
+    #|  if (!app) { g_printerr("desktop entry rejected\n"); return 1; }
+    #|  GError *error = NULL;
+    #|  gboolean ok = g_desktop_app_info_launch_uris_as_manager(app, NULL, NULL,
+    #|    G_SPAWN_DO_NOT_REAP_CHILD, NULL, NULL, launched, NULL, &error);
+    #|  if (!ok) { g_printerr("%s\n", error->message); g_error_free(error); }
+    #|  g_object_unref(app);
+    #|  return ok && status >= 0 && WIFEXITED(status) ? WEXITSTATUS(status) : 1;
+    #|}
+    #|
+  @fs.write_text(launch_c, launch_source)
+  let glib = (temporary / "launch").to_string()
+  let pkg_flags_raw = run_cmd("pkg-config", [
+    "--cflags", "--libs", "gio-unix-2.0",
+  ])
+  let cc_args : Array[String] = [launch_c, "-o", glib]
+  for token in pkg_flags_raw.split(" ") {
+    let s = token.trim().to_owned()
+    if s != "" {
+      cc_args.push(s)
+    }
+  }
+  ignore(run_cmd("cc", cc_args))
+
+  // GLib supports the full desktop-entry escaping grammar.
+  let args = [
+    "", "two words", "%f", "100%", "a\\b", "a\"b", "$HOME`id`", "line\nbreak\t\rend",
+    "key=value", "你好",
+  ]
+  let fixture_args : Array[String] = [app]
+  for a in args {
+    fixture_args.push(a)
+  }
+  ignore(run_cmd(fixture, fixture_args, extra_env=base_env))
+  ignore(run_cmd(glib, [entry]))
+  assert_json_string_array_eq(
+    @json.parse(@fs.read_text(result_file)),
+    fixture_args,
+  )
+  @fs.remove(result_file)
+  println("GLib: percent executable path and literal arguments passed")
+
+  // Older systemd generators mishandle backslash escapes (including dollars
+  // and backticks). Keep this regression focused on percent paths and arguments.
+  let systemd_args = [
+    "", "two words", "%f", "100%", "a\"b", "line\nbreak\t\rend", "key=value", "你好",
+  ]
+  let systemd_fixture_args : Array[String] = [app]
+  for a in systemd_args {
+    systemd_fixture_args.push(a)
+  }
+  ignore(run_cmd(fixture, systemd_fixture_args, extra_env=base_env))
+  let generated = temporary / "generated"
+  @fs.mkdir(generated.to_string(), recursive=true)
+  let gen_str = generated.to_string()
+  let gen_env : Map[String, String] = Map([
+    ("HOME", home.to_string()),
+    ("XDG_CONFIG_HOME", (home / ".config").to_string()),
+    ("XDG_CONFIG_DIRS", home.to_string()),
+  ])
+  ignore(
+    run_cmd(
+      "/usr/lib/systemd/user-generators/systemd-xdg-autostart-generator",
+      [gen_str, gen_str, gen_str],
+      extra_env=gen_env,
+    ),
+  )
+  ignore(
+    run_cmd("systemctl", [
+      "--user",
+      "--runtime",
+      "link",
+      (generated / unit).to_string(),
+    ]),
+  )
+  linked = true
+  ignore(run_cmd("systemctl", ["--user", "start", "--wait", unit]))
+  assert_json_string_array_eq(
+    @json.parse(@fs.read_text(result_file)),
+    systemd_fixture_args,
+  )
+  println(
+    "systemd: generated service launched the percent executable with exact arguments",
+  )
+}

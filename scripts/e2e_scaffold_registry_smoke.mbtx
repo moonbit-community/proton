@@ -1,0 +1,390 @@
+----
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/encoding/base64",
+  "moonbitlang/core/env",
+  "moonbitlang/core/path",
+}
+----
+
+///|
+async fn find_repo_root() -> @path.Path {
+  let mut dir = @path.Path(@env.current_dir().unwrap()).resolve()
+  while true {
+    if @fs.exists((dir / "moon.work").to_string()) &&
+      @fs.exists((dir / "cli/moon.mod").to_string()) {
+      return dir
+    }
+    let parent = dir.dirname()
+    if parent == dir {
+      break
+    }
+    dir = parent
+  }
+  fail("Could not locate Proton repository root from current directory")
+}
+
+///|
+fn extract_version(manifest : String) -> String? {
+  for line in manifest.split("\n") {
+    let trimmed = line.trim(chars=" \t\r")
+    if trimmed.strip_prefix("version") is Some(rest) {
+      let rest = rest.trim_start(chars=" \t")
+      if rest.strip_prefix("=") is Some(after_eq) {
+        let after_eq = after_eq.trim(chars=" \t")
+        if after_eq.strip_prefix("\"") is Some(inner) &&
+          inner.strip_suffix("\"") is Some(ver) {
+          return Some(ver.to_owned())
+        }
+      }
+    }
+  }
+  None
+}
+
+///|
+async fn module_version(
+  repo_root : @path.Path,
+  relative_path : String,
+) -> String {
+  if @env.get_env_var("PROTON_REGISTRY_VERSION") is Some(ver) && ver != "" {
+    return ver
+  }
+  let source = @fs.read_text((repo_root / relative_path).to_string())
+  guard extract_version(source) is Some(ver) else {
+    fail("\{relative_path} is missing its module version")
+  }
+  ver
+}
+
+///|
+async fn make_temp_dir(prefix : String) -> @path.Path {
+  match @env.get_env_var("RUNNER_TEMP") {
+    Some(base) if base != "" => {
+      let dir = @path.Path(base) / "\{prefix}\{@env.now()}"
+      @fs.mkdir(dir.to_string(), recursive=true, allow_existing=true)
+      dir
+    }
+    _ => @path.Path(@fs.tmpdir(prefix~))
+  }
+}
+
+///|
+fn build_smoke_env() -> Map[String, String] {
+  let env = @env.get_env_vars()
+  env["PROTON_NO_UPDATE_CHECK"] = "1"
+  for
+    name in [
+      "PROTON_RUNTIME_ROOT", "PROTON_RUNTIME_STORE", "PROTON_SUBPROCESS_PATH", "PROTON_CEF_SETUP_BOOTSTRAP",
+    ] {
+    env.remove(name)
+  }
+  env
+}
+
+///|
+async fn run_cmd(
+  command : String,
+  args : Array[String],
+  cwd : @path.Path,
+  smoke_env : Map[String, String],
+  capture~ : Bool = false,
+  timeout_ms~ : Int32 = 300000,
+) -> String {
+  let joined = args.join(" ")
+  println("+ \{command} \{joined}")
+  let result = @async.with_timeout(timeout_ms, () => {
+    @process.run(
+      command,
+      args,
+      cwd=cwd.to_string(),
+      extra_env=smoke_env,
+      inherit_env=false,
+      stdout=if capture { Collect } else { Inherit },
+      stderr=if capture { Collect } else { Inherit },
+    )
+  })
+  if result.exit_code != 0 {
+    fail("\{command} exited with status \{result.exit_code}")
+  }
+  if capture {
+    result.stdout_text() + result.stderr_text()
+  } else {
+    ""
+  }
+}
+
+///|
+async fn verify_registry_cdp(
+  repo_root : @path.Path,
+  temp_root : @path.Path,
+  smoke_env : Map[String, String],
+) -> Unit {
+  let consumer = temp_root / "cdp-consumer"
+  @fs.mkdir(consumer.to_string(), recursive=true)
+  let cdp_ver = module_version(repo_root, "cdp/moon.mod")
+  @fs.write_text(
+    (consumer / "moon.mod").to_string(),
+    "name = \"registry/cdp_smoke\"\nversion = \"0.0.0\"\nimport { \"moonbit-community/proton_cdp@\{cdp_ver}\" }\npreferred_target = \"native\"\n",
+  )
+  @fs.write_text(
+    (consumer / "moon.pkg").to_string(),
+    "import {\n  \"moonbitlang/core/async\",\n  \"moonbitlang/core/env\",\n  \"moonbit-community/proton_cdp/client\",\n  \"moonbit-community/proton_cdp/page\",\n}\nsupported_targets = \"+native\"\npkgtype(kind: \"executable\")\noptions(\"allow-experimental-packages\": true)\n",
+  )
+  let main_mbt =
+    #|///|
+    #|async fn main {
+    #|  @async.with_task_group(tasks => {
+    #|    let target = @client.parse_cdp_target(@env.args()[1])
+    #|    let page = @page.Page::connect(tasks, target)
+    #|    assert_eq(page.evaluate("1 + 1"), Json(2))
+    #|    println("Registry CDP evaluation passed")
+    #|    let browser = @client.connect_cdp_browser_target_with_timeout(tasks, target)
+    #|    ignore(@client.cdp_response_result_json(browser.send_schema_command("Browser.close")))
+    #|  })
+    #|}
+    #|
+  @fs.write_text((consumer / "main.mbt").to_string(), main_mbt)
+  ignore(run_cmd("moon", ["update"], consumer, smoke_env))
+  ignore(run_cmd("moon", ["build", "--target", "native"], consumer, smoke_env))
+
+  // Chrome's network service can still flush its cache after the browser exits.
+  // Keep that profile outside the scaffold and its failure artifact.
+  let profile = make_temp_dir("proton-registry-chrome-")
+  let has_runner_temp = match @env.get_env_var("RUNNER_TEMP") {
+    Some(v) if v != "" => true
+    _ => false
+  }
+  defer (if !has_runner_temp {
+    @fs.remove(profile.to_string(), recursive=true, allow_missing=true)
+  })
+  let chrome = match @env.get_env_var("PROTON_REGISTRY_CHROME") {
+    Some(v) if v != "" => v
+    _ => "google-chrome"
+  }
+  let chrome_log = (consumer / "chrome.log").to_string()
+  @async.with_task_group(group => {
+    let browser = @process.spawn(
+      group,
+      chrome,
+      [
+        "--headless=new",
+        "--remote-debugging-port=0",
+        "--user-data-dir=\{profile.to_string()}",
+        "--no-first-run",
+        "--no-default-browser-check",
+        "about:blank",
+      ],
+      stdin=Empty,
+      stdout=ToFile(chrome_log),
+      stderr=DuplicateStdout,
+      no_wait=true,
+      cancel_handler=@process.hard_cancel(),
+    )
+    defer @async.protect_from_cancel(() => {
+      browser.cancel()
+      ignore(browser.wait() catch { _ => 0 })
+    })
+    let port_file = (profile / "DevToolsActivePort").to_string()
+    let deadline = @async.now() + 60000L
+    while !@fs.exists(port_file) {
+      if browser.try_wait() is Some(code) {
+        fail(
+          "Chrome did not provide a CDP endpoint (exit=\{code}); see \{chrome_log}",
+        )
+      }
+      if @async.now() >= deadline {
+        fail(
+          "Chrome did not provide a CDP endpoint (timeout); see \{chrome_log}",
+        )
+      }
+      @async.sleep(100)
+    }
+    let port_text = @fs.read_text(port_file).trim().to_owned()
+    let lines : Array[String] = []
+    for line in port_text.split("\n") {
+      lines.push(line.trim_end(chars="\r").to_owned())
+    }
+    guard lines.length() >= 2 else {
+      fail("Invalid DevToolsActivePort contents: \{port_text}")
+    }
+    let port = lines[0]
+    let browser_path = lines[1]
+    ignore(
+      run_cmd(
+        "moon",
+        [
+          "run",
+          ".",
+          "--target",
+          "native",
+          "--",
+          "ws://127.0.0.1:\{port}\{browser_path}",
+        ],
+        consumer,
+        smoke_env,
+      ),
+    )
+    let exit_opt = @async.with_timeout_opt(15000, () => browser.wait())
+    match exit_opt {
+      Some(0) => ()
+      Some(code) =>
+        fail(
+          "Chrome failed to exit after Browser.close (exit=\{code}); see \{chrome_log}",
+        )
+      None =>
+        fail(
+          "Chrome failed to exit after Browser.close (timeout); see \{chrome_log}",
+        )
+    }
+  })
+}
+
+///|
+fn main {
+  let repo_root = find_repo_root()
+  let cli = match @env.get_env_var("PROTON_REGISTRY_CLI") {
+    Some(v) if v != "" => v
+    _ => "proton_cli"
+  }
+  let temp_root = make_temp_dir("proton-scaffold-registry-")
+  let project_dir = temp_root / "todo"
+  let smoke_env = build_smoke_env()
+
+  let run_smoke = async fn() -> Unit {
+    // Verify installed CLI version
+    let expected = module_version(repo_root, "cli/moon.mod")
+    let output = run_cmd(cli, ["--version"], temp_root, smoke_env, capture=true)
+      .trim()
+      .to_owned()
+    let parts : Array[String] = []
+    for part in output.split(" ") {
+      let s = part.trim().to_owned()
+      if s != "" {
+        parts.push(s)
+      }
+    }
+    guard parts.length() == 2 && parts[0] == "proton_cli" else {
+      fail("could not parse installed CLI version: \{output}")
+    }
+    if parts[1] != expected {
+      fail(
+        "registry smoke requires proton_cli \{expected}, installed \{parts[1]}",
+      )
+    }
+
+    if @async.platform is Linux {
+      ignore(run_cmd("appimagetool", ["--version"], temp_root, smoke_env))
+    }
+
+    ignore(
+      run_cmd(
+        cli,
+        [
+          "-C",
+          temp_root.to_string(),
+          "new",
+          "todo",
+          "--author",
+          "registry_smoke",
+        ],
+        temp_root,
+        smoke_env,
+      ),
+    )
+    ignore(
+      run_cmd(
+        "moon",
+        ["check", "--target", "js,native", "--diagnostic-limit", "80"],
+        project_dir,
+        smoke_env,
+      ),
+    )
+
+    // Upgrade to published release
+    let deps = [
+      ("shared", "contract"),
+      ("frontend", "contract"),
+      ("frontend", "client"),
+      ("frontend", "rabbita"),
+      ("backend", "contract"),
+      ("backend", "proton"),
+    ]
+    for pair in deps {
+      let (directory, dependency) = pair
+      let mod_name = if dependency == "proton" {
+        "proton"
+      } else {
+        "proton_\{dependency}"
+      }
+      let ver = module_version(repo_root, "\{dependency}/moon.mod")
+      ignore(
+        run_cmd(
+          "moon",
+          [
+            "-C",
+            directory,
+            "add",
+            "--upgrade",
+            "moonbit-community/\{mod_name}@\{ver}",
+            "--no-update",
+          ],
+          project_dir,
+          smoke_env,
+        ),
+      )
+    }
+
+    ignore(
+      run_cmd(
+        cli,
+        ["-C", project_dir.to_string(), "build"],
+        temp_root,
+        smoke_env,
+        timeout_ms=900000,
+      ),
+    )
+    ignore(
+      run_cmd(
+        "moon",
+        ["check", "--target", "js,native", "--diagnostic-limit", "80"],
+        project_dir,
+        smoke_env,
+      ),
+    )
+
+    let format = if @async.platform is Linux { "appimage" } else { "app" }
+    let package_args : Array[String] = [
+      "-C",
+      project_dir.to_string(),
+      "package",
+      "--release",
+      "--format",
+      format,
+    ]
+    if @async.platform is Linux {
+      // The scaffold has no default icon; AppImage packaging requires a PNG.
+      let icon = (project_dir / "registry-smoke.png").to_string()
+      let png_bytes = @base64.decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=",
+      )
+      @fs.write_binary(icon, png_bytes)
+      package_args.push("--icon")
+      package_args.push(icon)
+    }
+    let dry_run_args = package_args.copy()
+    dry_run_args.push("--dry-run")
+    ignore(run_cmd(cli, dry_run_args, temp_root, smoke_env, timeout_ms=900000))
+    ignore(run_cmd(cli, package_args, temp_root, smoke_env, timeout_ms=900000))
+    verify_registry_cdp(repo_root, temp_root, smoke_env)
+  }
+
+  errdefer eprintln(
+    "Registry scaffold artifacts retained at \{temp_root.to_string()}",
+  )
+  run_smoke()
+  @fs.remove(temp_root.to_string(), recursive=true, allow_missing=true)
+  println("Registry scaffold smoke passed.")
+}

@@ -1,0 +1,486 @@
+----
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/core/path",
+}
+----
+
+///|
+struct ResourceEntry {
+  ids : Array[UInt32]
+  bytes : Bytes
+}
+
+///|
+impl Eq for ResourceEntry with fn equal(self, other) {
+  self.ids == other.ids && self.bytes == other.bytes
+}
+
+///|
+// A small, valid BMP-backed ICO with two resolutions. No image tools needed.
+fn icon_bytes(red : Byte) -> Bytes {
+  let sizes = [16, 32]
+  let dir_len = 6 + 16 * sizes.length()
+  let dir = FixedArray::make(dir_len, b'\x00')
+  let write_u16_le = fn(buf : FixedArray[Byte], off : Int32, v : Int32) {
+    buf[off] = (v & 0xff).to_byte()
+    buf[off + 1] = ((v >> 8) & 0xff).to_byte()
+  }
+  let write_u32_le = fn(buf : FixedArray[Byte], off : Int32, v : Int32) {
+    buf[off] = (v & 0xff).to_byte()
+    buf[off + 1] = ((v >> 8) & 0xff).to_byte()
+    buf[off + 2] = ((v >> 16) & 0xff).to_byte()
+    buf[off + 3] = ((v >> 24) & 0xff).to_byte()
+  }
+  write_u16_le(dir, 2, 1)
+  write_u16_le(dir, 4, sizes.length())
+  let mut offset = dir_len
+  let images : Array[FixedArray[Byte]] = []
+  for index, size in sizes {
+    let row_mask_bytes = (size + 31) / 32 * 4
+    let bmp_len = 40 + size * size * 4 + row_mask_bytes * size
+    let bmp = FixedArray::make(bmp_len, b'\x00')
+    write_u32_le(bmp, 0, 40)
+    write_u32_le(bmp, 4, size)
+    write_u32_le(bmp, 8, size * 2)
+    write_u16_le(bmp, 12, 1)
+    write_u16_le(bmp, 14, 32)
+    write_u32_le(bmp, 20, bmp_len - 40)
+    let mut pixel = 40
+    while pixel < 40 + size * size * 4 {
+      bmp[pixel + 2] = red
+      bmp[pixel + 3] = b'\xff'
+      pixel += 4
+    }
+    let entry = 6 + index * 16
+    dir[entry] = size.to_byte()
+    dir[entry + 1] = size.to_byte()
+    write_u16_le(dir, entry + 4, 1)
+    write_u16_le(dir, entry + 6, 32)
+    write_u32_le(dir, entry + 8, bmp_len)
+    write_u32_le(dir, entry + 12, offset)
+    offset += bmp_len
+    images.push(bmp)
+  }
+  let total = FixedArray::make(offset, b'\x00')
+  for i in 0..<dir_len {
+    total[i] = dir[i]
+  }
+  let mut pos = dir_len
+  for img in images {
+    for i in 0..<img.length() {
+      total[pos + i] = img[i]
+    }
+    pos += img.length()
+  }
+  Bytes::from_array(total)
+}
+
+///|
+fn read_u16_le(bytes : Bytes, offset : Int32) -> UInt32 {
+  bytes[offset].to_uint() | (bytes[offset + 1].to_uint() << 8)
+}
+
+///|
+fn read_u32_le(bytes : Bytes, offset : Int32) -> UInt32 {
+  bytes[offset].to_uint() |
+  (bytes[offset + 1].to_uint() << 8) |
+  (bytes[offset + 2].to_uint() << 16) |
+  (bytes[offset + 3].to_uint() << 24)
+}
+
+///|
+async fn find_repo_root() -> @path.Path {
+  let mut dir = @path.Path(@env.current_dir().unwrap()).resolve()
+  while true {
+    if @fs.exists((dir / "moon.work").to_string()) &&
+      @fs.exists((dir / "proton/moon.mod").to_string()) {
+      return dir
+    }
+    let parent = dir.dirname()
+    if parent == dir {
+      break
+    }
+    dir = parent
+  }
+  fail("Could not locate Proton repository root from current directory")
+}
+
+///|
+fn extract_version(manifest : String) -> String? {
+  for line in manifest.split("\n") {
+    let trimmed = line.trim(chars=" \t\r")
+    if trimmed.strip_prefix("version") is Some(rest) {
+      let rest = rest.trim_start(chars=" \t")
+      if rest.strip_prefix("=") is Some(after_eq) {
+        let after_eq = after_eq.trim(chars=" \t")
+        if after_eq.strip_prefix("\"") is Some(inner) &&
+          inner.strip_suffix("\"") is Some(ver) {
+          return Some(ver.to_owned())
+        }
+      }
+    }
+  }
+  None
+}
+
+///|
+fn extract_work_members(text : String) -> Array[String] {
+  let members : Array[String] = []
+  let len = text.length()
+  let mut i = 0
+  while i < len {
+    if text.code_unit_at(i) == '"' {
+      let start = i + 1
+      let mut end = start
+      while end < len && text.code_unit_at(end) != '"' {
+        end += 1
+      }
+      if end < len {
+        let value = text[start:end].to_owned()
+        if value.has_prefix("./") {
+          members.push(value)
+        }
+        i = end + 1
+        continue
+      }
+    }
+    i += 1
+  }
+  members
+}
+
+///|
+fn homedir() -> String raise {
+  match (@env.get_env_var("USERPROFILE"), @env.get_env_var("HOME")) {
+    (Some(p), _) if p != "" => p
+    (_, Some(h)) if h != "" => h
+    _ => fail("Cannot determine home directory")
+  }
+}
+
+///|
+// Read resource payloads independently of Proton's writer. This deliberately
+// handles only the standard PE resource layout produced by the test build.
+async fn pe_resources(executable : String) -> Array[ResourceEntry] {
+  let bytes = @fs.read_binary(executable)
+  let pe = read_u32_le(bytes, 0x3c).reinterpret_as_int()
+  guard bytes[pe] == b'P' &&
+    bytes[pe + 1] == b'E' &&
+    bytes[pe + 2] == b'\x00' &&
+    bytes[pe + 3] == b'\x00' else {
+    fail("Invalid PE header in \{executable}")
+  }
+  let optional = pe + 24
+  let subsystem = read_u16_le(bytes, optional + 68)
+  if subsystem != 2U {
+    fail("\{executable} must use the Windows GUI subsystem, got \{subsystem}")
+  }
+  let magic = read_u16_le(bytes, optional)
+  if magic != 0x20bU && magic != 0x10bU {
+    fail("Unexpected PE optional header magic: \{magic}")
+  }
+  let directories = optional + (if magic == 0x20bU { 112 } else { 96 })
+  let resource_rva = read_u32_le(bytes, directories + 16)
+  if resource_rva == 0U {
+    return []
+  }
+  let sections = optional + read_u16_le(bytes, pe + 20).reinterpret_as_int()
+  let section_count = read_u16_le(bytes, pe + 6).reinterpret_as_int()
+  let rva_to_offset = fn(rva : UInt32) -> Int32 raise {
+    for i in 0..<section_count {
+      let section = sections + i * 40
+      let address = read_u32_le(bytes, section + 12)
+      let size = read_u32_le(bytes, section + 16)
+      if rva >= address && rva < address + size {
+        let raw_ptr = read_u32_le(bytes, section + 20)
+        return (raw_ptr + (rva - address)).reinterpret_as_int()
+      }
+    }
+    fail("Unmapped resource RVA \{rva}")
+  }
+  let base = rva_to_offset(resource_rva)
+  let entries : Array[ResourceEntry] = []
+  fn walk(relative : Int32, ids : Array[UInt32]) -> Unit raise {
+    if ids.length() > 3 {
+      fail("Resource directory depth exceeded 3")
+    }
+    let directory = base + relative
+    let count = (read_u16_le(bytes, directory + 12) +
+    read_u16_le(bytes, directory + 14)).reinterpret_as_int()
+    for i in 0..<count {
+      let entry = directory + 16 + i * 8
+      let id = read_u32_le(bytes, entry)
+      let target = read_u32_le(bytes, entry + 4)
+      let next_ids = ids.copy()
+      next_ids.push(id)
+      if (target & 0x80000000U) != 0U {
+        walk((target & 0x7fffffffU).reinterpret_as_int(), next_ids)
+      } else {
+        let data = base + target.reinterpret_as_int()
+        let start = rva_to_offset(read_u32_le(bytes, data))
+        let size = read_u32_le(bytes, data + 4).reinterpret_as_int()
+        entries.push({
+          ids: next_ids,
+          bytes: bytes[start:start + size].to_owned(),
+        })
+      }
+    }
+  }
+  walk(0, [])
+  entries
+}
+
+///|
+async fn icon_resources(executable : String) -> Array[ResourceEntry] {
+  pe_resources(executable).filter(fn(entry) {
+    entry.ids.length() > 0 && (entry.ids[0] == 3U || entry.ids[0] == 14U)
+  })
+}
+
+///|
+fn main {
+  guard @async.platform is Windows else {
+    fail("Run the Windows icon smoke on Windows")
+  }
+  let repo = find_repo_root()
+  let root = @path.Path(@fs.tmpdir(prefix="proton icon smoke 测试 "))
+  defer @fs.remove(root.to_string(), recursive=true, allow_missing=true)
+  let app = root / "app"
+  guard extract_version(@fs.read_text((repo / "proton/moon.mod").to_string()))
+    is Some(version) else {
+    fail("proton/moon.mod is missing version")
+  }
+  let home = homedir()
+  let subprocess = match @env.get_env_var("PROTON_SUBPROCESS_PATH") {
+    Some(p) if p != "" => p
+    _ =>
+      (@path.Path(home) /
+      ".proton/subprocesses/win32-x64" /
+      version /
+      "cef_process.exe").to_string()
+  }
+  let test_home = root / "home"
+  let moon_home = match @env.get_env_var("MOON_HOME") {
+    Some(p) if p != "" => p
+    _ => (@path.Path(home) / ".moon").to_string()
+  }
+  let runtime_store = match @env.get_env_var("PROTON_RUNTIME_STORE") {
+    Some(p) if p != "" => p
+    _ => (@path.Path(home) / ".proton/store").to_string()
+  }
+  let smoke_env : Map[String, String] = Map([
+    ("PROTON_NO_UPDATE_CHECK", "1"),
+    ("USERPROFILE", test_home.to_string()),
+    ("HOME", test_home.to_string()),
+    ("MOON_HOME", moon_home),
+    ("PROTON_RUNTIME_STORE", runtime_store),
+  ])
+
+  let run_cmd = async fn(
+    command : String,
+    args : Array[String],
+    cwd : @path.Path,
+  ) -> (String, String) {
+    let result = @process.run(
+      command,
+      args,
+      cwd=cwd.to_string(),
+      extra_env=smoke_env,
+      stdout=Collect,
+      stderr=Collect,
+      no_console_window=true,
+    )
+    let stdout = result.stdout_text()
+    let stderr = result.stderr_text()
+    if result.exit_code != 0 {
+      let joined = args.join(" ")
+      fail(
+        "\{command} \{joined} failed (\{result.exit_code}):\n\{stdout}\n\{stderr}",
+      )
+    }
+    (stdout, stderr)
+  }
+
+  let cli = async fn(extra : Array[String]) -> (String, String) {
+    let args : Array[String] = [
+      "-C",
+      (repo / "cli").to_string(),
+      "run",
+      ".",
+      "--target",
+      "wasm",
+      "--",
+      "-C",
+      app.to_string(),
+    ]
+    for a in extra {
+      args.push(a)
+    }
+    run_cmd("moon", args, repo)
+  }
+
+  // Use the setup/CI subprocess in a private fixture store, without modifying the
+  // developer's immutable subprocess installation or depending on one in CI.
+  let subprocess_root = test_home / ".proton/subprocesses/win32-x64" / version
+  @fs.mkdir(subprocess_root.to_string(), recursive=true, allow_existing=true)
+  @fs.write_binary(
+    (subprocess_root / "cef_process.exe").to_string(),
+    @fs.read_binary(subprocess),
+  )
+  @fs.mkdir(app.to_string(), recursive=true, allow_existing=true)
+
+  let work_members = extract_work_members(
+    @fs.read_text((repo / "moon.work").to_string()),
+  )
+  let resolved_members : Array[Json] = work_members.map(m => {
+    let resolved = (repo / m)
+      .resolve()
+      .to_string()
+      .replace_all(old="\\", new="/")
+    Json::string(resolved)
+  })
+  resolved_members.push(Json::string("./app"))
+  @fs.write_text(
+    (root / "moon.work").to_string(),
+    "members = \{Json::array(resolved_members).stringify()}\n",
+  )
+  @fs.write_text(
+    (app / "moon.mod").to_string(),
+    "name = \"proton_icon_smoke\"\nimport { \"moonbit-community/proton@\{version}\" }\npreferred_target = \"native\"\n",
+  )
+  // Existing non-icon resources must survive icon replacement and removal.
+  @fs.write_text(
+    (app / "app.manifest").to_string(),
+    "<assembly xmlns=\"urn:schemas-microsoft-com:asm.v1\" manifestVersion=\"1.0\"><assemblyIdentity version=\"1.0.0.0\" name=\"Proton.IconSmoke\" type=\"win32\"/></assembly>",
+  )
+  @fs.write_text(
+    (app / "fixture.rc").to_string(),
+    "1 24 \"app.manifest\"\n42 RCDATA { 0x1234 }\n",
+  )
+  ignore(
+    run_cmd("rc.exe", ["/nologo", "/fo", "fixture.res", "fixture.rc"], app),
+  )
+  let fixture_res_slash = (app / "fixture.res")
+    .to_string()
+    .replace_all(old="\\", new="/")
+  let fixture_link = Json::string("\"\{fixture_res_slash}\"").stringify()
+  @fs.write_text(
+    (app / "moon.pkg").to_string(),
+    "import { \"moonbit-community/proton\" }\npkgtype(kind: \"executable\")\nsupported_targets = \"native\"\noptions(link: { \"native\": { \"cc-link-flags\": \{fixture_link} } })\n",
+  )
+  @fs.write_text(
+    (app / "main.mbt").to_string(),
+    "///|\nfn main {\n  println(\"proton-smoke-stdout \" + @proton.resource_dir())\n  eprintln(\"proton-smoke-stderr\")\n}\n",
+  )
+  let write_config = async fn(icons : Array[String]) -> Unit {
+    let config : Json = {
+      "identifier": "dev.proton.icon-smoke",
+      "backend": { "path": ".", "package": "." },
+      "package": {
+        "product_name": "Icon Smoke",
+        "version": "1.0.0",
+        "icons": Json::array(icons.map(fn(s) { Json::string(s) })),
+        "formats": ["app"],
+        "output": "dist",
+      },
+    }
+    @fs.write_text(
+      (app / "proton.project.json").to_string(),
+      config.stringify(),
+    )
+  }
+  let icon = (app / "application icon.ico").to_string()
+  @fs.write_binary(icon, icon_bytes(b'\xff'))
+  write_config(["application icon.ico"])
+  println(
+    "Building an application through the Wasm CLI with a multi-size ICO...",
+  )
+  ignore(cli(["build"]))
+  let exe = (root /
+  "_build/native/debug/build/proton_icon_smoke/proton_icon_smoke.exe").to_string()
+  let first = icon_resources(exe)
+  let first_rt_icons = first.filter(fn(e) { e.ids[0] == 3U })
+  if first_rt_icons.length() != 2 {
+    fail("Expected 2 RT_ICON entries, found \{first_rt_icons.length()}")
+  }
+  let group_entries = first.filter(fn(e) { e.ids[0] == 14U })
+  guard group_entries.length() > 0 else { fail("Missing RT_GROUP_ICON entry") }
+  if read_u16_le(group_entries[0].bytes, 4) != 2U {
+    fail("Expected RT_GROUP_ICON count == 2")
+  }
+  let other_resources = pe_resources(exe).filter(fn(e) {
+    e.ids[0] != 3U && e.ids[0] != 14U
+  })
+  if !other_resources.iter().any(fn(e) { e.ids[0] == 24U }) {
+    fail("the host should retain its application manifest")
+  }
+  @fs.write_binary(icon, icon_bytes(b'\x80'))
+  println(
+    "Replacing the icon at the same path and checking incremental relinking...",
+  )
+  ignore(cli(["build"]))
+  if icon_resources(exe) == first {
+    fail("Expected replaced icon resources to change")
+  }
+  let other_after_replace = pe_resources(exe).filter(fn(e) {
+    e.ids[0] != 3U && e.ids[0] != 14U
+  })
+  if other_after_replace != other_resources {
+    fail("Non-icon resources changed after icon replacement")
+  }
+  write_config([])
+  ignore(cli(["build"]))
+  if icon_resources(exe).length() != 0 {
+    fail("Expected icon resources to be removed when icons list is empty")
+  }
+  let (dev_stdout, dev_stderr) = cli(["dev"])
+  if !dev_stdout.contains("proton-smoke-stdout ") {
+    fail("Missing proton-smoke-stdout in dev output: \{dev_stdout}")
+  }
+  if !dev_stderr.contains("proton-smoke-stderr") {
+    fail("Missing proton-smoke-stderr in dev stderr: \{dev_stderr}")
+  }
+  println("Packaging with an --icon override through the Wasm CLI...")
+  ignore(cli(["package", "--format", "app", "--icon", icon]))
+  let packaged = (app / "dist/icon-smoke/icon-smoke.exe").to_string()
+  let packaged_icons = icon_resources(packaged).filter(fn(e) { e.ids[0] == 3U })
+  if packaged_icons.length() != 2 {
+    fail("Expected 2 RT_ICON entries in packaged executable")
+  }
+  let subprocess_icons = icon_resources(
+    (app / "dist/icon-smoke/cef_process.exe").to_string(),
+  )
+  if subprocess_icons.length() != 0 {
+    fail("Expected cef_process.exe to have no icon resources")
+  }
+  let (pkg_stdout, _) = run_cmd(packaged, [], app)
+  if !pkg_stdout.contains("proton-smoke-stdout ") {
+    fail("Packaged executable did not print expected stdout: \{pkg_stdout}")
+  }
+  let inspect = (root / "read-icon.ps1").to_string()
+  let inspect_script =
+    #|param([string]$Executable)
+    #|$ErrorActionPreference = 'Stop'
+    #|Add-Type -TypeDefinition @'
+    #|using System;
+    #|using System.Runtime.InteropServices;
+    #|public static class IconProbe {
+    #|  [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    #|  public static extern uint ExtractIconExW(string file, int index, IntPtr large, IntPtr small, uint count);
+    #|}
+    #|'@
+    #|if ([IconProbe]::ExtractIconExW($Executable, -1, [IntPtr]::Zero, [IntPtr]::Zero, 0) -ne 1) { throw 'Windows could not read the application icon' }
+    #|
+  @fs.write_text(inspect, inspect_script)
+  ignore(
+    run_cmd("powershell.exe", ["-NoProfile", "-File", inspect, packaged], root),
+  )
+  println(
+    "PASS: Wasm build/package, incremental replacement/removal, CLI override, subprocess isolation, executable launch and Windows icon extraction.",
+  )
+}

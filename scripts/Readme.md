@@ -2,7 +2,7 @@
 
 Small repository scripts used by generation workflows.
 
-## `test_auto_launch_linux.mjs`
+## `test_auto_launch_linux.mbtx`
 
 Generates an isolated autostart entry through the public MoonBit API, launches it
 through GLib and a systemd-generated user service, and checks the application's
@@ -11,18 +11,18 @@ Python 3, and a running systemd user manager with a session bus. Temporary entri
 and services are removed afterward.
 
 ```sh
-node scripts/test_auto_launch_linux.mjs
+moon run --target native scripts/test_auto_launch_linux.mbtx
 ```
 
-## `embed_asset.mjs`
+## `embed_asset.mbtx`
 
 Embeds a text file into generated MoonBit source.
 
 ```sh
-node ./scripts/embed_asset.mjs <input> <output> <identifier>
+moon run --target native scripts/embed_asset.mbtx -- <input> <output> <identifier>
 ```
 
-## `verify_generated.mjs`
+## `verify_generated.mbtx`
 
 Checks release metadata and that committed generated MoonBit and native bridge
 files match their sources. It builds the standalone `proton_codegen` WASM
@@ -30,7 +30,7 @@ executable, writes fresh outputs to a temp directory, and compares them against
 the repository.
 
 ```sh
-node ./scripts/verify_generated.mjs
+moon run --target native scripts/verify_generated.mbtx
 ```
 
 Run this before publishing `proton` or `proton_ext`, and after changing any of:
@@ -39,7 +39,7 @@ Run this before publishing `proton` or `proton_ext`, and after changing any of:
 - `extensions/fs/assets/*.js`
 - `extensions/path/assets/*.js`
 
-## `verify_release_metadata.mjs`
+## `verify_release_metadata.mbtx`
 
 Checks workspace lockstep versions, internal dependency requirements and the
 CLI's embedded version string. Templates independently reference published
@@ -47,10 +47,10 @@ dependencies; their registry compilation is checked by the release scaffold
 smoke test.
 
 ```sh
-node ./scripts/verify_release_metadata.mjs
+moon run --target native scripts/verify_release_metadata.mbtx
 ```
 
-## `e2e_scaffold_source_smoke.mjs`
+## `e2e_scaffold_source_smoke.mbtx`
 
 Generates both templates using `moonx moonbit-community/moon-new` against a
 local Git snapshot of `templates/`, then checks compilation against this checkout's
@@ -76,10 +76,10 @@ The script installs the pinned Warren version with `moon install`. The
 script configures the shared CEF runtime itself:
 
 ```sh
-node ./scripts/e2e_scaffold_source_smoke.mjs
+moon run --target native scripts/e2e_scaffold_source_smoke.mbtx
 ```
 
-## `e2e_scaffold_registry_smoke.mjs`
+## `e2e_scaffold_registry_smoke.mbtx`
 
 Runs an installed `proton_cli` in a temporary directory and checks the generated
 project against its declared registry dependencies. It then uses
@@ -90,7 +90,7 @@ can also [invoke moon-new directly](../cli/README.md).
 
 ```sh
 moon install moonbit-community/proton_cli
-node ./scripts/e2e_scaffold_registry_smoke.mjs
+moon run --target native scripts/e2e_scaffold_registry_smoke.mbtx
 ```
 
 Set `PROTON_REGISTRY_CLI` only when the registry-installed executable has a
@@ -115,7 +115,7 @@ Actions keeps Chrome's profile in a separate directory under `RUNNER_TEMP`
 until job teardown. On failure the scaffold artifact includes `chrome.log`
 when Chrome was launched and excludes the profile.
 
-## `macos_package_smoke.mjs`
+## `macos_package_smoke.mbtx`
 
 Runs the development-mode macOS packaging regression with an explicit ad-hoc
 identity. It builds and packages `47_dev_extension_js`, verifies every nested
@@ -128,7 +128,7 @@ Set up the darwin runtime and Warren first, then run:
 ```sh
 moon -C cli run . -- -C .. setup
 moon install moonbit-community/warren@0.4.5
-node ./scripts/macos_package_smoke.mjs
+moon run --target native scripts/macos_package_smoke.mbtx
 ```
 
 This is a local development check. It does not replace Developer ID signing,

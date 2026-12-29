@@ -1,0 +1,2013 @@
+----
+import {
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/crypto/sha256",
+  "moonbitlang/core/encoding/hex",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/core/path",
+}
+----
+
+///|
+struct SourceSummary {
+  protocol : String
+  path : String
+  sha256 : String
+  byte_count : Int32
+  domain_count : Int32
+  command_count : Int32
+  event_count : Int32
+  type_count : Int32
+}
+
+///|
+struct ExpectedSource {
+  domains : Int32
+  commands : Int32
+  events : Int32
+  types : Int32
+}
+
+///|
+struct DomainSummary {
+  protocol : String
+  domain : String
+  command_count : Int32
+  event_count : Int32
+  type_count : Int32
+  experimental : Bool
+  deprecated : Bool
+}
+
+///|
+struct FieldDetail {
+  name : String
+  kind : String
+  optional : Bool
+  experimental : Bool
+  deprecated : Bool
+}
+
+///|
+struct RawSchemaField {
+  domain : String
+  name : String
+  field_type : String?
+  ref_name : String?
+  items : Json?
+  optional : Bool
+  experimental : Bool
+  deprecated : Bool
+  anonymous_item_name : String?
+}
+
+///|
+struct CommandEntry {
+  protocol : String
+  domain : String
+  name : String
+  cdp_method : String
+  parameter_count : Int32
+  return_count : Int32
+  parameters : Array[String]
+  returns : Array[String]
+  parameter_details : Array[FieldDetail]
+  return_details : Array[FieldDetail]
+  raw_parameters : Array[RawSchemaField]
+  raw_returns : Array[RawSchemaField]
+  experimental : Bool
+  deprecated : Bool
+}
+
+///|
+struct EventEntry {
+  protocol : String
+  domain : String
+  name : String
+  cdp_method : String
+  parameter_count : Int32
+  parameters : Array[String]
+  parameter_details : Array[FieldDetail]
+  raw_parameters : Array[RawSchemaField]
+  experimental : Bool
+  deprecated : Bool
+}
+
+///|
+struct TypeEntry {
+  protocol : String
+  domain : String
+  name : String
+  kind : String
+  property_count : Int32
+  enum_count : Int32
+  properties : Array[String]
+  property_details : Array[FieldDetail]
+  raw_properties : Array[RawSchemaField]
+  raw_type : String?
+  raw_ref : String?
+  raw_items : Json?
+  enum_values : Array[String]
+  experimental : Bool
+  deprecated : Bool
+}
+
+///|
+struct TypeDefInfo {
+  domain : String
+  id : String
+}
+
+///|
+async fn find_cdp_root() -> @path.Path {
+  let mut dir = @path.Path(@env.current_dir().unwrap()).resolve()
+  while true {
+    if @fs.exists((dir / "src/protocol/data/browser_protocol.json").to_string()) {
+      return dir
+    }
+    if @fs.exists(
+        (dir / "cdp/src/protocol/data/browser_protocol.json").to_string(),
+      ) {
+      return dir / "cdp"
+    }
+    let parent = dir.dirname()
+    if parent == dir {
+      break
+    }
+    dir = parent
+  }
+  fail("Could not locate cdp directory from current directory")
+}
+
+///|
+fn q(value : String) -> String {
+  Json::string(value).stringify()
+}
+
+///|
+fn bool_str(value : Bool) -> String {
+  if value {
+    "true"
+  } else {
+    "false"
+  }
+}
+
+///|
+fn locale_compare(a : String, b : String) -> Int32 {
+  let al = a.to_lower()
+  let bl = b.to_lower()
+  let len = if al.length() < bl.length() { al.length() } else { bl.length() }
+  for i in 0..<len {
+    let ca = al.code_unit_at(i).to_int()
+    let cb = bl.code_unit_at(i).to_int()
+    if ca != cb {
+      return ca.compare(cb)
+    }
+  }
+  if al.length() != bl.length() {
+    return al.length().compare(bl.length())
+  }
+  // en-US localeCompare places lowercase before uppercase when case-insensitive equal.
+  for i in 0..<len {
+    let ca = a.code_unit_at(i).to_int()
+    let cb = b.code_unit_at(i).to_int()
+    if ca != cb {
+      let a_lower = ca >= 'a'.to_int() && ca <= 'z'.to_int()
+      let b_lower = cb >= 'a'.to_int() && cb <= 'z'.to_int()
+      if a_lower && !b_lower {
+        return -1
+      }
+      if !a_lower && b_lower {
+        return 1
+      }
+      return ca.compare(cb)
+    }
+  }
+  0
+}
+
+///|
+fn json_bool(obj : Map[String, Json], key : String) -> Bool {
+  match obj.get(key) {
+    Some(True) => true
+    _ => false
+  }
+}
+
+///|
+fn json_string_opt(obj : Map[String, Json], key : String) -> String? {
+  match obj.get(key) {
+    Some(String(s)) => Some(s)
+    _ => None
+  }
+}
+
+///|
+fn json_array_opt(obj : Map[String, Json], key : String) -> Array[Json] {
+  match obj.get(key) {
+    Some(Array(arr)) => arr
+    _ => []
+  }
+}
+
+///|
+fn json_value_kind(value : Json?) -> String {
+  match value {
+    Some(Object(obj)) => {
+      if obj.get("$ref") is Some(String(r)) {
+        return r
+      }
+      if obj.get("type") is Some(String(t)) {
+        if t == "array" {
+          return "array<\{json_value_kind(obj.get("items"))}>"
+        }
+        return t
+      }
+      "any"
+    }
+    _ => "any"
+  }
+}
+
+///|
+fn raw_field_value_kind(field : RawSchemaField) -> String {
+  if field.ref_name is Some(r) {
+    return r
+  }
+  if field.field_type is Some(t) {
+    if t == "array" {
+      return "array<\{json_value_kind(field.items)}>"
+    }
+    return t
+  }
+  "any"
+}
+
+///|
+fn type_kind(obj : Map[String, Json]) -> String {
+  if obj.get("type") is Some(String(t)) {
+    return t
+  }
+  if obj.get("$ref") is Some(String(_)) {
+    return "ref"
+  }
+  "any"
+}
+
+///|
+fn parse_raw_fields(
+  domain : String,
+  owner : Map[String, Json],
+  key : String,
+) -> Array[RawSchemaField] {
+  let result : Array[RawSchemaField] = []
+  for item in json_array_opt(owner, key) {
+    guard item is Object(obj) else { continue }
+    let name = json_string_opt(obj, "name").unwrap_or("")
+    result.push({
+      domain,
+      name,
+      field_type: json_string_opt(obj, "type"),
+      ref_name: json_string_opt(obj, "$ref"),
+      items: obj.get("items"),
+      optional: json_bool(obj, "optional"),
+      experimental: json_bool(obj, "experimental"),
+      deprecated: json_bool(obj, "deprecated"),
+      anonymous_item_name: None,
+    })
+  }
+  result
+}
+
+///|
+fn field_summaries(fields : Array[RawSchemaField]) -> Array[String] {
+  fields.map(fn(field) {
+    let opt = if field.optional { "?" } else { "" }
+    "\{field.name}\{opt}:\{raw_field_value_kind(field)}"
+  })
+}
+
+///|
+fn field_details(
+  fields : Array[RawSchemaField],
+  inherited_experimental : Bool,
+  inherited_deprecated : Bool,
+) -> Array[FieldDetail] {
+  fields.map(fn(field) {
+    {
+      name: field.name,
+      kind: raw_field_value_kind(field),
+      optional: field.optional,
+      experimental: inherited_experimental || field.experimental,
+      deprecated: inherited_deprecated || field.deprecated,
+    }
+  })
+}
+
+///|
+fn string_array(values : Array[String]) -> String {
+  let inner = values.map(q).join(", ")
+  "[\{inner}]"
+}
+
+///|
+fn field_details_array(values : Array[FieldDetail]) -> String {
+  let items = values.map(fn(field) {
+    "{ name: \{q(field.name)}, kind: \{q(field.kind)}, optional: \{bool_str(field.optional)}, experimental: \{bool_str(field.experimental)}, deprecated: \{bool_str(field.deprecated)} }"
+  })
+  let inner = items.join(", ")
+  "[\{inner}]"
+}
+
+///|
+fn push_doc(out : Array[String], lines : Array[String]) -> Unit {
+  for line in lines {
+    if line == "" {
+      out.push("///")
+    } else {
+      out.push("/// \{line}")
+    }
+  }
+}
+
+///|
+fn is_lower_or_digit(c : Int32) -> Bool {
+  (c >= 'a'.to_int() && c <= 'z'.to_int()) ||
+  (c >= '0'.to_int() && c <= '9'.to_int())
+}
+
+///|
+fn is_upper(c : Int32) -> Bool {
+  c >= 'A'.to_int() && c <= 'Z'.to_int()
+}
+
+///|
+fn is_alnum(c : Int32) -> Bool {
+  is_lower_or_digit(c) || is_upper(c)
+}
+
+///|
+fn words(value : String) -> Array[String] {
+  let separated = StringBuilder()
+  let len = value.length()
+  for i in 0..<len {
+    let ch = value.code_unit_at(i).to_int()
+    if i > 0 &&
+      is_upper(ch) &&
+      is_lower_or_digit(value.code_unit_at(i - 1).to_int()) {
+      separated.write_char('_')
+    }
+    if is_alnum(ch) {
+      separated.write_char(ch.unsafe_to_char())
+    } else {
+      separated.write_char('_')
+    }
+  }
+  let result : Array[String] = []
+  for part in separated.to_string().split("_") {
+    let s = part.to_owned()
+    if s != "" {
+      result.push(s)
+    }
+  }
+  result
+}
+
+///|
+fn pascal(value : String) -> String {
+  let buf = StringBuilder()
+  for word in words(value) {
+    let first = word.code_unit_at(0).to_int()
+    if first >= 'a'.to_int() && first <= 'z'.to_int() {
+      buf.write_char((first - 32).unsafe_to_char())
+    } else {
+      buf.write_char(first.unsafe_to_char())
+    }
+    if word.length() > 1 {
+      buf.write_string(word[1:].to_owned())
+    }
+  }
+  buf.to_string()
+}
+
+///|
+fn is_reserved(name : String) -> Bool {
+  match name {
+    "as"
+    | "async"
+    | "break"
+    | "catch"
+    | "continue"
+    | "else"
+    | "enum"
+    | "false"
+    | "fn"
+    | "for"
+    | "if"
+    | "in"
+    | "is"
+    | "let"
+    | "loop"
+    | "match"
+    | "mut"
+    | "method"
+    | "override"
+    | "priv"
+    | "pub"
+    | "raise"
+    | "return"
+    | "self"
+    | "struct"
+    | "true"
+    | "type"
+    | "while" => true
+    _ => false
+  }
+}
+
+///|
+fn snake(value : String) -> String {
+  let parts = words(value).map(fn(w) { w.to_lower() })
+  let name = parts.join("_")
+  if name == "" {
+    "value"
+  } else if is_reserved(name) {
+    "\{name}_"
+  } else {
+    name
+  }
+}
+
+///|
+fn domain_type_name(domain : String, name : String) -> String {
+  "\{pascal(domain)}\{pascal(name)}"
+}
+
+///|
+fn struct_name(domain : String, name : String, suffix : String) -> String {
+  "\{pascal(domain)}\{pascal(name)}\{suffix}"
+}
+
+///|
+fn command_builder_name(domain : String, name : String) -> String {
+  "\{snake(domain)}_\{snake(name)}_command"
+}
+
+///|
+fn event_builder_name(domain : String, name : String) -> String {
+  "\{snake(domain)}_\{snake(name)}_event"
+}
+
+///|
+fn anonymous_array_item_name(
+  domain : String,
+  owner : String,
+  field : RawSchemaField,
+) -> String {
+  "\{pascal(domain)}\{pascal(owner)}\{pascal(field.name)}Item"
+}
+
+///|
+fn annotate_anonymous_array_items(
+  domain : String,
+  owner : String,
+  fields : Array[RawSchemaField],
+) -> Array[RawSchemaField] {
+  fields.map(fn(field) {
+    let is_anon_obj_item = match (field.field_type, field.items) {
+      (Some("array"), Some(Object(item_obj))) =>
+        item_obj.get("type") is Some(String("object")) &&
+        !item_obj.contains("properties")
+      _ => false
+    }
+    if is_anon_obj_item {
+      {
+        ..field,
+        anonymous_item_name: Some(
+          anonymous_array_item_name(domain, owner, field),
+        ),
+      }
+    } else {
+      field
+    }
+  })
+}
+
+///|
+fn type_key_for_ref(domain : String, ref_name : String) -> String {
+  if ref_name.contains(".") {
+    ref_name
+  } else {
+    "\{domain}.\{ref_name}"
+  }
+}
+
+///|
+fn type_name_for_ref(
+  type_defs : Map[String, TypeDefInfo],
+  domain : String,
+  ref_name : String,
+) -> String? {
+  let key = type_key_for_ref(domain, ref_name)
+  type_defs.get(key).map(fn(t) { domain_type_name(t.domain, t.id) })
+}
+
+///|
+fn resolve_kind(
+  type_kinds : Map[String, String],
+  domain : String,
+  kind : String,
+) -> String {
+  if kind.contains(".") {
+    type_kinds.get(kind).unwrap_or(kind)
+  } else {
+    type_kinds.get("\{domain}.\{kind}").unwrap_or(kind)
+  }
+}
+
+///|
+fn moon_type(
+  type_kinds : Map[String, String],
+  domain : String,
+  kind : String,
+) -> String {
+  if kind.has_prefix("array<") {
+    return "Json"
+  }
+  match kind {
+    "string" | "binary" => "String"
+    "integer" => "Int"
+    "number" => "Double"
+    "boolean" => "Bool"
+    "object" | "any" => "Json"
+    _ => {
+      let resolved = resolve_kind(type_kinds, domain, kind)
+      if resolved == kind {
+        "Json"
+      } else {
+        moon_type(type_kinds, domain, resolved)
+      }
+    }
+  }
+}
+
+///|
+fn array_item_type(
+  type_defs : Map[String, TypeDefInfo],
+  domain : String,
+  items : Json?,
+  use_refs : Bool,
+  anonymous_item_name : String?,
+) -> String? {
+  guard items is Some(Object(item)) else { return None }
+  if use_refs && item.get("$ref") is Some(String(r)) {
+    return type_name_for_ref(type_defs, domain, r)
+  }
+  if use_refs &&
+    item.get("type") is Some(String("object")) &&
+    anonymous_item_name is Some(anon) {
+    return Some(anon)
+  }
+  match item.get("type") {
+    Some(String("string")) | Some(String("binary")) => Some("String")
+    Some(String("integer")) => Some("Int")
+    Some(String("number")) => Some("Double")
+    Some(String("boolean")) => Some("Bool")
+    _ => None
+  }
+}
+
+///|
+fn type_name_for_field(
+  type_kinds : Map[String, String],
+  type_defs : Map[String, TypeDefInfo],
+  domain : String,
+  field : RawSchemaField,
+  use_refs : Bool,
+) -> String {
+  if use_refs && field.ref_name is Some(r) {
+    if type_name_for_ref(type_defs, domain, r) is Some(tn) {
+      return tn
+    }
+    return moon_type(type_kinds, domain, raw_field_value_kind(field))
+  }
+  if use_refs && field.field_type == Some("array") {
+    if array_item_type(
+        type_defs,
+        domain,
+        field.items,
+        use_refs,
+        field.anonymous_item_name,
+      )
+      is Some(item_type) {
+      return "Array[\{item_type}]"
+    }
+  }
+  moon_type(type_kinds, domain, raw_field_value_kind(field))
+}
+
+///|
+fn field_type_str(
+  type_kinds : Map[String, String],
+  type_defs : Map[String, TypeDefInfo],
+  domain : String,
+  field : RawSchemaField,
+  use_refs : Bool,
+) -> String {
+  let base = type_name_for_field(type_kinds, type_defs, domain, field, use_refs)
+  if field.optional {
+    "\{base}?"
+  } else {
+    base
+  }
+}
+
+///|
+fn json_expr(typ : String, value : String, use_to_json : Bool) -> String {
+  if use_to_json {
+    return "\{value}.to_json()"
+  }
+  match typ {
+    "String" => "Json::string(\{value})"
+    "Int" => "Json::number(\{value}.to_double())"
+    "Double" => "Json::number(\{value})"
+    "Bool" => "Json::boolean(\{value})"
+    _ => value
+  }
+}
+
+///|
+fn field_json_expr(
+  type_kinds : Map[String, String],
+  type_defs : Map[String, TypeDefInfo],
+  field : RawSchemaField,
+  value : String,
+  use_refs : Bool,
+) -> String {
+  if use_refs && field.field_type == Some("array") {
+    if array_item_type(
+        type_defs,
+        field.domain,
+        field.items,
+        use_refs,
+        field.anonymous_item_name,
+      )
+      is Some(item_type) {
+      let item_has_ref = match field.items {
+        Some(Object(item_obj)) => item_obj.get("$ref") is Some(String(_))
+        _ => false
+      }
+      let item_use_to_json = item_has_ref ||
+        field.anonymous_item_name is Some(_)
+      let expr = json_expr(item_type, "item", item_use_to_json)
+      return "Json::array(\{value}.map(item => \{expr}))"
+    }
+  }
+  let base_type = type_name_for_field(
+    type_kinds,
+    type_defs,
+    field.domain,
+    field,
+    use_refs,
+  )
+  let use_to_json = use_refs && field.ref_name is Some(_)
+  json_expr(base_type, value, use_to_json)
+}
+
+///|
+fn emit_anonymous_array_item(out : Array[String], name : String) -> Unit {
+  out.push("///|")
+  push_doc(out, [
+    "Generated wrapper for an anonymous CDP array item used by \{name}.",
+    "",
+    "The protocol schema does not name this item type, so the generator preserves",
+    "the original JSON value while still giving callers a stable MoonBit type.",
+  ])
+  out.push("#derive(Eq, Debug)")
+  out.push("pub(all) struct \{name} {")
+  out.push("  value : Json")
+  out.push("}")
+  out.push("pub extend \{name} with Eq::{not_equal, equal}")
+  out.push("pub extend \{name} with @moonbitlang/core/debug.Debug::{to_repr}")
+  out.push("")
+  out.push("///|")
+  push_doc(out, ["Convert \{name} back to the JSON value expected by CDP."])
+  out.push("pub fn \{name}::to_json(self : \{name}) -> Json {")
+  out.push("  self.value")
+  out.push("}")
+  out.push("")
+  out.push("///|")
+  push_doc(out, ["Wrap a raw JSON value as \{name}."])
+  out.push("pub fn \{name}::from_json(value : Json) -> \{name} {")
+  out.push("  { value, }")
+  out.push("}")
+  out.push("")
+}
+
+///|
+fn emit_anonymous_array_items(
+  out : Array[String],
+  fields : Array[RawSchemaField],
+) -> Unit {
+  let emitted : Map[String, Bool] = Map([])
+  for field in fields {
+    if field.anonymous_item_name is Some(anon) && !emitted.contains(anon) {
+      emit_anonymous_array_item(out, anon)
+      emitted[anon] = true
+    }
+  }
+}
+
+///|
+fn emit_struct(
+  out : Array[String],
+  type_kinds : Map[String, String],
+  type_defs : Map[String, TypeDefInfo],
+  name : String,
+  fields : Array[RawSchemaField],
+  use_refs : Bool,
+) -> Unit {
+  out.push("///|")
+  push_doc(out, [
+    "Generated CDP value object for \{name}.",
+    "",
+    "Fields follow the Chrome DevTools Protocol schema. Optional schema fields",
+    "are represented with `?`; nested generated types are used when the protocol",
+    "gives a referenced type name.",
+  ])
+  out.push("#derive(Eq, Debug)")
+  out.push("pub(all) struct \{name} {")
+  for field in fields {
+    let ft = field_type_str(
+      type_kinds,
+      type_defs,
+      field.domain,
+      field,
+      use_refs,
+    )
+    out.push("  \{snake(field.name)} : \{ft}")
+  }
+  out.push("}")
+  out.push("")
+  out.push("pub extend \{name} with Eq::{not_equal, equal}")
+  out.push("pub extend \{name} with @moonbitlang/core/debug.Debug::{to_repr}")
+  out.push("")
+}
+
+///|
+fn emit_to_json(
+  out : Array[String],
+  type_kinds : Map[String, String],
+  type_defs : Map[String, TypeDefInfo],
+  struct_name_value : String,
+  fields : Array[RawSchemaField],
+  transparent : Bool,
+  use_refs : Bool,
+) -> Unit {
+  out.push("///|")
+  push_doc(out, [
+    "Encode \{struct_name_value} as CDP JSON.",
+    "",
+    "Use this when passing generated parameter objects to lower-level command",
+    "builders or when inspecting the exact wire payload sent to Chrome.",
+  ])
+  out.push(
+    "pub fn \{struct_name_value}::to_json(self : \{struct_name_value}) -> Json {",
+  )
+  if transparent {
+    let field = fields[0]
+    let name = snake(field.name)
+    let expr = field_json_expr(
+      type_kinds,
+      type_defs,
+      field,
+      "self.\{name}",
+      use_refs,
+    )
+    out.push("  \{expr}")
+    out.push("}")
+    out.push("")
+    return
+  }
+  out.push("  let fields : Map[String, Json] = {}")
+  for field in fields {
+    let name = snake(field.name)
+    if field.optional {
+      let expr = field_json_expr(
+        type_kinds, type_defs, field, "value", use_refs,
+      )
+      out.push("  if self.\{name} is Some(value) {")
+      out.push("    fields[\{q(field.name)}] = \{expr}")
+      out.push("  }")
+    } else {
+      let expr = field_json_expr(
+        type_kinds,
+        type_defs,
+        field,
+        "self.\{name}",
+        use_refs,
+      )
+      out.push("  fields[\{q(field.name)}] = \{expr}")
+    }
+  }
+  out.push("  Json::object(fields)")
+  out.push("}")
+  out.push("")
+}
+
+///|
+fn ref_decode_expr(
+  type_defs : Map[String, TypeDefInfo],
+  field : RawSchemaField,
+  value_expr : String,
+) -> String? {
+  guard field.ref_name is Some(r) else { return None }
+  type_name_for_ref(type_defs, field.domain, r).map(fn(tn) {
+    "\{tn}::from_json(\{value_expr})"
+  })
+}
+
+///|
+fn array_item_decode_expr(
+  type_defs : Map[String, TypeDefInfo],
+  domain : String,
+  items : Json?,
+  anonymous_item_name : String?,
+  value_expr : String,
+  method_name_expr : String,
+  field_name : String,
+  expected : String,
+  result : Bool,
+) -> String {
+  if items is Some(Object(item)) && item.get("$ref") is Some(String(r)) {
+    if type_name_for_ref(type_defs, domain, r) is Some(tn) {
+      return "\{tn}::from_json(\{value_expr})"
+    }
+  }
+  if anonymous_item_name is Some(anon) {
+    return "\{anon}::from_json(\{value_expr})"
+  }
+  let prefix = if result { "typed_result_array" } else { "typed_array" }
+  match items {
+    Some(Object(item)) =>
+      match item.get("type") {
+        Some(String("string")) | Some(String("binary")) =>
+          "\{prefix}_string(\{method_name_expr}, \{field_name}, \{expected}, \{value_expr})"
+        Some(String("integer")) =>
+          "\{prefix}_int(\{method_name_expr}, \{field_name}, \{expected}, \{value_expr})"
+        Some(String("number")) =>
+          "\{prefix}_double(\{method_name_expr}, \{field_name}, \{expected}, \{value_expr})"
+        Some(String("boolean")) =>
+          "\{prefix}_bool(\{method_name_expr}, \{field_name}, \{expected}, \{value_expr})"
+        _ => value_expr
+      }
+    _ => value_expr
+  }
+}
+
+///|
+fn decode_array_expr(
+  type_defs : Map[String, TypeDefInfo],
+  field : RawSchemaField,
+  result : Bool,
+  direct_value : String?,
+) -> String? {
+  guard array_item_type(
+      type_defs,
+      field.domain,
+      field.items,
+      true,
+      field.anonymous_item_name,
+    )
+    is Some(_) else {
+    return None
+  }
+  let name = q(field.name)
+  let expected = q(raw_field_value_kind(field))
+  let required_json = match direct_value {
+    Some(v) => v
+    None =>
+      if result {
+        "typed_required_result_json(method_name, fields, \{name})"
+      } else {
+        "typed_required_json(method_name, fields, \{name})"
+      }
+  }
+  let optional_json = if result {
+    "typed_optional_result_json(fields, \{name})"
+  } else {
+    "typed_optional_json(fields, \{name})"
+  }
+  let array_helper = if result {
+    "typed_result_array"
+  } else {
+    "typed_param_array"
+  }
+  let item_expr = array_item_decode_expr(
+    type_defs,
+    field.domain,
+    field.items,
+    field.anonymous_item_name,
+    "item",
+    "method_name",
+    name,
+    expected,
+    result,
+  )
+  let decode_items = fn(val : String) {
+    "\{array_helper}(method_name, \{val}, \{name}, \{expected}).map(item => \{item_expr})"
+  }
+  if direct_value is None && field.optional {
+    Some(
+      "match \{optional_json} { Some(value) => Some(\{decode_items("value")}); None => None }",
+    )
+  } else {
+    Some(decode_items(required_json))
+  }
+}
+
+///|
+fn decode_expr(
+  type_kinds : Map[String, String],
+  type_defs : Map[String, TypeDefInfo],
+  field : RawSchemaField,
+  use_refs : Bool,
+) -> String {
+  let name = q(field.name)
+  let expected = q(raw_field_value_kind(field))
+  if use_refs && field.field_type == Some("array") {
+    if decode_array_expr(type_defs, field, false, None) is Some(arr_expr) {
+      return arr_expr
+    }
+  }
+  if use_refs && field.ref_name is Some(_) {
+    if ref_decode_expr(type_defs, field, "value") is Some(ref_expr) {
+      if field.optional {
+        return "match typed_optional_json(fields, \{name}) { Some(value) => Some(\{ref_expr}); None => None }"
+      } else {
+        return ref_decode_expr(
+          type_defs,
+          field,
+          "typed_required_json(method_name, fields, \{name})",
+        ).unwrap()
+      }
+    }
+  }
+  let base_type = type_name_for_field(
+    type_kinds,
+    type_defs,
+    field.domain,
+    field,
+    use_refs,
+  )
+  let prefix = if field.optional { "typed_optional" } else { "typed_required" }
+  match base_type {
+    "String" => "\{prefix}_string(method_name, fields, \{name}, \{expected})"
+    "Int" => "\{prefix}_int(method_name, fields, \{name}, \{expected})"
+    "Double" => "\{prefix}_double(method_name, fields, \{name}, \{expected})"
+    "Bool" => "\{prefix}_bool(method_name, fields, \{name}, \{expected})"
+    _ =>
+      if field.optional {
+        "typed_optional_json(fields, \{name})"
+      } else {
+        "typed_required_json(method_name, fields, \{name})"
+      }
+  }
+}
+
+///|
+fn decode_result_expr(
+  type_kinds : Map[String, String],
+  type_defs : Map[String, TypeDefInfo],
+  field : RawSchemaField,
+  use_refs : Bool,
+) -> String {
+  let name = q(field.name)
+  let expected = q(raw_field_value_kind(field))
+  if use_refs && field.field_type == Some("array") {
+    if decode_array_expr(type_defs, field, true, None) is Some(arr_expr) {
+      return arr_expr
+    }
+  }
+  if use_refs && field.ref_name is Some(_) {
+    if ref_decode_expr(type_defs, field, "value") is Some(ref_expr) {
+      if field.optional {
+        return "match typed_optional_result_json(fields, \{name}) { Some(value) => Some(\{ref_expr}); None => None }"
+      } else {
+        return ref_decode_expr(
+          type_defs,
+          field,
+          "typed_required_result_json(method_name, fields, \{name})",
+        ).unwrap()
+      }
+    }
+  }
+  let base_type = type_name_for_field(
+    type_kinds,
+    type_defs,
+    field.domain,
+    field,
+    use_refs,
+  )
+  let prefix = if field.optional {
+    "typed_optional_result"
+  } else {
+    "typed_required_result"
+  }
+  match base_type {
+    "String" => "\{prefix}_string(method_name, fields, \{name}, \{expected})"
+    "Int" => "\{prefix}_int(method_name, fields, \{name}, \{expected})"
+    "Double" => "\{prefix}_double(method_name, fields, \{name}, \{expected})"
+    "Bool" => "\{prefix}_bool(method_name, fields, \{name}, \{expected})"
+    _ =>
+      if field.optional {
+        "typed_optional_result_json(fields, \{name})"
+      } else {
+        "typed_required_result_json(method_name, fields, \{name})"
+      }
+  }
+}
+
+///|
+fn emit_from_json(
+  out : Array[String],
+  type_kinds : Map[String, String],
+  type_defs : Map[String, TypeDefInfo],
+  struct_name_value : String,
+  method_name_value : String,
+  fields : Array[RawSchemaField],
+  use_refs : Bool,
+) -> Unit {
+  out.push("///|")
+  push_doc(out, [
+    "Decode and validate \{method_name_value} event parameters.",
+    "",
+    "The input must be the event `params` object from a CDP event. Required",
+    "fields and known primitive types are checked against the bundled protocol",
+    "schema before the generated value is returned.",
+  ])
+  out.push("pub fn \{struct_name_value}::from_json(")
+  out.push("  params : Json,")
+  out.push(") -> \{struct_name_value} raise @protocol.ProtocolSchemaError {")
+  out.push("  let method_name = \{q(method_name_value)}")
+  out.push("  ignore(@protocol.cdp_schema_event(method_name~, params=params))")
+  out.push("  let fields = typed_json_fields(method_name, params)")
+  out.push("  {")
+  for field in fields {
+    let expr = decode_expr(type_kinds, type_defs, field, use_refs)
+    out.push("    \{snake(field.name)}: \{expr},")
+  }
+  out.push("  }")
+  out.push("}")
+  out.push("")
+}
+
+///|
+fn emit_result_from_json(
+  out : Array[String],
+  type_kinds : Map[String, String],
+  type_defs : Map[String, TypeDefInfo],
+  struct_name_value : String,
+  method_name_value : String,
+  fields : Array[RawSchemaField],
+  use_refs : Bool,
+) -> Unit {
+  out.push("///|")
+  push_doc(out, [
+    "Decode and validate the result object for \{method_name_value}.",
+    "",
+    "Pass the `result` object from a successful CDP response. The decoder checks",
+    "required return fields and known primitive types against the bundled",
+    "protocol schema.",
+  ])
+  out.push("pub fn \{struct_name_value}::from_json(")
+  out.push("  result : Json,")
+  out.push(") -> \{struct_name_value} raise @protocol.ProtocolSchemaError {")
+  out.push("  let method_name = \{q(method_name_value)}")
+  out.push("  let response : @protocol.CdpResponseMessage = {")
+  out.push("    id: 0,")
+  out.push("    result: Some(result),")
+  out.push("    error: None,")
+  out.push("    session_id: None,")
+  out.push("  }")
+  out.push("  ignore(@protocol.cdp_schema_response(method_name~, response))")
+  out.push("  let fields = typed_result_fields(method_name, result)")
+  out.push("  {")
+  for field in fields {
+    let expr = decode_result_expr(type_kinds, type_defs, field, use_refs)
+    out.push("    \{snake(field.name)}: \{expr},")
+  }
+  out.push("  }")
+  out.push("}")
+  out.push("")
+}
+
+///|
+fn emit_domain_type_from_json(
+  out : Array[String],
+  type_kinds : Map[String, String],
+  type_defs : Map[String, TypeDefInfo],
+  struct_name_value : String,
+  fields : Array[RawSchemaField],
+  transparent : Bool,
+  use_refs : Bool,
+) -> Unit {
+  let transparent_base_type = if transparent {
+    Some(
+      type_name_for_field(
+        type_kinds,
+        type_defs,
+        fields[0].domain,
+        fields[0],
+        false,
+      ),
+    )
+  } else {
+    None
+  }
+  let transparent_array_raises = transparent &&
+    fields[0].field_type == Some("array") &&
+    array_item_type(
+      type_defs,
+      fields[0].domain,
+      fields[0].items,
+      use_refs,
+      None,
+    )
+    is Some(_)
+  let is_primitive = match transparent_base_type {
+    Some("String") | Some("Int") | Some("Double") | Some("Bool") => true
+    _ => false
+  }
+  let can_raise = !transparent || transparent_array_raises || is_primitive
+  out.push("///|")
+  push_doc(out, [
+    "Decode \{struct_name_value} from CDP JSON.",
+    "",
+    "This helper is generated from a protocol domain type and is used by command",
+    "result and event parameter decoders.",
+  ])
+  if can_raise {
+    out.push(
+      "pub fn \{struct_name_value}::from_json(value : Json) -> \{struct_name_value} raise @protocol.ProtocolSchemaError {",
+    )
+    out.push("  let method_name = \{q(struct_name_value)}")
+  } else {
+    out.push(
+      "pub fn \{struct_name_value}::from_json(value : Json) -> \{struct_name_value} {",
+    )
+  }
+  if transparent {
+    let field = fields[0]
+    let expected = q(raw_field_value_kind(field))
+    if field.field_type == Some("array") &&
+      array_item_type(type_defs, field.domain, field.items, use_refs, None)
+      is Some(_) {
+      let arr_expr = decode_array_expr(type_defs, field, false, Some("value")).unwrap()
+      out.push("  { value: \{arr_expr} }")
+      out.push("}")
+      out.push("")
+      return
+    }
+    match transparent_base_type {
+      Some("String") => {
+        out.push("  match value {")
+        out.push("    String(inner) => { value: inner }")
+        out.push(
+          "    _ => raise InvalidParameterType(method_name, \"value\", \{expected})",
+        )
+        out.push("  }")
+      }
+      Some("Int") => {
+        out.push("  match value {")
+        out.push("    Number(inner, ..) => {")
+        out.push("      let int = inner.to_int()")
+        out.push("      if int.to_double() == inner {")
+        out.push("        { value: int }")
+        out.push("      } else {")
+        out.push(
+          "        raise InvalidParameterType(method_name, \"value\", \{expected})",
+        )
+        out.push("      }")
+        out.push("    }")
+        out.push(
+          "    _ => raise InvalidParameterType(method_name, \"value\", \{expected})",
+        )
+        out.push("  }")
+      }
+      Some("Double") => {
+        out.push("  match value {")
+        out.push("    Number(inner, ..) => { value: inner }")
+        out.push(
+          "    _ => raise InvalidParameterType(method_name, \"value\", \{expected})",
+        )
+        out.push("  }")
+      }
+      Some("Bool") => {
+        out.push("  match value {")
+        out.push("    True => { value: true }")
+        out.push("    False => { value: false }")
+        out.push(
+          "    _ => raise InvalidParameterType(method_name, \"value\", \{expected})",
+        )
+        out.push("  }")
+      }
+      _ => out.push("  { value, }")
+    }
+  } else {
+    out.push("  let fields = typed_json_fields(method_name, value)")
+    out.push("  {")
+    for field in fields {
+      let expr = decode_expr(type_kinds, type_defs, field, use_refs)
+      out.push("    \{snake(field.name)}: \{expr},")
+    }
+    out.push("  }")
+  }
+  out.push("}")
+  out.push("")
+}
+
+///|
+fn is_generated_typed_file(file : String) -> Bool {
+  file.has_prefix("typed_generated_") || file.has_prefix("typed_generated.mbt")
+}
+
+///|
+fn sanitize_suffix(value : String) -> String {
+  let buf = StringBuilder()
+  let mut in_sep = false
+  for i in 0..<value.length() {
+    let c = value.code_unit_at(i).to_int()
+    if is_alnum(c) || c == '_'.to_int() {
+      buf.write_char(c.unsafe_to_char())
+      in_sep = false
+    } else if !in_sep {
+      buf.write_char('_')
+      in_sep = true
+    }
+  }
+  buf.to_string()
+}
+
+///|
+fn main {
+  let args = @env.args()[1:]
+  let mut check_mode = false
+  let mut help_mode = false
+  for arg in args {
+    if arg == "--check" {
+      check_mode = true
+    } else if arg == "--help" || arg == "-h" {
+      help_mode = true
+    } else {
+      eprintln("unknown option: \{arg}")
+      @env.exit(2)
+    }
+  }
+
+  let protocol_dir = "src/protocol"
+  let typed_dir = "\{protocol_dir}/typed"
+  if help_mode {
+    println(
+      "Usage: moon run --target native tools/gen_protocol_manifest.mbtx -- [--check]\n\nInputs:\n  \{protocol_dir}/data/browser_protocol.json\n  \{protocol_dir}/data/js_protocol.json\n\nOutputs:\n  \{protocol_dir}/manifest_generated.mbt\n  \{typed_dir}/typed_generated_index.mbt\n  \{typed_dir}/typed_generated_<domain>.mbt\n\nDefault mode rewrites generated files. --check verifies schema counts and\ngenerated file stability without writing files.",
+    )
+    @env.exit(0)
+  }
+
+  let root = find_cdp_root()
+  let sources = [
+    ("browser", "\{protocol_dir}/data/browser_protocol.json"),
+    ("js", "\{protocol_dir}/data/js_protocol.json"),
+  ]
+  let expected_sources : Map[String, ExpectedSource] = {
+    "browser": { domains: 48, commands: 583, events: 214, types: 584, },
+    "js": { domains: 6, commands: 81, events: 22, types: 48, },
+  }
+
+  let source_summaries : Array[SourceSummary] = []
+  let domains : Array[DomainSummary] = []
+  let commands : Array[CommandEntry] = []
+  let events : Array[EventEntry] = []
+  let types : Array[TypeEntry] = []
+  let type_kinds : Map[String, String] = Map([])
+  let type_defs : Map[String, TypeDefInfo] = Map([])
+  let mut version_major = ""
+  let mut version_minor = ""
+
+  for idx, pair in sources {
+    let (protocol, relative) = pair
+    let full_path = (root / relative).to_string()
+    let text = @fs.read_text(full_path)
+    let bytes = @utf8.encode(text)
+    let sha = @hex.encode(@sha256.sum256(bytes))
+    guard @json.parse(text) is Object(data) else {
+      fail("invalid JSON root in \{relative}")
+    }
+    if idx == 0 {
+      guard data.get("version") is Some(Object(ver_obj)) else {
+        fail("missing version in \{relative}")
+      }
+      version_major = json_string_opt(ver_obj, "major").unwrap_or("")
+      version_minor = json_string_opt(ver_obj, "minor").unwrap_or("")
+    }
+    let raw_domains = json_array_opt(data, "domains")
+    let mut proto_commands = 0
+    let mut proto_events = 0
+    let mut proto_types = 0
+    for d_json in raw_domains {
+      guard d_json is Object(domain_obj) else { continue }
+      let domain_name = json_string_opt(domain_obj, "domain").unwrap_or("")
+      let domain_exp = json_bool(domain_obj, "experimental")
+      let domain_dep = json_bool(domain_obj, "deprecated")
+      let raw_cmds = json_array_opt(domain_obj, "commands")
+      let raw_evts = json_array_opt(domain_obj, "events")
+      let raw_typs = json_array_opt(domain_obj, "types")
+      proto_commands += raw_cmds.length()
+      proto_events += raw_evts.length()
+      proto_types += raw_typs.length()
+      domains.push({
+        protocol,
+        domain: domain_name,
+        command_count: raw_cmds.length(),
+        event_count: raw_evts.length(),
+        type_count: raw_typs.length(),
+        experimental: domain_exp,
+        deprecated: domain_dep,
+      })
+      for c_json in raw_cmds {
+        guard c_json is Object(cmd_obj) else { continue }
+        let name = json_string_opt(cmd_obj, "name").unwrap_or("")
+        let cmd_exp = json_bool(cmd_obj, "experimental") || domain_exp
+        let cmd_dep = json_bool(cmd_obj, "deprecated") || domain_dep
+        let raw_params = parse_raw_fields(domain_name, cmd_obj, "parameters")
+        let raw_rets = parse_raw_fields(domain_name, cmd_obj, "returns")
+        commands.push({
+          protocol,
+          domain: domain_name,
+          name,
+          cdp_method: "\{domain_name}.\{name}",
+          parameter_count: raw_params.length(),
+          return_count: raw_rets.length(),
+          parameters: field_summaries(raw_params),
+          returns: field_summaries(raw_rets),
+          parameter_details: field_details(raw_params, cmd_exp, cmd_dep),
+          return_details: field_details(raw_rets, cmd_exp, cmd_dep),
+          raw_parameters: raw_params,
+          raw_returns: raw_rets,
+          experimental: cmd_exp,
+          deprecated: cmd_dep,
+        })
+      }
+      for e_json in raw_evts {
+        guard e_json is Object(evt_obj) else { continue }
+        let name = json_string_opt(evt_obj, "name").unwrap_or("")
+        let evt_exp = json_bool(evt_obj, "experimental") || domain_exp
+        let evt_dep = json_bool(evt_obj, "deprecated") || domain_dep
+        let raw_params = parse_raw_fields(domain_name, evt_obj, "parameters")
+        events.push({
+          protocol,
+          domain: domain_name,
+          name,
+          cdp_method: "\{domain_name}.\{name}",
+          parameter_count: raw_params.length(),
+          parameters: field_summaries(raw_params),
+          parameter_details: field_details(raw_params, evt_exp, evt_dep),
+          raw_parameters: raw_params,
+          experimental: evt_exp,
+          deprecated: evt_dep,
+        })
+      }
+      for t_json in raw_typs {
+        guard t_json is Object(typ_obj) else { continue }
+        let id = json_string_opt(typ_obj, "id").unwrap_or("")
+        let typ_exp = json_bool(typ_obj, "experimental") || domain_exp
+        let typ_dep = json_bool(typ_obj, "deprecated") || domain_dep
+        let kind = type_kind(typ_obj)
+        let raw_props = parse_raw_fields(domain_name, typ_obj, "properties")
+        let enum_vals : Array[String] = []
+        for ev in json_array_opt(typ_obj, "enum") {
+          if ev is String(s) {
+            enum_vals.push(s)
+          }
+        }
+        types.push({
+          protocol,
+          domain: domain_name,
+          name: id,
+          kind,
+          property_count: raw_props.length(),
+          enum_count: enum_vals.length(),
+          properties: field_summaries(raw_props),
+          property_details: field_details(raw_props, typ_exp, typ_dep),
+          raw_properties: raw_props,
+          raw_type: json_string_opt(typ_obj, "type"),
+          raw_ref: json_string_opt(typ_obj, "$ref"),
+          raw_items: typ_obj.get("items"),
+          enum_values: enum_vals,
+          experimental: typ_exp,
+          deprecated: typ_dep,
+        })
+        type_kinds["\{domain_name}.\{id}"] = kind
+        type_defs["\{domain_name}.\{id}"] = { domain: domain_name, id, }
+      }
+    }
+    source_summaries.push({
+      protocol,
+      path: relative.replace_all(old="\\", new="/"),
+      sha256: sha,
+      byte_count: bytes.length(),
+      domain_count: raw_domains.length(),
+      command_count: proto_commands,
+      event_count: proto_events,
+      type_count: proto_types,
+    })
+  }
+
+  domains.sort_by(fn(a, b) {
+    if a.domain == b.domain {
+      locale_compare(a.protocol, b.protocol)
+    } else {
+      locale_compare(a.domain, b.domain)
+    }
+  })
+  commands.sort_by(fn(a, b) {
+    if a.domain == b.domain {
+      if a.name == b.name {
+        locale_compare(a.protocol, b.protocol)
+      } else {
+        locale_compare(a.name, b.name)
+      }
+    } else {
+      locale_compare(a.domain, b.domain)
+    }
+  })
+  events.sort_by(fn(a, b) {
+    if a.domain == b.domain {
+      if a.name == b.name {
+        locale_compare(a.protocol, b.protocol)
+      } else {
+        locale_compare(a.name, b.name)
+      }
+    } else {
+      locale_compare(a.domain, b.domain)
+    }
+  })
+  types.sort_by(fn(a, b) {
+    if a.domain == b.domain {
+      if a.name == b.name {
+        locale_compare(a.protocol, b.protocol)
+      } else {
+        locale_compare(a.name, b.name)
+      }
+    } else {
+      locale_compare(a.domain, b.domain)
+    }
+  })
+
+  let header_comment = "// Generated by tools/gen_protocol_manifest.mbtx. Do not edit by hand."
+  let output_files : Map[String, String] = Map([])
+
+  // Build manifest_generated.mbt
+  let lines : Array[String] = [
+    "///|",
+    header_comment,
+    "",
+    "///|",
+    "/// Return the bundled CDP protocol manifest.",
+    "///",
+    "/// The manifest contains schema source metadata and per-domain command, event,",
+    "/// and type counts. Use the query helpers in `types.mbt` to find specific",
+    "/// commands, events, and domain types.",
+    "pub fn protocol_manifest() -> ProtocolManifest {",
+    "  {",
+    "    version: { major: \{q(version_major)}, minor: \{q(version_minor)} },",
+    "    sources: [",
+  ]
+  for source in source_summaries {
+    lines.push(
+      "      { protocol: \{q(source.protocol)}, path: \{q(source.path)}, sha256: \{q(source.sha256)}, byte_count: \{source.byte_count}, domain_count: \{source.domain_count}, command_count: \{source.command_count}, event_count: \{source.event_count}, type_count: \{source.type_count} },",
+    )
+  }
+  lines.push("    ],")
+  lines.push("    domains: [")
+  for domain in domains {
+    lines.push(
+      "      { protocol: \{q(domain.protocol)}, domain: \{q(domain.domain)}, command_count: \{domain.command_count}, event_count: \{domain.event_count}, type_count: \{domain.type_count}, experimental: \{bool_str(domain.experimental)}, deprecated: \{bool_str(domain.deprecated)} },",
+    )
+  }
+  lines.push("    ],")
+  lines.push("  }")
+  lines.push("}")
+  lines.push("")
+
+  lines.push("///|")
+  lines.push(
+    "/// Return every command entry from the bundled CDP protocol schema.",
+  )
+  lines.push("///")
+  lines.push(
+    "/// Each entry describes the wire method name, parameter names, return fields,",
+  )
+  lines.push(
+    "/// and experimental/deprecated flags used by schema-aware command builders.",
+  )
+  lines.push("pub fn protocol_commands() -> Array[ProtocolCommand] {")
+  lines.push("  [")
+  for command in commands {
+    lines.push(
+      "    { protocol: \{q(command.protocol)}, domain: \{q(command.domain)}, name: \{q(command.name)}, cdp_method: \{q(command.cdp_method)}, parameter_count: \{command.parameter_count}, return_count: \{command.return_count}, parameters: \{string_array(command.parameters)}, returns: \{string_array(command.returns)}, parameter_details: \{field_details_array(command.parameter_details)}, return_details: \{field_details_array(command.return_details)}, experimental: \{bool_str(command.experimental)}, deprecated: \{bool_str(command.deprecated)} },",
+    )
+  }
+  lines.push("  ]")
+  lines.push("}")
+  lines.push("")
+
+  lines.push("///|")
+  lines.push(
+    "/// Return every event entry from the bundled CDP protocol schema.",
+  )
+  lines.push("///")
+  lines.push(
+    "/// Each entry describes the wire event method name, parameter names, and",
+  )
+  lines.push(
+    "/// experimental/deprecated flags used by schema-aware event builders.",
+  )
+  lines.push("pub fn protocol_events() -> Array[ProtocolEvent] {")
+  lines.push("  [")
+  for event in events {
+    lines.push(
+      "    { protocol: \{q(event.protocol)}, domain: \{q(event.domain)}, name: \{q(event.name)}, cdp_method: \{q(event.cdp_method)}, parameter_count: \{event.parameter_count}, parameters: \{string_array(event.parameters)}, parameter_details: \{field_details_array(event.parameter_details)}, experimental: \{bool_str(event.experimental)}, deprecated: \{bool_str(event.deprecated)} },",
+    )
+  }
+  lines.push("  ]")
+  lines.push("}")
+  lines.push("")
+
+  lines.push("///|")
+  lines.push(
+    "/// Return every domain type entry from the bundled CDP protocol schema.",
+  )
+  lines.push("///")
+  lines.push(
+    "/// Type entries are used by generated decoders and by schema diff helpers to",
+  )
+  lines.push(
+    "/// compare a live browser's `/json/protocol` response with the bundled schema.",
+  )
+  lines.push("pub fn protocol_types() -> Array[ProtocolType] {")
+  lines.push("  [")
+  for typ in types {
+    lines.push(
+      "    { protocol: \{q(typ.protocol)}, domain: \{q(typ.domain)}, name: \{q(typ.name)}, kind: \{q(typ.kind)}, property_count: \{typ.property_count}, enum_count: \{typ.enum_count}, properties: \{string_array(typ.properties)}, property_details: \{field_details_array(typ.property_details)}, enum_values: \{string_array(typ.enum_values)}, experimental: \{bool_str(typ.experimental)}, deprecated: \{bool_str(typ.deprecated)} },",
+    )
+  }
+  lines.push("  ]")
+  lines.push("}")
+  lines.push("")
+
+  output_files["\{protocol_dir}/manifest_generated.mbt"] = lines.join("\n")
+
+  // Build typed_generated_index.mbt
+  let cmd_params_count = commands
+    .filter(fn(c) { c.raw_parameters.length() > 0 })
+    .length()
+  let cmd_returns_count = commands
+    .filter(fn(c) { c.raw_returns.length() > 0 })
+    .length()
+  let evt_params_count = events
+    .filter(fn(e) { e.raw_parameters.length() > 0 })
+    .length()
+  let typed_index : Array[String] = [
+    "///|",
+    header_comment,
+    "",
+    "///|",
+    "/// Return the number of generated typed CDP command builders.",
+    "pub fn protocol_typed_command_builder_count() -> Int { \{commands.length()} }",
+    "",
+    "///|",
+    "/// Return the number of generated command parameter structs.",
+    "pub fn protocol_typed_command_params_count() -> Int { \{cmd_params_count} }",
+    "",
+    "///|",
+    "/// Return the number of generated command result structs.",
+    "pub fn protocol_typed_command_result_count() -> Int { \{cmd_returns_count} }",
+    "",
+    "///|",
+    "/// Return the number of generated command result decoders.",
+    "pub fn protocol_typed_command_result_decoder_count() -> Int { \{cmd_returns_count} }",
+    "",
+    "///|",
+    "/// Return the number of generated typed CDP event builders.",
+    "pub fn protocol_typed_event_builder_count() -> Int { \{events.length()} }",
+    "",
+    "///|",
+    "/// Return the number of generated event parameter structs.",
+    "pub fn protocol_typed_event_params_count() -> Int { \{evt_params_count} }",
+    "",
+    "///|",
+    "/// Return the number of generated event parameter decoders.",
+    "pub fn protocol_typed_event_decoder_count() -> Int { \{evt_params_count} }",
+    "",
+    "///|",
+    "/// Return the number of generated domain type structs.",
+    "pub fn protocol_typed_domain_type_count() -> Int { \{types.length()} }",
+    "",
+  ]
+
+  let typed_by_domain : Map[String, Array[String]] = Map([])
+  let domain_lines = fn(domain : String) -> Array[String] {
+    match typed_by_domain.get(domain) {
+      Some(arr) => arr
+      None => {
+        let arr = ["///|", header_comment, ""]
+        typed_by_domain[domain] = arr
+        arr
+      }
+    }
+  }
+
+  for typ in types {
+    let generated_name = domain_type_name(typ.domain, typ.name)
+    let is_obj_with_props = typ.kind == "object" &&
+      typ.raw_properties.length() > 0
+    let fields : Array[RawSchemaField] = if is_obj_with_props {
+      typ.raw_properties
+    } else {
+      [
+        {
+          domain: typ.domain,
+          name: "value",
+          field_type: typ.raw_type,
+          ref_name: typ.raw_ref,
+          items: typ.raw_items,
+          optional: false,
+          experimental: false,
+          deprecated: false,
+          anonymous_item_name: None,
+        },
+      ]
+    }
+    let transparent = !is_obj_with_props
+    let out = domain_lines(typ.domain)
+    emit_struct(out, type_kinds, type_defs, generated_name, fields, true)
+    emit_to_json(
+      out, type_kinds, type_defs, generated_name, fields, transparent, true,
+    )
+    emit_domain_type_from_json(
+      out, type_kinds, type_defs, generated_name, fields, transparent, true,
+    )
+  }
+
+  for command in commands {
+    let params = annotate_anonymous_array_items(
+      command.domain,
+      "\{command.name}Params",
+      command.raw_parameters,
+    )
+    let returns = annotate_anonymous_array_items(
+      command.domain,
+      "\{command.name}Result",
+      command.raw_returns,
+    )
+    let params_name = struct_name(command.domain, command.name, "Params")
+    let result_name = struct_name(command.domain, command.name, "Result")
+    let out = domain_lines(command.domain)
+    if params.length() > 0 {
+      emit_anonymous_array_items(out, params)
+      emit_struct(out, type_kinds, type_defs, params_name, params, true)
+      emit_to_json(out, type_kinds, type_defs, params_name, params, false, true)
+    }
+    if returns.length() > 0 {
+      emit_anonymous_array_items(out, returns)
+      emit_struct(out, type_kinds, type_defs, result_name, returns, true)
+      emit_result_from_json(
+        out,
+        type_kinds,
+        type_defs,
+        result_name,
+        command.cdp_method,
+        returns,
+        true,
+      )
+    }
+    out.push("///|")
+    let command_function = command_builder_name(command.domain, command.name)
+    let command_method = command.cdp_method
+    if params.length() > 0 {
+      push_doc(out, [
+        "Build a typed \{command_method} command envelope.",
+        "",
+        "Pass a \{params_name} value for command parameters. The builder validates",
+        "the generated JSON against the bundled protocol schema and returns a",
+        "`CdpCommandMessage` that can be sent with `CdpClient::send_cdp_message`.",
+        "",
+        "# Example",
+        "```mbt nocheck",
+        "let command = \{command_function}(id=1, params, session_id=None)",
+        "```",
+      ])
+      out.push("pub fn \{command_function}(")
+      out.push("  id~ : Int,")
+      out.push("  params : \{params_name},")
+      out.push("  session_id? : String,")
+      out.push(
+        ") -> @protocol.CdpCommandMessage raise @protocol.ProtocolSchemaError {",
+      )
+      out.push("  @protocol.cdp_schema_command(")
+      out.push("    id~,")
+      out.push("    method_name=\{q(command_method)},")
+      out.push("    params=params.to_json(),")
+      out.push("    session_id?,")
+      out.push("  )")
+      out.push("}")
+      out.push("")
+    } else {
+      push_doc(out, [
+        "Build a typed \{command_method} command envelope.",
+        "",
+        "The command has no parameters. The builder validates the method against",
+        "the bundled protocol schema and returns a `CdpCommandMessage` that can be",
+        "sent with `CdpClient::send_cdp_message`.",
+        "",
+        "# Example",
+        "```mbt nocheck",
+        "let command = \{command_function}(id=1, session_id=None)",
+        "```",
+      ])
+      out.push("pub fn \{command_function}(")
+      out.push("  id~ : Int,")
+      out.push("  session_id? : String,")
+      out.push(
+        ") -> @protocol.CdpCommandMessage raise @protocol.ProtocolSchemaError {",
+      )
+      out.push("  @protocol.cdp_schema_command(")
+      out.push("    id~,")
+      out.push("    method_name=\{q(command_method)},")
+      out.push("    session_id?,")
+      out.push("  )")
+      out.push("}")
+      out.push("")
+    }
+  }
+
+  for event in events {
+    let params = annotate_anonymous_array_items(
+      event.domain,
+      "\{event.name}EventParams",
+      event.raw_parameters,
+    )
+    let params_name = struct_name(event.domain, event.name, "EventParams")
+    let out = domain_lines(event.domain)
+    if params.length() > 0 {
+      emit_anonymous_array_items(out, params)
+      emit_struct(out, type_kinds, type_defs, params_name, params, true)
+      emit_to_json(out, type_kinds, type_defs, params_name, params, false, true)
+      emit_from_json(
+        out,
+        type_kinds,
+        type_defs,
+        params_name,
+        event.cdp_method,
+        params,
+        true,
+      )
+    }
+    out.push("///|")
+    let event_function = event_builder_name(event.domain, event.name)
+    let event_method = event.cdp_method
+    if params.length() > 0 {
+      push_doc(out, [
+        "Build a typed \{event_method} event envelope.",
+        "",
+        "Pass a \{params_name} value decoded from or intended for the event params.",
+        "The builder validates the generated JSON against the bundled protocol",
+        "schema and returns a `CdpEventMessage`.",
+        "",
+        "# Example",
+        "```mbt nocheck",
+        "let event = \{event_function}(params, session_id=None)",
+        "```",
+      ])
+      out.push("pub fn \{event_function}(")
+      out.push("  params : \{params_name},")
+      out.push("  session_id? : String,")
+      out.push(
+        ") -> @protocol.CdpEventMessage raise @protocol.ProtocolSchemaError {",
+      )
+      out.push("  @protocol.cdp_schema_event(")
+      out.push("    method_name=\{q(event_method)},")
+      out.push("    params=params.to_json(),")
+      out.push("    session_id?,")
+      out.push("  )")
+      out.push("}")
+      out.push("")
+    } else {
+      push_doc(out, [
+        "Build a typed \{event_method} event envelope.",
+        "",
+        "The event has no parameters. The builder validates the event name against",
+        "the bundled protocol schema and returns a `CdpEventMessage`.",
+        "",
+        "# Example",
+        "```mbt nocheck",
+        "let event = \{event_function}(session_id=None)",
+        "```",
+      ])
+      out.push("pub fn \{event_function}(")
+      out.push("  session_id? : String,")
+      out.push(
+        ") -> @protocol.CdpEventMessage raise @protocol.ProtocolSchemaError {",
+      )
+      out.push("  @protocol.cdp_schema_event(")
+      out.push("    method_name=\{q(event_method)},")
+      out.push("    session_id?,")
+      out.push("  )")
+      out.push("}")
+      out.push("")
+    }
+  }
+
+  output_files["\{typed_dir}/typed_generated_index.mbt"] = typed_index.join(
+    "\n",
+  )
+  for domain, d_lines in typed_by_domain {
+    output_files["\{typed_dir}/typed_generated_\{snake(domain)}.mbt"] = d_lines.join(
+      "\n",
+    )
+  }
+
+  let mut ok = true
+  let fail_check = fn(message : String) {
+    eprintln("protocol generator check failed: \{message}")
+    ok = false
+  }
+
+  // Validate source counts
+  let mut total_domains = 0
+  let mut total_commands = 0
+  let mut total_events = 0
+  let mut total_types = 0
+  for source in source_summaries {
+    total_domains += source.domain_count
+    total_commands += source.command_count
+    total_events += source.event_count
+    total_types += source.type_count
+    match expected_sources.get(source.protocol) {
+      None => fail_check("missing expected counts for \{source.protocol}")
+      Some(expected) => {
+        if source.domain_count != expected.domains {
+          fail_check(
+            "\{source.protocol} domain count \{source.domain_count} != \{expected.domains}",
+          )
+        }
+        if source.command_count != expected.commands {
+          fail_check(
+            "\{source.protocol} command count \{source.command_count} != \{expected.commands}",
+          )
+        }
+        if source.event_count != expected.events {
+          fail_check(
+            "\{source.protocol} event count \{source.event_count} != \{expected.events}",
+          )
+        }
+        if source.type_count != expected.types {
+          fail_check(
+            "\{source.protocol} type count \{source.type_count} != \{expected.types}",
+          )
+        }
+      }
+    }
+  }
+  if domains.length() != total_domains {
+    fail_check("generated domain count \{domains.length()} != \{total_domains}")
+  }
+  if commands.length() != total_commands {
+    fail_check(
+      "generated command count \{commands.length()} != \{total_commands}",
+    )
+  }
+  if events.length() != total_events {
+    fail_check("generated event count \{events.length()} != \{total_events}")
+  }
+  if types.length() != total_types {
+    fail_check("generated type count \{types.length()} != \{total_types}")
+  }
+
+  // Print summary
+  for source in source_summaries {
+    println(
+      "\{source.protocol}: domains=\{source.domain_count} commands=\{source.command_count} events=\{source.event_count} types=\{source.type_count} sha256=\{source.sha256}",
+    )
+  }
+  println(
+    "total: domains=\{domains.length()} commands=\{commands.length()} events=\{events.length()} types=\{types.length()}",
+  )
+
+  if check_mode {
+    let entries : Array[(String, String)] = []
+    for k, v in output_files {
+      entries.push((k, v))
+    }
+    let formatted_contents : Array[String] = []
+    let mut fmt_failed = false
+    {
+      let temp_files : Array[String] = []
+      for index, entry in entries {
+        let relative = entry.0
+        let stripped = relative
+          .strip_prefix("\{protocol_dir}/")
+          .unwrap_or(relative)
+          .to_owned()
+        let suffix = sanitize_suffix(stripped)
+        temp_files.push(
+          (root /
+          protocol_dir /
+          "__protocol_generator_check_\{index}_\{suffix}.mbt").to_string(),
+        )
+      }
+      defer (for temp_file in temp_files {
+        @fs.remove(temp_file, allow_missing=true)
+      })
+      for index, entry in entries {
+        @fs.write_text(temp_files[index], entry.1)
+      }
+      let fmt_args : Array[String] = ["fmt"]
+      for temp_file in temp_files {
+        fmt_args.push(temp_file)
+      }
+      let fmt_res = @process.run(
+        "moon",
+        fmt_args,
+        cwd=root.to_string(),
+        stdout=Collect,
+        stderr=Collect,
+      )
+      if fmt_res.exit_code != 0 {
+        let out = fmt_res.stdout_text().trim_end().to_owned()
+        let err = fmt_res.stderr_text().trim_end().to_owned()
+        if out != "" {
+          eprintln(out)
+        }
+        if err != "" {
+          eprintln(err)
+        }
+        fail_check("moon fmt failed while formatting generated check output")
+        fmt_failed = true
+      } else {
+        for index in 0..<entries.length() {
+          formatted_contents.push(@fs.read_text(temp_files[index]))
+        }
+      }
+    }
+    if fmt_failed {
+      @env.exit(1)
+    }
+    for index, entry in entries {
+      let relative = entry.0
+      let expected_content = formatted_contents[index]
+      let file_path = (root / relative).to_string()
+      if !@fs.exists(file_path) {
+        fail_check("missing generated file \{relative}")
+        continue
+      }
+      let current = @fs.read_text(file_path)
+      if current != expected_content {
+        fail_check("generated file is stale: \{relative}")
+      }
+    }
+    let expected_typed_files : Map[String, Bool] = Map([])
+    for k, _ in output_files {
+      if k.has_prefix("\{typed_dir}/typed_generated") {
+        expected_typed_files[k] = true
+      }
+    }
+    for file in @fs.readdir((root / typed_dir).to_string()) {
+      if is_generated_typed_file(file) {
+        let relative = "\{typed_dir}/\{file}"
+        if !expected_typed_files.contains(relative) {
+          fail_check("unexpected generated file \{relative}")
+        }
+      }
+    }
+    if !ok {
+      @env.exit(1)
+    }
+    println("protocol generator check: ok")
+    return
+  }
+
+  for file in @fs.readdir((root / typed_dir).to_string()) {
+    if is_generated_typed_file(file) {
+      @fs.remove((root / typed_dir / file).to_string(), allow_missing=true)
+    }
+  }
+  for relative, content in output_files {
+    @fs.write_text((root / relative).to_string(), content)
+  }
+}

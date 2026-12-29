@@ -1,0 +1,1415 @@
+----
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/http",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/async/socket",
+  "moonbitlang/core/async/websocket",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/core/path",
+  "moonbitlang/core/string",
+}
+----
+
+///|
+struct CdpClient {
+  conn : @websocket.Conn
+  mut next_id : Int32
+  pending : Map[Int32, Json]
+}
+
+///|
+async fn CdpClient::open(group : @async.TaskGroup, url : String) -> CdpClient {
+  let conn = @websocket.connect(url)
+  let pending : Map[Int32, Json] = Map([])
+  group.spawn_bg(no_wait=true, allow_failure=true, () => {
+    while true {
+      let msg = conn.recv() catch { _ => break }
+      let raw = @utf8.decode_lossy(msg.read_all())
+      let parsed = @json.parse(raw) catch { _ => continue }
+      match parsed {
+        { "id": Number(id_num, ..), .. } => pending[id_num.to_int()] = parsed
+        { "method": String("Runtime.exceptionThrown"), "params": params, .. } =>
+          eprintln(params.stringify())
+        _ => ()
+      }
+    }
+  })
+  { conn, next_id: 1, pending, }
+}
+
+///|
+async fn CdpClient::send(
+  self : CdpClient,
+  method_name : String,
+  params~ : Json = Json::empty_object(),
+  timeout_ms~ : Int32 = 60000,
+) -> Json {
+  let id = self.next_id
+  self.next_id += 1
+  let req : Json = {
+    "id": Json::number(id.to_double()),
+    "method": Json::string(method_name),
+    "params": params,
+  }
+  self.conn.send_text(req.stringify())
+  let reply = @async.with_timeout(timeout_ms, () => {
+    while true {
+      if self.pending.get(id) is Some(r) {
+        self.pending.remove(id)
+        return r
+      }
+      @async.sleep(10)
+    }
+    fail("CDP send timed out: \{method_name}")
+  })
+  if reply is { "error": { "message": String(msg), .. }, .. } {
+    fail(msg)
+  }
+  match reply {
+    { "result": r, .. } => r
+    _ => Json::empty_object()
+  }
+}
+
+///|
+async fn CdpClient::send_no_wait(
+  self : CdpClient,
+  method_name : String,
+  params~ : Json = Json::empty_object(),
+) -> Unit {
+  let id = self.next_id
+  self.next_id += 1
+  let req : Json = {
+    "id": Json::number(id.to_double()),
+    "method": Json::string(method_name),
+    "params": params,
+  }
+  self.conn.send_text(req.stringify())
+}
+
+///|
+async fn CdpClient::evaluate(
+  self : CdpClient,
+  expression : String,
+  await_promise~ : Bool = false,
+) -> Json {
+  let result = self.send("Runtime.evaluate", params={
+    "expression": Json::string(expression),
+    "awaitPromise": Json::boolean(await_promise),
+    "returnByValue": true,
+  })
+  if result is { "exceptionDetails": details, .. } {
+    fail("CDP evaluation failed: \{details.stringify()}")
+  }
+  match result {
+    { "result": { "value": v, .. }, .. } => v
+    _ => Json::null()
+  }
+}
+
+///|
+fn CdpClient::close(self : CdpClient) -> Unit {
+  self.conn.close()
+}
+
+///|
+async fn find_repo_root() -> @path.Path {
+  let mut dir = @path.Path(@env.current_dir().unwrap()).resolve()
+  while true {
+    if @fs.exists((dir / "moon.work").to_string()) &&
+      @fs.exists((dir / "templates/minimal/proton.project.json").to_string()) {
+      return dir
+    }
+    let parent = dir.dirname()
+    if parent == dir {
+      break
+    }
+    dir = parent
+  }
+  fail("Could not locate Proton repository root from current directory")
+}
+
+///|
+fn assert_cond(condition : Bool, message : String) -> Unit raise {
+  if !condition {
+    fail(message)
+  }
+}
+
+///|
+async fn is_file(file : String) -> Bool {
+  @fs.exists(file) && @fs.kind(file) is Regular
+}
+
+///|
+async fn is_directory(directory : String) -> Bool {
+  @fs.exists(directory) && @fs.kind(directory) is Directory
+}
+
+///|
+async fn run_cmd(
+  command : String,
+  args : Array[String],
+  cwd : @path.Path,
+  extra_env? : Map[String, String],
+  capture~ : Bool = false,
+  timeout_ms~ : Int32 = 300000,
+) -> String {
+  let joined = args.join(" ")
+  println("+ \{command} \{joined}")
+  let result = @async.with_timeout(timeout_ms, () => {
+    @process.run(
+      command,
+      args,
+      cwd=cwd.to_string(),
+      extra_env?,
+      stdout=if capture { Collect } else { Inherit },
+      stderr=if capture { Collect } else { Inherit },
+    )
+  })
+  if result.exit_code != 0 {
+    let output = if capture {
+      "\n" + result.stdout_text() + result.stderr_text()
+    } else {
+      ""
+    }
+    fail("\{command} exited with status \{result.exit_code}\{output}")
+  }
+  if capture {
+    result.stdout_text() + result.stderr_text()
+  } else {
+    ""
+  }
+}
+
+///|
+async fn walk_files(root : @path.Path, relative : String) -> Array[String] {
+  let files : Array[String] = []
+  let dir = if relative == "" { root } else { root / relative }
+  for name in @fs.readdir(dir.to_string(), include_hidden=true) {
+    if name == ".git" {
+      continue
+    }
+    let child_rel = if relative == "" { name } else { "\{relative}/\{name}" }
+    let child_path = (dir / name).to_string()
+    match @fs.kind(child_path) {
+      Directory =>
+        for sub in walk_files(root, child_rel) {
+          files.push(sub)
+        }
+      Regular => files.push(child_rel)
+      _ => ()
+    }
+  }
+  files.sort_by((a, b) => a.lexical_compare(b))
+  files
+}
+
+///|
+async fn verify_generated_tree(project_dir : @path.Path) -> Unit {
+  let expected = [
+    ".gitignore", "AGENTS.md", "README.md", "backend/app/main.mbt", "backend/app/moon.pkg",
+    "backend/moon.mod", "backend/todo/backend.mbt", "backend/todo/backend_wbtest.mbt",
+    "backend/todo/commands.mbt", "backend/todo/moon.pkg", "frontend/main/main.mbt",
+    "frontend/main/model_wbtest.mbt", "frontend/main/moon.pkg", "frontend/moon.mod",
+    "frontend/public/index.html", "frontend/public/styles.css", "proton.project.json",
+    "moon.work", "shared/moon.mod", "shared/moon.pkg", "shared/todo_contract.mbt",
+  ]
+  expected.sort_by((a, b) => a.lexical_compare(b))
+  let actual = walk_files(project_dir, "")
+  if actual != expected {
+    let joined = actual.join("\n")
+    fail("generated file tree differs:\n\{joined}")
+  }
+  let backend_mod = @fs.read_text(
+    (project_dir / "backend/moon.mod").to_string(),
+  )
+  let todo_pkg = @fs.read_text(
+    (project_dir / "backend/todo/moon.pkg").to_string(),
+  )
+  assert_cond(
+    !backend_mod.contains("bin-deps"),
+    "generated backend must not depend on a CLI binary shim",
+  )
+  let combined = todo_pkg + backend_mod
+  assert_cond(
+    !combined.contains("dev_build") && !combined.contains("proton_codegen"),
+    "generated application must use explicit command bindings",
+  )
+}
+
+///|
+async fn connect_local_source_modules(
+  repo_root : @path.Path,
+  destination : @path.Path,
+  template : String,
+) -> Unit {
+  let app_members = if template == "minimal" {
+    ["."]
+  } else {
+    ["./shared", "./frontend", "./backend"]
+  }
+  let local_names = [
+    "contract", "client", "rabbita", "config", "pki", "rsa", "updater", "sys/ffi",
+    "proton",
+  ]
+  let lines : Array[String] = ["members = ["]
+  for app_member in app_members {
+    lines.push("  \{Json::string(app_member).stringify()},")
+  }
+  for name in local_names {
+    let resolved = (repo_root / name).to_string()
+    lines.push("  \{Json::string(resolved).stringify()},")
+  }
+  lines.push("]")
+  lines.push("")
+  @fs.write_text((destination / "moon.work").to_string(), lines.join("\n"))
+}
+
+///|
+async fn can_bind_port(port : Int32) -> Bool {
+  let addr = @socket.Addr::parse("127.0.0.1:\{port}")
+  let server = @socket.TcpServer(addr) catch { _ => return false }
+  server.close()
+  true
+}
+
+///|
+async fn choose_port(start : Int32) -> Int32 {
+  for port in start..<(start + 200) {
+    if can_bind_port(port) {
+      return port
+    }
+  }
+  fail("no available port found from \{start}")
+}
+
+///|
+async fn http_json(url : String, request_timeout_ms~ : Int32 = 2000) -> Json {
+  @async.with_timeout(request_timeout_ms, () => {
+    let (resp, body) = @http.get(url)
+    if resp.code < 200 || resp.code >= 300 {
+      fail("GET \{url} returned \{resp.code}")
+    }
+    body.json()
+  })
+}
+
+///|
+async fn[T] wait_until(
+  action : async () -> T?,
+  description : String,
+  limit_ms : Int32,
+) -> T {
+  let deadline = @async.now() + limit_ms.to_int64()
+  let mut last_error : String? = None
+  while @async.now() < deadline {
+    let res : Result[T?, Error] = Ok(action()) catch { err => Err(err) }
+    match res {
+      Ok(Some(v)) => return v
+      Ok(None) => ()
+      Err(err) => last_error = Some(err.to_string())
+    }
+    @async.sleep(100)
+  }
+  let detail = match last_error {
+    Some(e) => ": \{e}"
+    None => ""
+  }
+  fail("timed out waiting for \{description}\{detail}")
+}
+
+///|
+async fn wait_for_expression(
+  client : CdpClient,
+  expression : String,
+  description : String,
+  timeout_ms : Int32,
+) -> Unit {
+  let res : Result[Bool, Error] = Ok(
+    wait_until(
+      async fn() -> Bool? {
+        if client.evaluate(expression) is True {
+          Some(true)
+        } else {
+          None
+        }
+      },
+      description,
+      timeout_ms,
+    ),
+  ) catch {
+    err => Err(err)
+  }
+  match res {
+    Ok(_) => ()
+    Err(err) => {
+      let body = client.evaluate("document.body.innerText").stringify()
+      fail("\{err}\nPage: \{body}")
+    }
+  }
+}
+
+///|
+fn content_type(file : String) -> String {
+  if file.has_suffix(".html") {
+    "text/html; charset=utf-8"
+  } else if file.has_suffix(".js") {
+    "text/javascript; charset=utf-8"
+  } else if file.has_suffix(".css") {
+    "text/css; charset=utf-8"
+  } else {
+    "application/octet-stream"
+  }
+}
+
+///|
+fn decode_uri_component(s : String) -> String {
+  // Simple percent-decoder for static asset paths.
+  let out : Array[Byte] = []
+  let bytes = @utf8.encode(s)
+  let mut i = 0
+  let hex_val = fn(b : Byte) -> Int32? {
+    let c = b.to_int()
+    if c >= '0'.to_int() && c <= '9'.to_int() {
+      Some(c - '0'.to_int())
+    } else if c >= 'a'.to_int() && c <= 'f'.to_int() {
+      Some(c - 'a'.to_int() + 10)
+    } else if c >= 'A'.to_int() && c <= 'F'.to_int() {
+      Some(c - 'A'.to_int() + 10)
+    } else {
+      None
+    }
+  }
+  while i < bytes.length() {
+    if bytes[i] == b'%' && i + 2 < bytes.length() {
+      if hex_val(bytes[i + 1]) is Some(hi) && hex_val(bytes[i + 2]) is Some(lo) {
+        out.push(((hi << 4) | lo).to_byte())
+        i += 3
+        continue
+      }
+    }
+    out.push(bytes[i])
+    i += 1
+  }
+  @utf8.decode_lossy(Bytes::from_array(out))
+}
+
+///|
+async fn process_lines_for_project(project_dir : @path.Path) -> Array[String] {
+  let result = @process.run(
+    "ps",
+    ["-axo", "pid=,command="],
+    stdout=Collect,
+    stderr=Collect,
+  )
+  if result.exit_code != 0 {
+    fail("ps failed: \{result.stderr_text()}")
+  }
+  let needle = project_dir.to_string()
+  let lines : Array[String] = []
+  for line in result.stdout_text().split("\n") {
+    let s = line.to_owned()
+    if s.contains(needle) {
+      lines.push(s)
+    }
+  }
+  lines
+}
+
+///|
+async fn run_local_cli(
+  repo_root : @path.Path,
+  args : Array[String],
+  extra_env? : Map[String, String],
+  timeout_ms~ : Int32 = 300000,
+) -> String {
+  let full_args : Array[String] = [
+    "-C",
+    (repo_root / "cli").to_string(),
+    "run",
+    ".",
+    "--",
+  ]
+  for a in args {
+    full_args.push(a)
+  }
+  run_cmd("moon", full_args, repo_root, extra_env?, timeout_ms~)
+}
+
+///|
+fn main {
+  let repo_root = find_repo_root()
+  let timeout_ms = match @env.get_env_var("PROTON_SCAFFOLD_E2E_TIMEOUT_MS") {
+    Some(v) if v != "" => @string.parse_int(v)
+    _ => 60000
+  }
+  let temp_root = @path.Path(@fs.tmpdir(prefix="proton-scaffold-e2e-"))
+  let project_dir = temp_root / "todo"
+  let frontend_dir = project_dir / "frontend"
+  let frontend_dist = frontend_dir / "dist"
+  let scaffold_only = @env.args()[1:].contains("--scaffold-only")
+  let warren_coordinate = "moonbit-community/warren@0.4.5"
+
+  let verify_packaged_app = async fn() -> String {
+    let app_dir = project_dir / "dist/Proton App.app"
+    assert_cond(
+      @fs.exists(app_dir.to_string()),
+      "packaged app is missing: \{app_dir.to_string()}",
+    )
+    for asset in ["index.html", "index.js", "styles.css"] {
+      assert_cond(
+        is_file(
+          (app_dir / "Contents/Resources/frontend/dist" / asset).to_string(),
+        ),
+        "packaged frontend asset is missing: \{asset}",
+      )
+    }
+    let executables = @fs.readdir((app_dir / "Contents/MacOS").to_string())
+    let joined_execs = executables.join(", ")
+    assert_cond(
+      executables.length() == 1,
+      "expected one app executable, found: \{joined_execs}",
+    )
+    let helper_names = [
+      "Proton App Helper", "Proton App Helper (Alerts)", "Proton App Helper (GPU)",
+      "Proton App Helper (Plugin)", "Proton App Helper (Renderer)",
+    ]
+    for helper_name in helper_names {
+      let helper = app_dir / "Contents/Frameworks" / "\{helper_name}.app"
+      assert_cond(
+        is_directory(helper.to_string()),
+        "packaged subprocess bundle is missing: \{helper_name}",
+      )
+      assert_cond(
+        is_file((helper / "Contents/MacOS" / helper_name).to_string()),
+        "packaged subprocess executable is missing: \{helper_name}",
+      )
+      let plist = @fs.read_text((helper / "Contents/Info.plist").to_string())
+      assert_cond(
+        plist.contains(
+          "<key>CFBundleExecutable</key><string>\{helper_name}</string>",
+        ),
+        "packaged subprocess bundle plist does not name its executable: \{helper_name}",
+      )
+    }
+    (app_dir / "Contents/MacOS" / executables[0]).to_string()
+  }
+
+  let install_directory_fixture = async fn() -> String {
+    let fixture = repo_root / "scripts/fixtures/query_directory"
+    let target = frontend_dir / "directory"
+    @fs.mkdir(target.to_string(), recursive=true)
+    @fs.write_binary(
+      (target / "main.mbt").to_string(),
+      @fs.read_binary((fixture / "main.mbt").to_string()),
+    )
+    @fs.write_binary(
+      (target / "moon.pkg").to_string(),
+      @fs.read_binary((fixture / "frontend.moon.pkg").to_string()),
+    )
+    @fs.write_binary(
+      (project_dir / "shared/directory_contract.mbt").to_string(),
+      @fs.read_binary((fixture / "directory_contract.mbt").to_string()),
+    )
+    let backend = project_dir / "backend/e2e"
+    @fs.mkdir(backend.to_string(), recursive=true)
+    @fs.write_binary(
+      (backend / "main.mbt").to_string(),
+      @fs.read_binary((fixture / "backend_main.mbt").to_string()),
+    )
+    @fs.write_binary(
+      (backend / "moon.pkg").to_string(),
+      @fs.read_binary((fixture / "backend.moon.pkg").to_string()),
+    )
+    let root = temp_root / "directories"
+    for name in ["alpha", "beta", "empty", "slow"] {
+      @fs.mkdir((root / name).to_string(), recursive=true)
+    }
+    @fs.write_text((root / "alpha/alpha.txt").to_string(), "alpha")
+    @fs.write_text((root / "beta/beta.txt").to_string(), "beta")
+    @fs.write_text((root / "slow/slow.txt").to_string(), "slow")
+    let config_path = (project_dir / "proton.project.json").to_string()
+    guard @json.parse(@fs.read_text(config_path)) is Object(config) else {
+      fail("Invalid proton.project.json")
+    }
+    guard config.get("backend") is Some(Object(backend_cfg)) else {
+      fail("Missing backend in proton.project.json")
+    }
+    backend_cfg["package"] = Json::string("backend/e2e")
+    config["backend"] = Json::object(backend_cfg)
+    @fs.write_text(config_path, Json::object(config).stringify(indent=2) + "\n")
+    root.to_string()
+  }
+
+  let build_directory_fixture = async fn() -> Unit {
+    let output = run_cmd(
+        "moon",
+        [
+          "-C", "frontend", "run", "directory", "--target", "js", "--release", "--build-only",
+        ],
+        project_dir,
+        capture=true,
+      )
+      .trim()
+      .to_owned()
+    let mut built : String? = None
+    for line in output.split("\n") {
+      let s = line.trim().to_owned()
+      if !s.has_prefix("{") {
+        continue
+      }
+      let parsed = @json.parse(s) catch { _ => continue }
+      if parsed is { "artifacts_path": Array(arr), .. } {
+        for item in arr {
+          if item is String(f) && f.has_suffix(".js") {
+            built = Some(f)
+            break
+          }
+        }
+      }
+    }
+    guard built is Some(built_path) && is_file(built_path) else {
+      fail("missing directory frontend output: \{output}")
+    }
+    let public_dir = frontend_dir / "public"
+    @fs.write_binary(
+      (public_dir / "directory.js").to_string(),
+      @fs.read_binary(built_path),
+    )
+    @fs.write_text(
+      (public_dir / "directory.html").to_string(),
+      "<!doctype html><html><head><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>Directory browser</title><link rel=\"stylesheet\" href=\"./styles.css\"></head><body><main id=\"app\"></main><script src=\"./directory.js\"></script></body></html>",
+    )
+  }
+
+  let probe_todo_bridge = async fn(client : CdpClient) -> Unit {
+    wait_for_expression(
+      client, "Boolean(window.__MoonBit__?.core?.invokeOp) && document.body.innerText.includes(\"No todos yet.\")",
+      "the initial Todo query and view", timeout_ms,
+    )
+    let invoke = async fn(op : String, payload : Json) -> Json {
+      let op_q = Json::string(op).stringify()
+      let payload_q = payload.stringify()
+      client.evaluate(
+        "window.__MoonBit__.core.invokeOp(\{op_q}, \{payload_q})",
+        await_promise=true,
+      )
+    }
+    ignore(
+      client.evaluate(
+        "(() => { window.__scaffoldEvents = []; window.__scaffoldUnsubscribe = window.__MoonBit__.events.onJson(\"app:todos_changed\", payload => window.__scaffoldEvents.push(JSON.parse(payload))); })()",
+      ),
+    )
+    defer @async.protect_from_cancel(() => {
+      ignore(
+        client.evaluate(
+          "window.__scaffoldUnsubscribe(); delete window.__scaffoldUnsubscribe; delete window.__scaffoldEvents;",
+        ) catch {
+          _ => Json::null()
+        },
+      )
+    })
+    let initial = invoke("app:list_todos", { "query": "" })
+    assert_cond(
+      initial is { "version": Number(0.0, ..), "todos": Array([]), .. },
+      "unexpected initial snapshot: \{initial.stringify()}",
+    )
+    let remote_failure = client.evaluate(
+      "(async () => { try { await window.__MoonBit__.core.invokeOp(\"app:create_todo\", null); } catch (error) { return {name:error.name, code:error.code, message:error.message}; } })()",
+      await_promise=true,
+    )
+    assert_cond(
+      remote_failure
+      is {
+        "name": String("ProtonBridgeError"),
+        "code": String("invalid_payload"),
+        "message": String("invalid payload for op app:create_todo"),
+        ..
+      },
+      "remote failure code was not preserved: \{remote_failure.stringify()}",
+    )
+    ignore(invoke("app:create_todo", { "title": "Verify typed bridge" }))
+    let created = invoke("app:list_todos", { "query": "" })
+    let todo_id = match created {
+      {
+        "version": Number(1.0, ..),
+        "todos": Array(
+          [{ "id": id, "title": String("Verify typed bridge"), .. }, ..],
+        ),
+        ..
+      } => id
+      _ => fail("unexpected create snapshot: \{created.stringify()}")
+    }
+    wait_for_expression(
+      client, "document.body.innerText.includes(\"Verify typed bridge\") && document.body.innerText.includes(\"Revision 1\")",
+      "the live create snapshot", timeout_ms,
+    )
+    ignore(
+      invoke("app:set_todo_completed", { "id": todo_id, "completed": true }),
+    )
+    let completed = invoke("app:list_todos", { "query": "" })
+    assert_cond(
+      completed
+      is {
+        "version": Number(2.0, ..),
+        "todos": Array([{ "completed": True, .. }, ..]),
+        ..
+      },
+      "unexpected complete snapshot: \{completed.stringify()}",
+    )
+    ignore(invoke("app:delete_todo", { "id": todo_id }))
+    let deleted = invoke("app:list_todos", { "query": "" })
+    assert_cond(
+      deleted is { "version": Number(3.0, ..), "todos": Array([]), .. },
+      "unexpected delete snapshot: \{deleted.stringify()}",
+    )
+    wait_for_expression(
+      client, "window.__scaffoldEvents.length === 3", "all mutation events", timeout_ms,
+    )
+    let events = client.evaluate("window.__scaffoldEvents")
+    let versions : Array[String] = []
+    if events is Array(arr) {
+      for ev in arr {
+        if ev is { "version": Number(v, ..), .. } {
+          versions.push("\{v.to_int()}")
+        }
+      }
+    }
+    assert_cond(
+      versions.join(",") == "1,2,3",
+      "unexpected live events: \{events.stringify()}",
+    )
+  }
+
+  let focus_test_window = async fn(client : CdpClient) -> Unit {
+    ignore(
+      client.evaluate(
+        "window.__MoonBit__.core.invokeOp(\"app:focus_test_window\", null)",
+        await_promise=true,
+      ),
+    )
+  }
+
+  let probe_directory_browser = async fn(client : CdpClient) -> Unit {
+    guard client.evaluate("new URL(\"directory.html\", location.href).href")
+      is String(url) else {
+      fail("Could not compute directory.html URL")
+    }
+    ignore(client.send("Page.navigate", params={ "url": Json::string(url) }))
+    wait_for_expression(
+      client, "document.body.innerText.includes(\"alpha.txt\")", "initial real directory read",
+      timeout_ms,
+    )
+    assert_cond(
+      client.evaluate(
+        "document.body.innerText.includes(\"Client requests: 1\")",
+      )
+      is True,
+      "directory query bypassed its injected client",
+    )
+    ignore(
+      client.evaluate(
+        "(() => { const core = window.__MoonBit__.core; const invoke = core.invokeJson.bind(core); window.__directoryReads = 0; window.__directoryAborts = 0; core.invokeJson = (route, raw, options) => { if (route === \"app:list_directory\") { window.__directoryReads++; options.signal.addEventListener(\"abort\", () => window.__directoryAborts++); } return invoke(route, raw, options); }; })()",
+      ),
+    )
+    let click = async fn(label : String) -> Unit {
+      let label_q = Json::string(label).stringify()
+      let point = client.evaluate(
+        "(() => { const button = Array.from(document.querySelectorAll(\"button\")).find(button => button.textContent === \{label_q}); const bounds = button.getBoundingClientRect(); return {x:bounds.x + bounds.width / 2, y:bounds.y + bounds.height / 2}; })()",
+      )
+      guard point is { "x": Number(x, ..), "y": Number(y, ..), .. } else {
+        fail("Could not locate button \{label}")
+      }
+      ignore(
+        client.send("Input.dispatchMouseEvent", params={
+          "type": "mousePressed",
+          "button": "left",
+          "clickCount": 1,
+          "x": Json::number(x),
+          "y": Json::number(y),
+        }),
+      )
+      ignore(
+        client.send("Input.dispatchMouseEvent", params={
+          "type": "mouseReleased",
+          "button": "left",
+          "clickCount": 1,
+          "x": Json::number(x),
+          "y": Json::number(y),
+        }),
+      )
+    }
+    click("Open slow")
+    wait_for_expression(
+      client, "document.body.innerText.includes(\"Loading slow\") && document.body.innerText.includes(\"Directory: alpha\") && document.body.innerText.includes(\"alpha.txt\")",
+      "retained data identifies its original directory", timeout_ms,
+    )
+    click("Open beta")
+    wait_for_expression(
+      client, "document.body.innerText.includes(\"beta.txt\") && window.__directoryAborts === 1",
+      "directory replacement cancels previous read", timeout_ms,
+    )
+    @async.sleep(1100)
+    assert_cond(
+      client.evaluate("!document.body.innerText.includes(\"slow.txt\")") is True,
+      "late directory response replaced current data",
+    )
+    click("Open missing")
+    wait_for_expression(
+      client, "document.body.innerText.includes(\"Cannot read missing\") && document.body.innerText.includes(\"Directory: beta\")",
+      "failed navigation preserves the previous directory", timeout_ms,
+    )
+    assert_cond(
+      client.evaluate("!document.body.innerText.includes(\"Empty directory.\")")
+      is True,
+      "failed directory read looks empty",
+    )
+    guard client.evaluate("window.__directoryReads") is Number(reads_num, ..) else {
+      fail("Missing __directoryReads")
+    }
+    let reads = reads_num.to_int()
+    @async.sleep(150)
+    assert_cond(
+      client.evaluate("window.__directoryReads") ==
+      Json::number(reads.to_double()),
+      "failure triggered an automatic retry loop",
+    )
+    click("Reload directory")
+    wait_for_expression(
+      client,
+      "window.__directoryReads === \{reads + 1} && document.body.innerText.includes(\"Cannot read missing\")",
+      "explicit directory retry",
+      timeout_ms,
+    )
+    click("Open empty")
+    wait_for_expression(
+      client, "document.body.innerText.includes(\"Empty directory.\") && !document.body.innerText.includes(\"Cannot read\")",
+      "successful empty directory", timeout_ms,
+    )
+    click("Open slow")
+    wait_for_expression(
+      client, "document.body.innerText.includes(\"Loading slow\")", "pending directory before component disposal",
+      timeout_ms,
+    )
+    click("Close browser")
+    wait_for_expression(
+      client, "document.body.innerText.includes(\"Directory browser closed.\") && window.__directoryAborts === 2",
+      "component disposal cancels its query", timeout_ms,
+    )
+    @async.sleep(1100)
+    assert_cond(
+      client.evaluate("!document.body.innerText.includes(\"slow.txt\")") is True,
+      "disposed query delivered late data",
+    )
+    click("Open browser")
+    wait_for_expression(
+      client, "document.body.innerText.includes(\"alpha.txt\")", "fresh component owns a fresh query",
+      timeout_ms,
+    )
+  }
+
+  let run_packaged_app_smoke = async fn(
+    executable : String,
+    expected_revision : String,
+    fixture : Bool,
+    dir_fixture_root : String?,
+  ) -> Unit {
+    let cdp_port = choose_port(9322)
+    let packaged_env = @env.get_env_vars()
+    packaged_env["PROTON_NO_UPDATE_CHECK"] = "1"
+    packaged_env["PROTON_REMOTE_DEBUGGING_PORT"] = "\{cdp_port}"
+    if dir_fixture_root is Some(r) {
+      packaged_env["PROTON_TEST_DIRECTORY_ROOT"] = r
+    }
+    packaged_env.remove("PROTON_SUBPROCESS_PATH")
+    packaged_env.remove("PROTON_RUNTIME_ROOT")
+    packaged_env.remove("PROTON_MODE")
+
+    @async.with_task_group(group => {
+      let app_process = @process.spawn(
+        group,
+        executable,
+        ["--remote-debugging-port=\{cdp_port}"],
+        cwd=project_dir.to_string(),
+        extra_env=packaged_env,
+        inherit_env=false,
+        stdin=Empty,
+        stdout=Collect,
+        stderr=DuplicateStdout,
+        no_wait=true,
+        cancel_handler=@process.hard_cancel(),
+      )
+      defer @async.protect_from_cancel(() => {
+        if app_process.try_wait() is None {
+          ignore(@process.run("kill", ["-TERM", "\{app_process.pid}"]))
+          if @async.with_timeout_opt(3000, () => app_process.wait()) is None {
+            app_process.cancel()
+          }
+        }
+      })
+
+      let output_buf = StringBuilder()
+      group.spawn_bg(no_wait=true, allow_failure=true, () => {
+        while true {
+          match app_process.stdout.read() {
+            Some(chunk) => output_buf.write_string(@utf8.decode_lossy(chunk))
+            None => break
+          }
+        }
+      })
+
+      let (page_id, page_ws) = wait_until(
+        async fn() -> (String, String)? {
+          if app_process.try_wait() is Some(code) {
+            fail(
+              "packaged app exited before its page opened: code=\{code}\n\{output_buf.to_string()}",
+            )
+          }
+          let targets = http_json("http://127.0.0.1:\{cdp_port}/json/list")
+          if targets is Array(list) {
+            for target in list {
+              if target
+                is {
+                  "type": String("page"),
+                  "title": String("Proton App"),
+                  "id": String(id),
+                  "webSocketDebuggerUrl": String(ws),
+                  ..
+                } {
+                return Some((id, ws))
+              }
+            }
+          }
+          None
+        },
+        "the Proton App page",
+        timeout_ms,
+      )
+
+      let client = CdpClient::open(group, page_ws)
+      defer client.close()
+
+      ignore(client.send("Runtime.enable"))
+      let rev = client.evaluate(
+        "fetch(new URL(\"package-revision.txt\", location.href)).then(response => response.text())",
+        await_promise=true,
+      )
+      assert_cond(
+        rev == Json::string(expected_revision),
+        "packaged frontend revision: expected \{expected_revision}, got \{rev.stringify()}",
+      )
+      if fixture {
+        focus_test_window(client)
+      }
+      probe_todo_bridge(client)
+      ignore(
+        client.evaluate(
+          "document.querySelector(\"form\").dispatchEvent(new Event(\"submit\", {bubbles:true, cancelable:true}))",
+        ),
+      )
+      wait_for_expression(
+        client, "document.body.innerText.includes(\"Enter a non-empty title.\")",
+        "typed business rejection", timeout_ms,
+      )
+      ignore(
+        client.evaluate(
+          "(() => { const input = document.querySelector('input[placeholder=\"What needs doing?\"]'); input.value = \"Created through Rabbita\"; input.dispatchEvent(new Event(\"input\", {bubbles:true})); document.querySelector(\"form\").dispatchEvent(new Event(\"submit\", {bubbles:true, cancelable:true})); })()",
+        ),
+      )
+      wait_for_expression(
+        client, "document.body.innerText.includes(\"Created through Rabbita\")",
+        "Rabbita async write effect", timeout_ms,
+      )
+      ignore(
+        client.evaluate("document.querySelector(\".delete-button\").click()"),
+      )
+      wait_for_expression(
+        client, "!document.body.innerText.includes(\"Created through Rabbita\")",
+        "Rabbita delete effect", timeout_ms,
+      )
+
+      if fixture {
+        let second_ws = wait_until(
+          async fn() -> String? {
+            let pages = http_json("http://127.0.0.1:\{cdp_port}/json/list")
+            if pages is Array(list) {
+              for target in list {
+                if target
+                  is {
+                    "type": String("page"),
+                    "id": String(id),
+                    "webSocketDebuggerUrl": String(ws),
+                    "url": String(u),
+                    ..
+                  } &&
+                  id != page_id &&
+                  u.contains("index.html") {
+                  return Some(ws)
+                }
+              }
+            }
+            None
+          },
+          "the second Todo window",
+          timeout_ms,
+        )
+        let second = CdpClient::open(group, second_ws)
+        {
+          defer second.close()
+          ignore(second.send("Runtime.enable"))
+          wait_for_expression(
+            second, "Boolean(window.__MoonBit__?.core?.invokeOp)", "second bridge",
+            timeout_ms,
+          )
+          ignore(
+            client.evaluate(
+              "window.__MoonBit__.core.invokeOp(\"app:create_todo\", {title:\"Shared across windows\"})",
+              await_promise=true,
+            ),
+          )
+          focus_test_window(second)
+          wait_for_expression(
+            second, "document.body.innerText.includes(\"Shared across windows\")",
+            "cross-window invalidation", timeout_ms,
+          )
+          focus_test_window(client)
+          wait_for_expression(
+            client, "document.body.innerText.includes(\"Shared across windows\")",
+            "initial list before delayed search", timeout_ms,
+          )
+          ignore(
+            client.evaluate(
+              "(() => { const core = window.__MoonBit__.core; const original = core.invokeJson.bind(core); window.__searchAbortCount = 0; core.invokeJson = (route, raw, options) => { const result = original(route, raw, options); if (route === \"app:list_todos\" && JSON.parse(raw).query === \"Shared\") { options.signal.addEventListener(\"abort\", () => window.__searchAbortCount++); return result.then(value => new Promise(resolve => setTimeout(() => resolve(value), 300))); } return result; }; const input = document.querySelector('input[placeholder=\"Search todos\"]'); input.value = \"Shared\"; input.dispatchEvent(new Event(\"input\", {bubbles:true})); })()",
+            ),
+          )
+          @async.sleep(50)
+          assert_cond(
+            client.evaluate(
+              "document.querySelectorAll(\".todo-row\").length > 0 && document.body.innerText.includes(\"Shared across windows\")",
+            )
+            is True,
+            "refresh must retain the current list",
+          )
+          ignore(
+            client.evaluate(
+              "(() => { const input = document.querySelector('input[placeholder=\"Search todos\"]'); input.value = \"no matches\"; input.dispatchEvent(new Event(\"input\", {bubbles:true})); })()",
+            ),
+          )
+          @async.sleep(400)
+          wait_for_expression(
+            client, "window.__searchAbortCount > 0 && document.querySelectorAll(\".todo-row\").length === 0 && document.body.innerText.includes(\"No matching todos.\")",
+            "cancelled search cannot overwrite the latest query", timeout_ms,
+          )
+          ignore(
+            client.evaluate(
+              "(() => { const input = document.querySelector('input[placeholder=\"Search todos\"]'); input.value = \"\"; input.dispatchEvent(new Event(\"input\", {bubbles:true})); })()",
+            ),
+          )
+          wait_for_expression(
+            client, "document.body.innerText.includes(\"Shared across windows\")",
+            "reset search", timeout_ms,
+          )
+          ignore(
+            second.evaluate(
+              "(async () => { const data = await window.__MoonBit__.core.invokeOp(\"app:list_todos\", {query:\"\"}); await window.__MoonBit__.core.invokeOp(\"app:delete_todo\", {id:data.todos[0].id}); })()",
+              await_promise=true,
+            ),
+          )
+          wait_for_expression(
+            client, "!document.body.innerText.includes(\"Shared across windows\")",
+            "reverse cross-window invalidation", timeout_ms,
+          )
+        }
+        probe_directory_browser(client)
+
+        // Probe ordinary-browser BridgeUnavailable via a local static HTTP server
+        let static_server = @http.Server(@socket.Addr::parse("127.0.0.1:0"))
+        let static_port = static_server.local_addr().port
+        let dist_root_resolved = frontend_dist.resolve().to_string()
+        group.spawn_bg(no_wait=true, allow_failure=true, () => {
+          static_server.run_forever(
+            async fn(req, conn) -> Unit {
+              let raw_path = match req.path.find("?") {
+                Some(idx) => req.path[:idx].to_owned()
+                None => req.path
+              }
+              let rel = if raw_path == "/" {
+                "index.html"
+              } else {
+                decode_uri_component(
+                  raw_path.strip_prefix("/").unwrap_or(raw_path).to_owned(),
+                )
+              }
+              let resolved = (frontend_dist / rel).resolve().to_string()
+              if !resolved.has_prefix(dist_root_resolved + "/") ||
+                !is_file(resolved) {
+                conn.send_response(404, "Not Found")
+                conn.write(b"Not found")
+                conn.end_response()
+                return
+              }
+              let body = @fs.read_binary(resolved)
+              conn.send_response(
+                200,
+                "OK",
+                extra_headers=Map([
+                  (
+                    @http.CaseInsensitiveString("content-type"),
+                    content_type(resolved),
+                  ),
+                ]),
+              )
+              conn.write(body)
+              conn.end_response()
+            },
+            allow_failure=true,
+          )
+        })
+        defer static_server.close()
+        let static_url = "http://127.0.0.1:\{static_port}/"
+        let static_url_q = Json::string(static_url).stringify()
+        ignore(
+          client.send("Page.navigate", params={
+            "url": Json::string(static_url),
+          }),
+        )
+        wait_for_expression(
+          client,
+          "(document.readyState !== \"loading\" && location.href === \{static_url_q} && document.body.innerText.includes(\"The Proton bridge is unavailable\"))",
+          "the ordinary-browser BridgeUnavailable state",
+          timeout_ms,
+        )
+        let state = client.evaluate(
+          "({ hasBridge: Boolean(window.__MoonBit__?.core?.invokeOp), body: document.body.innerText })",
+        )
+        guard state is { "hasBridge": False, "body": String(body_text), .. } else {
+          fail(
+            "ordinary HTTP page unexpectedly has a bridge: \{state.stringify()}",
+          )
+        }
+        assert_cond(
+          !body_text.contains("No todos yet.") &&
+          !body_text.contains("No matching todos."),
+          "failed initial load must not display an empty result",
+        )
+      }
+
+      // Close application via Browser.close
+      let version = http_json("http://127.0.0.1:\{cdp_port}/json/version")
+      guard version is { "webSocketDebuggerUrl": String(browser_ws), .. } else {
+        fail("CDP browser endpoint does not expose a websocket")
+      }
+      let browser = CdpClient::open(group, browser_ws)
+      browser.send_no_wait("Browser.close")
+      @async.sleep(250)
+      browser.close()
+      client.close()
+
+      let exit_code_opt = @async.with_timeout_opt(timeout_ms, () => {
+        app_process.wait()
+      })
+      match exit_code_opt {
+        Some(0) => ()
+        Some(code) =>
+          fail(
+            "packaged app exited abnormally: code=\{code}\n\{output_buf.to_string()}",
+          )
+        None =>
+          fail(
+            "packaged app did not exit after close\n\{output_buf.to_string()}",
+          )
+      }
+      ignore(
+        wait_until(
+          async fn() -> Bool? {
+            if process_lines_for_project(project_dir).length() == 0 {
+              Some(true)
+            } else {
+              None
+            }
+          },
+          "all packaged app and subprocesses to exit",
+          10000,
+        ),
+      )
+    })
+  }
+
+  errdefer eprintln(
+    "Scaffold E2E artifacts retained at \{temp_root.to_string()}",
+  )
+
+  if !scaffold_only && !(@async.platform is MacOS) {
+    fail("the scaffold package and lifecycle smoke currently requires macOS")
+  }
+  ignore(run_cmd("moon", ["--version"], repo_root, capture=true))
+  if !scaffold_only {
+    ignore(run_cmd("moon", ["install", warren_coordinate], repo_root))
+    ignore(run_cmd("warren", ["--help"], repo_root, capture=true))
+  }
+
+  // moon-new reads committed Git trees. Snapshot just the current templates so
+  // this test exercises uncommitted/PR template changes without fetching main.
+  let template_repo = temp_root / "template-repository"
+  let template_files_raw = run_cmd(
+      "git",
+      [
+        "ls-files", "--cached", "--others", "--exclude-standard", "--", "templates/",
+      ],
+      repo_root,
+      capture=true,
+    )
+    .trim()
+    .to_owned()
+  for line in template_files_raw.split("\n") {
+    let relative = line.trim(chars=" \r\t").to_owned()
+    if relative == "" {
+      continue
+    }
+    let rel_under = relative
+      .strip_prefix("templates/")
+      .unwrap_or(relative)
+      .to_owned()
+    let destination = template_repo / rel_under
+    @fs.mkdir(
+      destination.dirname().to_string(),
+      recursive=true,
+      allow_existing=true,
+    )
+    @fs.write_binary(
+      destination.to_string(),
+      @fs.read_binary((repo_root / relative).to_string()),
+    )
+  }
+  ignore(run_cmd("git", ["init", template_repo.to_string()], repo_root))
+  ignore(run_cmd("git", ["add", "."], template_repo))
+  ignore(
+    run_cmd(
+      "git",
+      [
+        "-c", "user.name=Proton Tests", "-c", "user.email=tests@example.invalid",
+        "-c", "commit.gpgsign=false", "commit", "-m", "Template fixture",
+      ],
+      template_repo,
+    ),
+  )
+
+  for pair in [("minimal", "minimal"), ("isomorphic", "todo")] {
+    let (template, directory) = pair
+    let destination = temp_root / directory
+    let moonx_args = [
+      "moonbit-community/moon-new@0.1.0",
+      destination.to_string(),
+      "--template",
+      template_repo.to_string(),
+      "--subdir",
+      template,
+      "--user",
+      "e2e",
+    ]
+    ignore(run_cmd("moonx", moonx_args, repo_root))
+    let config = @json.parse(
+      @fs.read_text((destination / "proton.project.json").to_string()),
+    )
+    let expected_pkg = if template == "minimal" { "app" } else { "backend/app" }
+    guard config
+      is {
+        "backend": { "package": String(backend_pkg), .. },
+        "package": Object(pkg_obj),
+        ..
+      } else {
+      fail("Invalid proton.project.json in template \{template}")
+    }
+    assert_cond(backend_pkg == expected_pkg, "backend entry")
+    assert_cond(
+      !pkg_obj.contains("formats"),
+      "keep host-native packaging defaults",
+    )
+    if template == "isomorphic" {
+      let expected_before_dev : Json = {
+        "program": "warren",
+        "args": ["dev", "--browser-entry", "main", "--direct", "--port", "4300"],
+      }
+      guard config
+        is {
+          "frontend": {
+            "before_dev": before_dev,
+            "before_build": String(before_build),
+            ..
+          },
+          ..
+        } else {
+        fail("Missing frontend hooks in isomorphic proton.project.json")
+      }
+      assert_cond(
+        before_dev == expected_before_dev,
+        "unexpected before_dev: \{before_dev.stringify()}",
+      )
+      assert_cond(
+        before_build == "warren build --browser-entry main",
+        "installed Warren build command",
+      )
+      verify_generated_tree(destination)
+    }
+    // Retrying creation must not overwrite an existing project.
+    let entry = (destination / backend_pkg / "main.mbt").to_string()
+    let original = @fs.read_text(entry)
+    let retry = @async.with_timeout(60000, () => {
+      @process.run("moonx", moonx_args, stdout=Collect, stderr=Collect)
+    })
+    assert_cond(retry.exit_code != 0, "existing project must be rejected")
+    assert_cond(
+      @fs.read_text(entry) == original,
+      "existing application must be preserved",
+    )
+    connect_local_source_modules(repo_root, destination, template)
+    let target_arg = if template == "minimal" { "native" } else { "js,native" }
+    ignore(
+      run_cmd(
+        "moon",
+        ["check", "--target", target_arg, "--deny-warn"],
+        destination,
+      ),
+    )
+    ignore(run_cmd("moon", ["fmt", "--check"], destination))
+  }
+
+  ignore(run_cmd("moon", ["fmt", "--check"], project_dir))
+  if scaffold_only {
+    println("Both moon-new templates passed generation and source compilation.")
+    @fs.remove(temp_root.to_string(), recursive=true, allow_missing=true)
+    return
+  }
+
+  let config_path = (project_dir / "proton.project.json").to_string()
+  guard @json.parse(@fs.read_text(config_path)) is Object(config_obj) else {
+    fail("Invalid proton.project.json")
+  }
+  config_obj["identifier"] = Json::string("dev.proton.scaffold-e2e")
+  @fs.write_text(
+    config_path,
+    Json::object(config_obj).stringify(indent=2) + "\n",
+  )
+  ignore(run_cmd("moon", ["fmt"], project_dir))
+  ignore(run_local_cli(repo_root, ["-C", project_dir.to_string(), "setup"]))
+  ignore(
+    run_cmd(
+      "moon",
+      ["check", "--target", "js,native", "--diagnostic-limit", "80"],
+      project_dir,
+    ),
+  )
+  ignore(
+    run_cmd("moon", ["-C", "frontend", "test", "--target", "js"], project_dir),
+  )
+  ignore(
+    run_cmd(
+      "moon",
+      ["-C", "backend", "test", "todo", "--target", "native"],
+      project_dir,
+    ),
+  )
+  ignore(run_cmd("moon", ["fmt", "--check"], project_dir))
+  ignore(run_cmd("warren", ["build", "--browser-entry", "main"], frontend_dir))
+  ignore(
+    run_cmd(
+      "moon",
+      [
+        "-C", "backend", "build", "app", "--target", "native", "--diagnostic-limit",
+        "80",
+      ],
+      project_dir,
+      extra_env=Map([("PROTON_NO_UPDATE_CHECK", "1")]),
+    ),
+  )
+  let adhoc_env : Map[String, String] = Map([
+    ("PROTON_NO_UPDATE_CHECK", "1"),
+    ("PROTON_MACOS_ALLOW_ADHOC", "1"),
+    ("PROTON_MACOS_SIGNING_IDENTITY", "-"),
+  ])
+  @fs.write_text(
+    (frontend_dir / "public/package-revision.txt").to_string(),
+    "first",
+  )
+  ignore(
+    run_local_cli(
+      repo_root,
+      [
+        "-C",
+        project_dir.to_string(),
+        "package",
+        "--release",
+        "--format",
+        "app",
+        "--sign",
+      ],
+      extra_env=adhoc_env,
+      timeout_ms=600000,
+    ),
+  )
+  let exe1 = verify_packaged_app()
+  run_packaged_app_smoke(exe1, "first", false, None)
+
+  @fs.write_text(
+    (frontend_dir / "public/package-revision.txt").to_string(),
+    "second",
+  )
+  ignore(
+    run_local_cli(
+      repo_root,
+      [
+        "-C",
+        project_dir.to_string(),
+        "package",
+        "--release",
+        "--format",
+        "app",
+        "--sign",
+      ],
+      extra_env=adhoc_env,
+      timeout_ms=600000,
+    ),
+  )
+  let exe2 = verify_packaged_app()
+  run_packaged_app_smoke(exe2, "second", false, None)
+
+  let dir_fixture_root = install_directory_fixture()
+  ignore(run_cmd("moon", ["fmt"], project_dir))
+  ignore(
+    run_cmd(
+      "moon",
+      ["check", "--target", "js,native", "--deny-warn"],
+      project_dir,
+    ),
+  )
+  build_directory_fixture()
+  @fs.write_text(
+    (frontend_dir / "public/package-revision.txt").to_string(),
+    "fixture",
+  )
+  ignore(
+    run_local_cli(
+      repo_root,
+      [
+        "-C",
+        project_dir.to_string(),
+        "package",
+        "--release",
+        "--format",
+        "app",
+        "--sign",
+      ],
+      extra_env=adhoc_env,
+      timeout_ms=600000,
+    ),
+  )
+  let exe3 = verify_packaged_app()
+  run_packaged_app_smoke(exe3, "fixture", true, Some(dir_fixture_root))
+  @fs.remove(temp_root.to_string(), recursive=true, allow_missing=true)
+  println("Scaffold E2E and fixed query fixture passed.")
+}

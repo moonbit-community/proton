@@ -1,0 +1,250 @@
+----
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/core/path",
+  "moonbitlang/core/string",
+}
+----
+
+///|
+struct PsRow {
+  pid : Int32
+  ppid : Int32
+  pgid : Int32
+  command : String
+}
+
+///|
+async fn find_repo_root() -> @path.Path {
+  let mut dir = @path.Path(@env.current_dir().unwrap()).resolve()
+  while true {
+    if @fs.exists((dir / "moon.work").to_string()) &&
+      @fs.exists((dir / "e2e/repro_fullscreen_close/main.mbt").to_string()) {
+      return dir
+    }
+    let parent = dir.dirname()
+    if parent == dir {
+      break
+    }
+    dir = parent
+  }
+  fail("Could not locate Proton repository root from current directory")
+}
+
+///|
+async fn run_moon(root : @path.Path, args : Array[String]) -> Unit {
+  let result = @process.run(
+    "moon",
+    args,
+    cwd=root.to_string(),
+    stdout=Inherit,
+    stderr=Inherit,
+  )
+  if result.exit_code != 0 {
+    let joined = args.join(" ")
+    fail("moon \{joined} failed")
+  }
+}
+
+///|
+fn parse_ps_line(line : String) -> PsRow? {
+  let trimmed = line.trim_start(chars=" \t").to_owned()
+  if trimmed == "" {
+    return None
+  }
+  let parts : Array[String] = []
+  let mut rest = trimmed
+  for _ in 0..<3 {
+    let mut sp = -1
+    for i in 0..<rest.length() {
+      let c = rest.code_unit_at(i).to_int()
+      if c == ' '.to_int() || c == '\t'.to_int() {
+        sp = i
+        break
+      }
+    }
+    if sp < 0 {
+      return None
+    }
+    parts.push(rest[:sp].to_owned())
+    rest = rest[sp:].trim_start(chars=" \t").to_owned()
+  }
+  let pid = @string.parse_int(parts[0]) catch { _ => return None }
+  let ppid = @string.parse_int(parts[1]) catch { _ => return None }
+  let pgid = @string.parse_int(parts[2]) catch { _ => return None }
+  Some({ pid, ppid, pgid, command: rest, })
+}
+
+///|
+async fn find_remaining_processes(
+  root_pid : Int32,
+  subprocess_bin : String,
+) -> Array[PsRow] {
+  let ps = @process.run(
+    "ps",
+    ["-axo", "pid=,ppid=,pgid=,command="],
+    stdout=Collect,
+    stderr=Collect,
+  )
+  let all_rows : Array[PsRow] = []
+  for line in ps.stdout_text().split("\n") {
+    if parse_ps_line(line.to_owned()) is Some(row) {
+      all_rows.push(row)
+    }
+  }
+  let matched : Map[Int32, Bool] = Map([(root_pid, true)])
+  let mut changed = true
+  while changed {
+    changed = false
+    for row in all_rows {
+      if !matched.contains(row.pid) &&
+        (
+          matched.contains(row.ppid) ||
+          row.pgid == root_pid ||
+          row.command.contains(subprocess_bin)
+        ) {
+        matched[row.pid] = true
+        changed = true
+      }
+    }
+  }
+  all_rows.filter(row => matched.contains(row.pid))
+}
+
+///|
+async fn kill_remaining(root_pid : Int32, subprocess_bin : String) -> Unit {
+  let rows = find_remaining_processes(root_pid, subprocess_bin)
+  for row in rows {
+    ignore(
+      @process.run(
+        "kill",
+        ["-KILL", "\{row.pid}"],
+        stdout=Discard,
+        stderr=Discard,
+      ),
+    )
+  }
+}
+
+///|
+fn main {
+  guard @async.platform is MacOS else {
+    fail("This reproduction requires macOS.")
+  }
+  let options = @env.args()[1:].to_owned()
+  let mode_flags = ["--direct-close", "--restore", "--kiosk"]
+  let modes = mode_flags.filter(mode => options.contains(mode))
+  if modes.length() > 1 {
+    fail("Choose only one close mode.")
+  }
+  let allowed = [
+    "--direct-close", "--restore", "--kiosk", "--views=1", "--views=2", "--close-child-first",
+    "--show-inactive", "--refocus", "--native-close",
+  ]
+  for option in options {
+    if !allowed.contains(option) {
+      fail("Unknown option.")
+    }
+  }
+  if options.contains("--views=1") && options.contains("--views=2") {
+    fail("Choose one view count.")
+  }
+  if options.contains("--close-child-first") &&
+    !options.iter().any(opt => opt.has_prefix("--views=")) {
+    fail("--close-child-first requires --views=1 or --views=2.")
+  }
+
+  let root = find_repo_root()
+  let output = @path.Path(@fs.tmpdir(prefix="proton-fullscreen-close-"))
+  println("Artifacts: \{output.to_string()}")
+  run_moon(root, [
+    "-C", "e2e", "build", "repro_fullscreen_close", "--target", "native",
+  ])
+  run_moon(root, [
+    "install",
+    "--path",
+    "proton/internal/cef_process",
+    "--bin",
+    (output / "subprocess").to_string(),
+  ])
+  let binary = (root /
+  "_build/native/debug/build/moonbit-community/proton/e2e/repro_fullscreen_close/repro_fullscreen_close.exe").to_string()
+  let subprocess_bin = (output / "subprocess/cef_process").to_string()
+  let log = (output / "app.log").to_string()
+
+  let mut passed = false
+  @async.with_task_group(group => {
+    let child = @process.spawn(
+      group,
+      binary,
+      options,
+      cwd=root.to_string(),
+      extra_env=Map([
+        ("PROTON_HEADLESS", "0"),
+        ("PROTON_SUBPROCESS_PATH", subprocess_bin),
+        ("PROTON_REMOTE_DEBUGGING_PORT", "0"),
+      ]),
+      stdin=Empty,
+      stdout=ToFile(log),
+      stderr=DuplicateStdout,
+      no_wait=true,
+      cancel_handler=@process.hard_cancel(),
+    )
+    defer @async.protect_from_cancel(() => {
+      child.cancel()
+      kill_remaining(child.pid, subprocess_bin)
+      ignore(child.wait() catch { _ => 0 })
+    })
+
+    let exit_code_opt = @async.with_timeout_opt(20000, () => child.wait())
+    let rows = find_remaining_processes(child.pid, subprocess_bin)
+    let text = if @fs.exists(log) { @fs.read_text(log) } else { "" }
+    let mode_name = if modes.length() > 0 {
+      modes[0][2:].to_owned()
+    } else {
+      "fullscreen-round-trip"
+    }
+    let exit_json : Json = match exit_code_opt {
+      Some(code) =>
+        { "code": Json::number(code.to_double()), "signal": Json::null() }
+      None => Json::null()
+    }
+    let normal_exit_marker = text.contains("REPRO: application exited normally")
+    let matching_error = text.contains(
+      "runtime failed during poll event (-2): window is not initialized",
+    )
+    let rows_json : Array[Json] = rows.map(row => {
+      "pid": Json::number(row.pid.to_double()),
+      "ppid": Json::number(row.ppid.to_double()),
+      "command": Json::string(row.command),
+    })
+    let summary : Json = {
+      "mode": Json::string(mode_name),
+      "options": Json::array(options.map(o => Json::string(o))),
+      "exit": exit_json,
+      "normalExitMarker": Json::boolean(normal_exit_marker),
+      "matchingError": Json::boolean(matching_error),
+      "remainingBeforeCleanup": Json::array(rows_json),
+    }
+    let summary_text = summary.stringify(indent=2)
+    @fs.write_text((output / "result.json").to_string(), summary_text + "\n")
+    println(text)
+    println(summary_text)
+    passed = normal_exit_marker &&
+      exit_code_opt == Some(0) &&
+      rows.length() == 0 &&
+      !matching_error
+    if passed {
+      println("PASS: application and subprocesses exited.")
+    } else {
+      println("FAIL: inspect app.log and result.json; cleanup follows.")
+    }
+  })
+  if !passed {
+    @env.exit(1)
+  }
+}
