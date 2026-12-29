@@ -16,7 +16,8 @@ test "from_cstr stops at first nul" {
 }
 
 ///|
-test "panic from_cstr requires terminator" {
+#panic
+test "from_cstr requires terminator" {
   @proton_ffi.from_cstr(b"ffi") |> ignore
 }
 
@@ -41,6 +42,7 @@ test "from_wstr_lossy stops at first wide nul" {
 }
 
 ///|
-test "panic from_wstr_lossy requires terminator" {
+#panic
+test "from_wstr_lossy requires terminator" {
   @proton_ffi.from_wstr_lossy(b"\x00") |> ignore
 }
